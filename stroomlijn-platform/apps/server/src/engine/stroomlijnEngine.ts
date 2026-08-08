@@ -18,6 +18,7 @@ import {
 import type { Config } from '../config.js';
 import type { Database } from '../db/pool.js';
 import { redactHeaders } from '../http/rawBody.js';
+import { executionSteps, executions } from '../observability/metrics.js';
 import type { OAuthManager } from '../oauth/manager.js';
 import { assertConnectionBelongsTo, resolveConnectorTarget } from '../oauth/outbound.js';
 import {
@@ -386,6 +387,9 @@ export class StroomlijnEngine implements WorkflowEngine {
       });
       await setExecutionResumeState(tx, executionId, result.status === 'suspended' ? result.state : null);
     });
+
+    executions.inc({ engine: this.id, status: result.status });
+    for (const step of result.steps) executionSteps.inc({ status: step.status });
 
     if (result.status === 'suspended') {
       return {

@@ -17,6 +17,7 @@ import {
   requireUuid,
 } from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
+import { webhooks as webhookMetric } from '../observability/metrics.js';
 import { writeAudit } from '../repositories/identity.js';
 import {
   createExecution,
@@ -180,6 +181,9 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
             ipAddress: request.ip === '' ? null : request.ip,
           });
         });
+        // Een piek hierin betekent óf een verkeerd ingesteld geheim bij de
+        // leverancier, óf iemand die probeert er een naar binnen te duwen.
+        webhookMetric.inc({ source: endpoint.source, outcome: 'rejected' });
         request.log.warn({ slug, source: endpoint.source, reason: outcome.reason }, 'webhook geweigerd');
         return reply.code(401).send({
           error: { code: 'invalid_signature', message: 'De handtekening van deze webhook klopt niet' },
@@ -213,11 +217,13 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
         });
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
+        webhookMetric.inc({ source: endpoint.source, outcome: 'duplicate' });
         request.log.info({ slug, idempotencyKey }, 'webhook al eerder verwerkt — genegeerd');
         return reply.code(200).send({ accepted: true, duplicate: true });
       }
 
       const { executionId, eventId } = recorded;
+      webhookMetric.inc({ source: endpoint.source, outcome: 'accepted' });
 
       // Antwoord nú. De leverancier wacht niet op onze motor; hij wacht op de
       // bevestiging dat wij het hebben.

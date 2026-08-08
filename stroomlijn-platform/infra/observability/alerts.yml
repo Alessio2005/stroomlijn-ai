@@ -1,0 +1,73 @@
+# Alerts die ergens over gaan.
+#
+# De regel die we aanhouden: een alert die 's nachts afgaat, moet iets zijn waar
+# iemand dan ook echt iets aan kan doen. CPU-gebruik en geheugengrafieken horen
+# op een dashboard, niet in een pieper.
+
+groups:
+  - name: stroomlijn-platform
+    rules:
+      - alert: WebhooksWordenGeweigerd
+        # Een leverancier die met een verkeerd geheim tekent, of iemand die
+        # probeert er een naar binnen te duwen. Beide wil je binnen een kwartier
+        # weten: elke geweigerde webhook is een gemiste factuur of betaling.
+        expr: |
+          sum(rate(stroomlijn_webhooks_total{outcome="rejected"}[15m])) by (source) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Webhooks van {{ $labels.source }} worden geweigerd'
+          description: 'Controleer het ondertekeningsgeheim bij de leverancier én in het dashboard.'
+
+      - alert: ExecutiesLopenVast
+        expr: |
+          sum(rate(stroomlijn_executions_total{status="error"}[15m]))
+            /
+          sum(rate(stroomlijn_executions_total[15m])) > 0.1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Meer dan 10% van de executies mislukt'
+          description: 'Kijk in het executiescherm bij welke node het misgaat.'
+
+      - alert: EmailKomtNietAan
+        # Zonder mail werkt wachtwoordherstel niet en komen uitnodigingen niet
+        # aan. Dat merkt een klant pas op het slechtst denkbare moment.
+        expr: sum(rate(stroomlijn_mail_total{status="failed"}[30m])) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Transactionele e-mail wordt niet bezorgd'
+          description: 'Controleer het Postmark-token en de reputatie van het afzenderdomein.'
+
+      - alert: ApiIsTraag
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(stroomlijn_http_request_duration_seconds_bucket[10m])) by (le, route)
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'p95 van {{ $labels.route }} boven de 2 seconden'
+
+      - alert: InlogpogingenPieken
+        expr: sum(rate(stroomlijn_auth_events_total{event="failed"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Veel mislukte inlogpogingen'
+          description: 'Mogelijk credential stuffing. De accountvergrendeling houdt het tegen, maar kijk mee.'
+
+      - alert: ControlPlaneOnbereikbaar
+        expr: up{job="stroomlijn-control-plane"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Het Control Plane antwoordt niet'

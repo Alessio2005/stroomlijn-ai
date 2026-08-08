@@ -14,6 +14,7 @@ import {
   recordTotpCounter,
 } from '../repositories/accounts.js';
 import { emailVerificationEmail } from '../mail/templates.js';
+import { authEvents } from '../observability/metrics.js';
 import {
   ALL_SCOPES,
   authOf,
@@ -256,6 +257,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         // Even lang wachten als een echte verificatie, zodat het antwoord niet
         // verraadt of het adres bestaat.
         await verifyPassword(password, 'scrypt$16384$8$1$AAAA$AAAA');
+        authEvents.inc({ event: 'failed' });
         throw ApiError.unauthorized('E-mailadres of wachtwoord klopt niet');
       }
 
@@ -268,6 +270,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         await database.withTenant(login.tenant_id, (tx) =>
           registerFailedLogin(tx, login.id, config.maxFailedLogins, config.loginLockMinutes),
         );
+        authEvents.inc({ event: 'failed' });
         throw ApiError.unauthorized('E-mailadres of wachtwoord klopt niet');
       }
       if (login.status !== 'active') throw ApiError.forbidden('Dit account is gedeactiveerd');
@@ -282,6 +285,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
        */
       const security = await database.withTenant(login.tenant_id, (tx) => getUserSecurity(tx, login.id));
       if (security !== undefined && security.totp_confirmed_at !== null && security.totp_secret_box !== null) {
+        authEvents.inc({ event: 'mfa_challenged' });
         return reply.code(200).send({
           mfaRequired: true,
           mfaToken: signAccessToken(
@@ -311,6 +315,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
           ipAddress: clientIp(request),
         });
         const tenant = await getTenant(tx, login.tenant_id);
+        authEvents.inc({ event: 'success' });
         await writeAudit(tx, {
           tenantId: login.tenant_id,
           actorType: 'user',
@@ -388,10 +393,12 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         if (usedRecovery) return { ok: true as const, viaRecovery: true, security };
 
         await registerFailedLogin(tx, claims.sub, config.maxFailedLogins, config.loginLockMinutes);
+        authEvents.inc({ event: 'mfa_failed' });
         return { ok: false as const, reason: verification.reason ?? 'De code klopt niet' };
       });
 
       if (!outcome.ok) throw ApiError.unauthorized(outcome.reason);
+      authEvents.inc({ event: outcome.viaRecovery ? 'recovery_code_used' : 'mfa_success' });
 
       const refresh = generateRefreshToken();
       const result = await database.withTenant(claims.tid, async (tx) => {

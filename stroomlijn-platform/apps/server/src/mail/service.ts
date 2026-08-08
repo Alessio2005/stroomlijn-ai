@@ -1,4 +1,5 @@
 import type { Database } from '../db/pool.js';
+import { mailDeliveries } from '../observability/metrics.js';
 import { MailError, type EmailMessage, type Mailer } from './mailer.js';
 
 /**
@@ -76,6 +77,10 @@ export class MailService {
         this.log('error', 'verzenden van e-mail mislukte', { to: input.to, template: message.tag, detail });
       }
     }
+
+    // Een oplopende `failed` hier is het eerste teken dat klanten hun
+    // uitnodigingen en herstellinks niet krijgen — nog vóór iemand belt.
+    mailDeliveries.inc({ template: message.tag, status: result.status });
 
     // Het logboek mag de handeling niet laten stranden; een volle schijf hoort
     // geen wachtwoordherstel te blokkeren.

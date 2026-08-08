@@ -5,6 +5,9 @@ import type { Config } from './config.js';
 import { collectHealth } from './health.js';
 import { registerErrorHandler } from './http/errors.js';
 import { registerRawBodyParsers } from './http/rawBody.js';
+import { httpDuration, httpRequests, renderMetrics, routeLabel } from './observability/metrics.js';
+import { captureError } from './observability/sentry.js';
+import { secretsEqual } from './security/vault.js';
 import { registerAccountRoutes } from './routes/accounts.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCollaborationRoutes } from './routes/approvals.js';
@@ -103,7 +106,59 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
     return payload;
   });
 
+  /**
+   * Metrics per verzoek.
+   *
+   * `onResponse` en niet `onSend`: pas hier staat de statuscode vast én is de
+   * verwerkingstijd compleet. Het routepatroon komt uit `routeOptions.url`,
+   * nooit het ingevulde pad — zie `routeLabel` voor waarom dat verschil de
+   * monitoring maakt of breekt.
+   */
+  app.addHook('onResponse', async (request, reply) => {
+    const route = routeLabel(request.routeOptions?.url, reply.statusCode);
+    // `/metrics` zichzelf laten tellen levert een reeks op die alleen groeit
+    // doordat Prometheus hem uitleest.
+    if (route === '/metrics') return;
+    const labels = { method: request.method, route };
+    httpRequests.inc({ ...labels, status: String(reply.statusCode) });
+    httpDuration.observe(labels, reply.elapsedTime / 1000);
+  });
+
+  /**
+   * Onverwachte fouten naar Sentry.
+   *
+   * Alleen 5xx: een 400 of 404 is een antwoord, geen incident. Zou alles
+   * meegaan, dan verdrinkt het echte probleem in het ruis van scanners en
+   * verkeerd ingevulde formulieren.
+   */
+  app.addHook('onError', async (request, reply, error) => {
+    if (reply.statusCode > 0 && reply.statusCode < 500) return;
+    captureError(error, {
+      tenantId: request.auth?.tenantId,
+      route: request.routeOptions?.url,
+      requestId: String(request.id),
+    });
+  });
+
   registerErrorHandler(app);
+
+  /**
+   * Prometheus. Bestaat alleen wanneer er een token is ingesteld.
+   *
+   * Vergelijken in constante tijd, net als bij het interne servicetoken: het is
+   * een geheim, en een verschil in reactietijd per byte maakt raden haalbaar.
+   */
+  if (config.metricsToken !== undefined) {
+    app.get('/metrics', async (request, reply) => {
+      const presented = request.headers['authorization'];
+      const token = typeof presented === 'string' ? presented.replace(/^Bearer\s+/i, '') : '';
+      if (!secretsEqual(token, config.metricsToken as string)) {
+        return reply.code(401).send({ error: { code: 'unauthorized', message: 'Ongeldig metrics-token' } });
+      }
+      const { body, contentType } = await renderMetrics();
+      return reply.header('content-type', contentType).send(body);
+    });
+  }
 
   app.get('/api/health', async () => ({
     ok: true,

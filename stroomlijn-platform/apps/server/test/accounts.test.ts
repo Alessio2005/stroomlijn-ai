@@ -36,12 +36,17 @@ function tokenFrom(body: string): string {
 
 suite('Accounts: herstel, verificatie, uitnodigingen en 2FA', () => {
   let context: TestContext;
+  /** Tenants die via `/api/auth/register` zijn ontstaan; zie hieronder. */
+  const registeredTenants: string[] = [];
 
   beforeAll(async () => {
     context = await createTestContext();
   });
 
   afterAll(async () => {
+    for (const tenantId of registeredTenants) {
+      await context.database.withSystem((tx) => tx.execute('DELETE FROM tenants WHERE id = $1', [tenantId]));
+    }
     await context.close();
   });
 
@@ -165,7 +170,15 @@ suite('Accounts: herstel, verificatie, uitnodigingen en 2FA', () => {
         },
       });
       expect(registratie.statusCode).toBe(201);
-      const { accessToken } = JSON.parse(registratie.body) as { accessToken: string };
+      const { accessToken, tenant } = JSON.parse(registratie.body) as {
+        accessToken: string;
+        tenant: { id: string };
+      };
+      // Registreren maakt een échte tenant aan, buiten `createTenant` om, dus
+      // buiten de opruiming van de testopstelling. Zelf weghalen: achterblijvers
+      // stapelen zich op in de ontwikkeldatabase en blokkeren later de
+      // sleutelrotatie, die immers élke doos van élke tenant langsloopt.
+      registeredTenants.push(tenant.id);
 
       const mail = context.mailer.lastTo(`eigenaar-${suffix}@test.stroomlijn.local`);
       expect(mail?.subject).toContain('Bevestig');

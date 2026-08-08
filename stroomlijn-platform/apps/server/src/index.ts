@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { loadEnvFile } from './env.js';
+import { flushSentry, initSentry } from './observability/sentry.js';
 
 /**
  * Opstarten van het Stroomlijn Control Plane.
@@ -23,7 +24,15 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  // Vóór buildApp: een fout tíjdens het opbouwen is er precies één die je wilt
+  // zien, en die zou anders buiten Sentry om verdwijnen.
+  const sentryOn = initSentry(config);
+
   const { app, services } = await buildApp(config);
+  app.log.info(
+    { sentry: sentryOn, metrics: config.metricsToken !== undefined },
+    sentryOn ? 'error-tracking actief' : 'error-tracking uit (geen STROOMLIJN_SENTRY_DSN)',
+  );
 
   try {
     await services.database.assertRowLevelSecurity();
@@ -45,6 +54,9 @@ async function main(): Promise<void> {
     app.log.info({ signal }, 'afsluiten');
     await app.close();
     await services.database.close();
+    // Meldingen die nog in de wachtrij staan alsnog versturen; juist de fout
+    // vlak vóór een herstart is degene die je wilt zien.
+    await flushSentry();
     process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));

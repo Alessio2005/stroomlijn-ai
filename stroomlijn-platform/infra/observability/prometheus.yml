@@ -1,0 +1,26 @@
+# Prometheus-scrapeconfiguratie voor het Stroomlijn Control Plane.
+#
+# Het token staat bewust niet in dit bestand: zet het in een apart bestand met
+# beperkte rechten en verwijs ernaar. Anders staat het geheim in versiebeheer
+# zodra iemand deze configuratie kopieert.
+#
+#   echo "STROOMLIJN_METRICS_TOKEN_HIER" > /etc/prometheus/stroomlijn.token
+#   chmod 600 /etc/prometheus/stroomlijn.token
+
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: stroomlijn-control-plane
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/stroomlijn.token
+    static_configs:
+      - targets: ['127.0.0.1:4000']
+        labels:
+          omgeving: productie
+
+rule_files:
+  - alerts.yml

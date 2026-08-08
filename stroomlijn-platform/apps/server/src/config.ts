@@ -93,6 +93,23 @@ export interface Config {
    */
   readonly engineHttpAllowlist: readonly string[];
 
+  /** Leeg = Sentry staat uit. Niet "stil aan": er wordt dan niets verstuurd. */
+  readonly sentryDsn: string | undefined;
+  readonly sentryEnvironment: string;
+  readonly sentryTracesSampleRate: number;
+  /** Versie die in meldingen en metrics meekomt. */
+  readonly release: string;
+
+  /**
+   * Zonder dit token bestaat `/metrics` niet.
+   *
+   * Metrics verraden meer dan mensen denken: hoeveel klanten er zijn, wanneer
+   * het stil is, welke routes bestaan. Dat hoort niet open op internet, en een
+   * endpoint dat er alleen is als je hem bewust aanzet, kan ook niet per
+   * ongeluk blijven staan.
+   */
+  readonly metricsToken: string | undefined;
+
   readonly oauthClients: Readonly<Record<string, OAuthClientConfig>>;
   readonly kvkApiKey: string | undefined;
   readonly kvkBaseUrl: string | undefined;
@@ -279,6 +296,14 @@ export function loadConfig(env: Env = process.env): Config {
       .split(',')
       .map((entry) => entry.trim().toLowerCase())
       .filter((entry) => entry !== ''),
+
+    sentryDsn: optional(env, 'STROOMLIJN_SENTRY_DSN'),
+    sentryEnvironment: optional(env, 'STROOMLIJN_SENTRY_ENVIRONMENT') ?? nodeEnv,
+    // Standaard 0: traces zijn duur en de foutmeldingen zijn waar het om gaat.
+    // Zet hem tijdelijk op 0.1 als je een traagheidsprobleem onderzoekt.
+    sentryTracesSampleRate: Number(optional(env, 'STROOMLIJN_SENTRY_TRACES_SAMPLE_RATE') ?? '0'),
+    release: optional(env, 'STROOMLIJN_RELEASE') ?? '1.0.0',
+    metricsToken: optional(env, 'STROOMLIJN_METRICS_TOKEN'),
 
     oauthClients: parseOAuthClients(env),
     kvkApiKey: optional(env, 'STROOMLIJN_KVK_API_KEY'),
