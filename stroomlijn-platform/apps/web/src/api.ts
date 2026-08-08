@@ -299,6 +299,57 @@ export async function disableTotp(password: string, code: string): Promise<void>
   await api('/api/auth/totp', { method: 'DELETE', body: { password, code } });
 }
 
+/* -------------------------------- Templates -------------------------------- */
+
+export interface TemplateVariable {
+  readonly key: string;
+  readonly label: string;
+  readonly type: 'text' | 'number' | 'boolean';
+  readonly default?: string | number | boolean;
+  readonly suffix?: string;
+}
+
+export interface TemplateSummary {
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly category: string;
+  readonly requiredConnectors: readonly string[];
+  readonly ready: boolean;
+  readonly missingConnectors: readonly string[];
+  readonly variables: readonly TemplateVariable[];
+  readonly minutesSavedPerRun: number;
+  readonly startsWithWebhook: boolean;
+}
+
+export interface TemplateDetail extends Omit<TemplateSummary, 'ready' | 'missingConnectors' | 'requiredConnectors'> {
+  readonly hourlyRateEur: number;
+  readonly connectors: readonly { provider: string; available: readonly { id: string; label: string }[] }[];
+}
+
+export async function fetchTemplates(): Promise<readonly TemplateSummary[]> {
+  return api('/api/templates');
+}
+
+export async function fetchTemplate(slug: string): Promise<TemplateDetail> {
+  return api(`/api/templates/${encodeURIComponent(slug)}`);
+}
+
+export interface DeployResult {
+  readonly workflowId: string;
+  readonly name: string;
+  readonly active: boolean;
+  readonly webhookUrl: string | null;
+  readonly nextSteps: readonly string[];
+}
+
+export async function deployTemplate(
+  slug: string,
+  input: { name?: string; connections?: Record<string, string>; variables?: Record<string, unknown> },
+): Promise<DeployResult> {
+  return api(`/api/templates/${encodeURIComponent(slug)}/deploy`, { method: 'POST', body: input });
+}
+
 /* ------------------------------- Teambeheer -------------------------------- */
 
 export interface TeamMember {

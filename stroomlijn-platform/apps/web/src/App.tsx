@@ -16,6 +16,7 @@ import { Login } from './views/Login.js';
 import { Register } from './views/Register.js';
 import { Security } from './views/Security.js';
 import { Team } from './views/Team.js';
+import { Templates } from './views/Templates.js';
 import { Overview } from './views/Overview.js';
 import { Workflows } from './views/Workflows.js';
 import { Executions } from './views/Executions.js';
@@ -42,6 +43,7 @@ export type ViewId =
   | 'executies'
   | 'goedkeuringen'
   | 'koppelingen'
+  | 'templates'
   | 'team'
   | 'beveiliging'
   | 'systeem';
@@ -70,6 +72,14 @@ const PUBLIC_PATHS = ['/wachtwoord-vergeten', '/wachtwoord-herstellen', '/e-mail
 const VIEWS: readonly ViewDefinition[] = [
   { id: 'overzicht', path: '/', label: 'Overzicht', title: 'Overzicht', icon: <IconGrid /> },
   { id: 'workflows', path: '/workflows', label: 'Workflows', title: 'Workflows', icon: <IconFlow />, scope: 'workflows:read' },
+  {
+    id: 'templates',
+    path: '/templates',
+    label: 'Templates',
+    title: 'Kant-en-klare automatiseringen',
+    icon: <IconSpark />,
+    scope: 'workflows:read',
+  },
   { id: 'executies', path: '/executies', label: 'Executies', title: 'Executies', icon: <IconPulse />, scope: 'executions:read' },
   {
     id: 'goedkeuringen',
@@ -311,6 +321,12 @@ export function App(): JSX.Element {
             {active?.id === 'executies' && <Executions />}
             {active?.id === 'goedkeuringen' && <Approvals />}
             {active?.id === 'koppelingen' && <Connections />}
+            {active?.id === 'templates' && (
+              <Templates
+                onOpenConnections={() => navigate('/koppelingen')}
+                onOpenWorkflows={() => navigate('/workflows')}
+              />
+            )}
             {active?.id === 'team' && <Team />}
             {active?.id === 'beveiliging' && <Security />}
             {active?.id === 'systeem' && <SystemStatus />}
@@ -392,6 +408,19 @@ function IconLink(): JSX.Element {
         stroke="currentColor"
         strokeWidth="1.3"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconSpark(): JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M8 1.6 9.4 5.9 13.7 7.3 9.4 8.7 8 13l-1.4-4.3L2.3 7.3 6.6 5.9 8 1.6Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
       />
     </svg>
   );

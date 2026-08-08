@@ -11,6 +11,7 @@ import { secretsEqual } from './security/vault.js';
 import { registerAccountRoutes } from './routes/accounts.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBillingRoutes } from './routes/billing.js';
+import { registerTemplateRoutes } from './routes/templates.js';
 import { registerCollaborationRoutes } from './routes/approvals.js';
 import { registerConnectorRoutes } from './routes/connectors.js';
 import { registerInternalRoutes } from './routes/internal.js';
@@ -184,6 +185,7 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
   registerAuthRoutes(app, services);
   registerAccountRoutes(app, services);
   registerBillingRoutes(app, services);
+  registerTemplateRoutes(app, services);
   registerWorkflowRoutes(app, services);
   registerSecretRoutes(app, services);
   registerConnectorRoutes(app, services);
