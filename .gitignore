@@ -1,0 +1,90 @@
+# =============================================================================
+#  Stroomlijn AI — versiebeheer-uitsluitingen
+#
+#  Eén .gitignore voor de hele repository (platform + marketingsite + docs).
+#  Regel van de zaak: alles wat een geheim bevat, opnieuw te genereren is, of
+#  van een andere partij is, hoort hier — niet in de geschiedenis.
+# =============================================================================
+
+# --- Geheimen ----------------------------------------------------------------
+# .env bevat STROOMLIJN_MASTER_KEY. Verlies daarvan = alle klantgeheimen weg;
+# lek daarvan = alle klantgeheimen van iemand anders. Nooit committen.
+.env
+.env.*
+*.env
+!.env.example
+!.env.*.example
+!*.env.example
+
+# Belt-en-bretels: expliciet de twee bestanden die vandaag bestaan.
+stroomlijn-platform/apps/server/.env
+stroomlijn-platform/infra/n8n/.env
+
+# Sleutelmateriaal en exports
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+secrets.json
+*.secrets.json
+
+# --- Afhankelijkheden en build-uitvoer ---------------------------------------
+node_modules/
+dist/
+build/
+out/
+.vite/
+.turbo/
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# --- Externe broncode (niet van ons) -----------------------------------------
+# vendor/n8n is een blob-filtered kloon van n8n (~321 MB, met een eigen .git).
+# Die hoort niet in onze geschiedenis: het is andermans code onder de
+# Sustainable Use License, en hij is met één commando terug te halen:
+#
+#   git clone --filter=blob:none --branch n8n@2.33.4 \
+#     https://github.com/n8n-io/n8n.git stroomlijn-platform/vendor/n8n
+#
+stroomlijn-platform/vendor/
+
+# --- Runtime- en databestanden ------------------------------------------------
+# De draaiende stack leeft in D:\StroomlijnRuntime (buiten de repo), maar
+# lokale varianten mogen hier nooit inlekken.
+*.log
+logs/
+pgdata/
+redis-data/
+runtime/
+.n8n/
+tmp/
+.tmp/
+*.pid
+
+# --- Back-ups en dumps --------------------------------------------------------
+*.bak
+*.bak-*
+*.orig
+*.rej
+*.dump
+*.sql.gz
+backups/
+
+# --- Werkomgeving -------------------------------------------------------------
+.claude/settings.local.json
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+.idea/
+*.swp
+*~
+
+# --- Besturingssysteem --------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/

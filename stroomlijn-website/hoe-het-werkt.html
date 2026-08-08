@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoe het werkt — de motor, de koppelingen en uw controle | Stroomlijn AI</title>
+<meta name="description" content="Wat doet het Stroomlijn-platform precies? Uitleg over de automatiseringsmotor, de koppelingen met Moneybird, Exact Online, Mollie, KVK en VIES, en hoe u zelf de controle houdt.">
+<link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Naar inhoud</a>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html" aria-label="Stroomlijn AI — home">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#8E8E96"/></linearGradient></defs>
+        <rect width="64" height="64" rx="15" fill="rgba(255,255,255,.06)"/>
+        <path d="M12 21 C 30 21, 38 30, 53 31.4" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M12 32 H 44" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M12 43 C 30 43, 38 34, 53 32.6" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" fill="none"/>
+      </svg>
+      Stroomlijn&nbsp;<em>AI</em>
+    </a>
+    <nav aria-label="Hoofdnavigatie">
+      <ul class="nav-links">
+        <li><a href="hoe-het-werkt.html">Hoe het werkt</a></li>
+        <li><a href="diensten.html">Diensten</a></li>
+        <li><a href="aanpak.html">Aanpak</a></li>
+        <li><a href="cases.html">Cases</a></li>
+        <li><a href="over-ons.html">Over ons</a></li>
+      </ul>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn--ghost btn--sm" data-portal="login" href="https://app.stroomlijn.ai/login">Inloggen</a>
+      <a class="btn btn--primary btn--sm" href="contact.html">Boek een AI-Quickscan</a>
+      <button class="burger" aria-label="Menu openen" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="mobile-menu" role="dialog" aria-label="Menu">
+  <ul>
+    <li style="--i:0"><a href="hoe-het-werkt.html">Hoe het werkt</a></li>
+    <li style="--i:1"><a href="diensten.html">Diensten</a></li>
+    <li style="--i:2"><a href="aanpak.html">Aanpak</a></li>
+    <li style="--i:3"><a href="cases.html">Cases</a></li>
+    <li style="--i:4"><a href="over-ons.html">Over ons</a></li>
+    <li style="--i:5"><a href="contact.html" style="color:#FFFFFF">Boek een AI-Quickscan</a></li>
+    <li style="--i:6" class="mm-portal"><a data-portal="login" href="https://app.stroomlijn.ai/login">Inloggen op het portaal</a></li>
+  </ul>
+</div>
+
+<main id="main">
+
+<!-- ===== PAGE HERO ===== -->
+<section class="page-hero">
+  <div class="page-hero-img" style="background-image:url('assets/img/flow.jpg')" aria-hidden="true"></div>
+  <div class="orb orb--teal" style="width:440px;height:440px;top:-110px;right:-90px" data-speed="0.07"></div>
+  <div class="wrap">
+    <nav class="crumbs" aria-label="Kruimelpad"><a href="index.html">Home</a><span>/</span><span>Hoe het werkt</span></nav>
+    <span class="eyebrow" data-reveal>Het platform</span>
+    <h1 class="display" data-reveal style="--d:80ms">Uw administratie draait door.<br><span class="grad-text">Ook als u er niet bent.</span></h1>
+    <p class="lead" data-reveal style="--d:160ms">Stroomlijn is geen programma dat u zelf moet leren bedienen. Het is een motor die op de achtergrond het werk doet dat u nu met de hand doet — en die u laat meekijken en meebeslissen waar dat telt.</p>
+  </div>
+</section>
+
+<!-- ===== DE MOTOR ===== -->
+<section class="sec sec--light">
+  <div class="wrap">
+    <div class="sec-head mw-720">
+      <span class="eyebrow" data-reveal>De motor</span>
+      <h2 class="h2" data-reveal>Wat er gebeurt terwijl u iets anders doet</h2>
+      <p class="lead muted" data-reveal>Elke automatisering volgt dezelfde vier stappen. U richt niets in en u schrijft geen code — dat doen wij samen met u tijdens de Quickscan. Daarna draait het.</p>
+    </div>
+
+    <div class="steps" data-stagger>
+      <article class="step" data-reveal>
+        <h3>Er komt iets binnen</h3>
+        <p>Een nieuwe factuur in Moneybird, een geslaagde iDEAL-betaling bij Mollie, een aanvraag via uw website. De motor merkt het binnen enkele seconden.</p>
+      </article>
+      <article class="step" data-reveal>
+        <h3>Gegevens worden opgehaald</h3>
+        <p>Het platform haalt erbij wat nodig is: de klantgegevens, het openstaande saldo, het KVK-nummer. Uit uw eigen pakketten, niet uit een kopie.</p>
+      </article>
+      <article class="step" data-reveal>
+        <h3>De stappen worden uitgevoerd</h3>
+        <p>Factuur opstellen en versturen, betaling koppelen, herinnering klaarzetten, gegevens wegschrijven. Precies zoals u het met ons afsprak.</p>
+      </article>
+      <article class="step" data-reveal>
+        <h3>U ziet wat er gebeurde</h3>
+        <p>In uw portaal staat elke uitvoering: wat er liep, hoe lang het duurde en wat het opleverde. Ging er iets mis, dan ziet u dat daar het eerst.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== VEILIGHEID ===== -->
+<section class="sec sec--white">
+  <div class="wrap">
+    <div class="grid grid-2" style="gap:clamp(32px,5vw,64px);align-items:center">
+      <div>
+        <span class="eyebrow" data-reveal>Waar het draait</span>
+        <h2 class="h2" data-reveal>Afgeschermd, en dat is een keuze</h2>
+        <p class="lead muted" data-reveal>De motor staat op onze servers, niet op uw computer en niet op het open internet. Er is geen inlogscherm van de motor dat iemand kan vinden — het enige wat naar buiten kijkt is uw portaal.</p>
+        <p class="muted" data-reveal style="margin-top:14px">Dat betekent ook iets voor uw sleutels: wat u eenmaal invoert, komt er nooit meer uit. Wij kunnen het zelf niet teruglezen.</p>
+      </div>
+      <div class="grid" style="gap:14px" data-stagger>
+        <div class="fact" data-reveal>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <div><b>Sleutels versleuteld opgeslagen</b><span>Met AES-256-GCM. Het portaal toont alleen de naam en de datum, nooit de waarde.</span></div>
+        </div>
+        <div class="fact" data-reveal>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7.5 3.5v5c0 4.5-3.1 8.4-7.5 9.5-4.4-1.1-7.5-5-7.5-9.5v-5z"/><path d="m9 12 2 2 4-4"/></svg>
+          <div><b>Elk bericht wordt gecontroleerd</b><span>Meldingen van Mollie en Moneybird worden op handtekening gecontroleerd voordat er iets mee gebeurt.</span></div>
+        </div>
+        <div class="fact" data-reveal>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <div><b>Uw gegevens staan apart</b><span>Elke klant heeft een eigen afgeschermde omgeving. Gegevens van de een zijn voor de ander onzichtbaar.</span></div>
+        </div>
+        <div class="fact" data-reveal>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+          <div><b>Alles blijft navolgbaar</b><span>Wie wat goedkeurde en wanneer, wordt vastgelegd. Ook als een vervolgstap later misgaat.</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CONNECTOREN ===== -->
+<section class="sec sec--dark">
+  <div class="wrap">
+    <div class="sec-head mw-720">
+      <span class="eyebrow" data-reveal>De koppelingen</span>
+      <h2 class="h2" data-reveal>De pakketten waar het mkb écht mee werkt</h2>
+      <p class="lead muted" data-reveal>Geen algemene "duizenden integraties" waar u zelf uw weg in moet vinden. Vijf koppelingen die we onderhouden, testen en bij storingen zelf repareren.</p>
+    </div>
+
+    <div class="grid grid-3" data-stagger>
+      <article class="glass" style="padding:30px;border-radius:18px" data-reveal>
+        <div class="icon-chip" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 9h6M9 13h4"/></svg>
+        </div>
+        <h3 class="h3">Moneybird</h3>
+        <p class="muted">Verkoopfacturen die zichzelf opstellen en versturen. Het platform bewaakt wie nog niet betaald heeft en zet herinneringen klaar. Betalingen worden automatisch teruggekoppeld zodra ze binnen zijn.</p>
+        <div class="chips" style="margin-top:18px">
+          <span class="chip">Facturen</span><span class="chip">Debiteurenbewaking</span><span class="chip">Webhooks</span>
+        </div>
+      </article>
+
+      <article class="glass" style="padding:30px;border-radius:18px" data-reveal>
+        <div class="icon-chip" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M9 9.5v10"/></svg>
+        </div>
+        <h3 class="h3">Exact Online</h3>
+        <p class="muted">Werkt met meerdere administraties naast elkaar — elke boeking komt in de juiste divisie terecht. Grote administraties worden in blokken opgehaald, zodat ook duizenden regels binnenkomen zonder vastlopen.</p>
+        <div class="chips" style="margin-top:18px">
+          <span class="chip">Divisie-scoping</span><span class="chip">Boekingen</span><span class="chip">OData-synchronisatie</span>
+        </div>
+      </article>
+
+      <article class="glass" style="padding:30px;border-radius:18px" data-reveal>
+        <div class="icon-chip" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M2.5 10h19"/></svg>
+        </div>
+        <h3 class="h3">Mollie</h3>
+        <p class="muted">Bij elke factuur een betaallink, zodat uw klant direct met iDEAL kan betalen. Zodra de betaling binnen is, weet uw administratie het — geen dagen wachten op een bankafschrift.</p>
+        <div class="chips" style="margin-top:18px">
+          <span class="chip">Betaallinks</span><span class="chip">iDEAL</span><span class="chip">Directe verwerking</span>
+        </div>
+      </article>
+
+      <article class="glass" style="padding:30px;border-radius:18px" data-reveal>
+        <div class="icon-chip" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V8l8-4 8 4v12"/><path d="M9.5 20v-5h5v5"/></svg>
+        </div>
+        <h3 class="h3">KVK</h3>
+        <p class="muted">Een nieuwe klant meldt zich met een KVK-nummer, en de rest vult zichzelf in: officiële handelsnaam, adres en vestigingen. Scheelt overtypen, en voorkomt tikfouten in uw facturen.</p>
+        <div class="chips" style="margin-top:18px">
+          <span class="chip">KVK API v2</span><span class="chip">Verrijking bij intake</span>
+        </div>
+      </article>
+
+      <article class="glass" style="padding:30px;border-radius:18px" data-reveal>
+        <div class="icon-chip" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+        </div>
+        <h3 class="h3">VIES</h3>
+        <p class="muted">Levert u aan het buitenland, dan wordt het btw-nummer van uw klant bij de Europese Commissie gecontroleerd — inclusief bewijsnummer. Dat bewijs wilt u hebben als de Belastingdienst ernaar vraagt.</p>
+        <div class="chips" style="margin-top:18px">
+          <span class="chip">Btw-validatie</span><span class="chip">Bewijsnummer</span>
+        </div>
+      </article>
+
+      <article class="glass" style="padding:30px;border-radius:18px;display:flex;flex-direction:column;justify-content:center" data-reveal>
+        <h3 class="h3">Werkt u met iets anders?</h3>
+        <p class="muted">Dit zijn de koppelingen die we standaard onderhouden. Draait uw administratie op een ander pakket, dan kijken we tijdens de Quickscan of een koppeling haalbaar is.</p>
+        <a class="link-arrow" href="contact.html" style="margin-top:18px">Leg uw situatie voor →</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== HUMAN IN THE LOOP ===== -->
+<section class="sec sec--white">
+  <div class="wrap">
+    <div class="grid grid-2" style="gap:clamp(32px,5vw,64px);align-items:center">
+      <div>
+        <span class="eyebrow" data-reveal>U houdt de controle</span>
+        <h2 class="h2" data-reveal>Automatisch, behalve als het ertoe doet</h2>
+        <p class="lead muted" data-reveal>Niet alles hoort vanzelf te gaan. Een betaalopdracht van een paar duizend euro aan een leverancier die u niet kent, is precies zo'n geval.</p>
+        <p class="muted" data-reveal style="margin-top:14px">Bij dat soort stappen zet de motor zichzelf stil en legt de vraag bij u neer. In uw portaal ziet u waar het om gaat, met de onderliggende gegevens erbij. U keurt goed of wijst af — pas dan loopt de workflow verder. Uw beslissing wordt vastgelegd, met de toelichting die u eraan meegeeft.</p>
+        <p class="muted" data-reveal style="margin-top:14px">Welke stappen uw akkoord nodig hebben, bepaalt u zelf. Bij het ene bedrijf is dat elke betaling boven een bedrag, bij het andere alleen nieuwe leveranciers.</p>
+      </div>
+      <div class="card" data-reveal>
+        <span class="eyebrow">Voorbeeld uit het portaal</span>
+        <h3 class="h3" style="margin-top:10px">Betaalopdracht van € 4.820</h3>
+        <p class="muted" style="margin-top:8px;font-size:.95rem">Factuur van een leverancier die niet eerder is voorgekomen. Het bedrag ligt boven uw grens voor automatische verwerking.</p>
+        <div class="chips" style="margin-top:20px">
+          <span class="chip" style="background:#F4F4F5;border-color:#E4E4E7;color:#18181B">Goedkeuren</span>
+          <span class="chip" style="background:#F4F4F5;border-color:#E4E4E7;color:#18181B">Afwijzen</span>
+        </div>
+        <p class="muted" style="margin-top:18px;font-size:.88rem">De workflow staat stil tot er een beslissing is. Er verloopt niets en er wordt niets stilzwijgend doorgezet.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ROI ===== -->
+<section class="sec sec--navy">
+  <div class="wrap">
+    <div class="sec-head mw-720">
+      <span class="eyebrow" data-reveal>Wat het oplevert</span>
+      <h2 class="h2" data-reveal>Uw besparing staat in het portaal, niet in een offerte</h2>
+      <p class="lead muted" data-reveal>Bij elke automatisering leggen we samen vast hoeveel tijd die stap u met de hand kostte en wat een uur bij u waard is. Het platform telt vanaf dat moment mee.</p>
+    </div>
+
+    <div class="grid grid-3" data-stagger>
+      <div class="fact" data-reveal>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        <div><b>Tijd terug</b><span>Per workflow ziet u hoeveel uur handwerk er deze maand niet meer nodig was.</span></div>
+      </div>
+      <div class="fact" data-reveal>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18"/><path d="M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/></svg>
+        <div><b>Wat dat waard is</b><span>Bespaarde tijd × uw eigen uurtarief. Geen gemiddelde uit een brochure.</span></div>
+      </div>
+      <div class="fact" data-reveal>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5"/><path d="m7.5 14 3.5-4 3 2.5L20 6"/></svg>
+        <div><b>Of het blijft werken</b><span>Hoeveel uitvoeringen slaagden, en welke niet. Zonder mooie cijfers eromheen.</span></div>
+      </div>
+    </div>
+
+    <p class="muted center" data-reveal style="margin-top:36px;font-size:.92rem">Die cijfers zijn er dus pas als er iets draait. Vooraf rekent de Quickscan een inschatting voor u door, op basis van uw eigen aantallen.</p>
+  </div>
+</section>
+
+<!-- ===== CTA ===== -->
+<section class="sec sec--light cta-final">
+  <div class="cta-bg" style="background-image:url('assets/img/texture-curve.jpg')" aria-hidden="true"></div>
+  <div class="wrap" style="position:relative;z-index:1">
+    <h2 class="display" data-reveal>Benieuwd wat dit bij u zou schelen?</h2>
+    <p class="lead" data-reveal>In de Quickscan lopen we uw processen langs en rekenen we voor wat automatiseren u concreet oplevert. Bent u al klant, dan vindt u alles terug in uw portaal.</p>
+    <div class="hero-ctas" data-reveal style="margin-top:32px">
+      <a class="btn btn--primary" href="contact.html">Boek een AI-Quickscan</a>
+      <a class="btn btn--ghost" data-portal="login" href="https://app.stroomlijn.ai/login">Naar mijn portaal</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html">
+          <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+            <defs><linearGradient id="bmf" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#8E8E96"/></linearGradient></defs>
+            <rect width="64" height="64" rx="15" fill="rgba(255,255,255,.06)"/>
+            <path d="M12 21 C 30 21, 38 30, 53 31.4" stroke="url(#bmf)" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <path d="M12 32 H 44" stroke="url(#bmf)" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <path d="M12 43 C 30 43, 38 34, 53 32.6" stroke="url(#bmf)" stroke-width="5" stroke-linecap="round" fill="none"/>
+          </svg>
+          Stroomlijn&nbsp;<em>AI</em>
+        </a>
+        <p style="margin-top:18px;max-width:32ch">Slimme automatisering voor het Nederlandse mkb — praktisch, betaalbaar en zonder technisch jargon.</p>
+      </div>
+      <div>
+        <h4>Diensten</h4>
+        <ul>
+          <li><a href="diensten.html#quickscan">AI-Quickscan</a></li>
+          <li><a href="diensten.html#project">Procesautomatisering</a></li>
+          <li><a href="diensten.html#managed">Managed Automation</a></li>
+          <li><a href="diensten.html#training">Training &amp; workshops</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Bedrijf</h4>
+        <ul>
+          <li><a href="hoe-het-werkt.html">Hoe het werkt</a></li>
+          <li><a href="aanpak.html">Onze aanpak</a></li>
+          <li><a href="cases.html">Cases</a></li>
+          <li><a href="over-ons.html">Over ons</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="mailto:info@stroomlijn.ai">info@stroomlijn.ai</a></li>
+          <li>Remote-first · Randstad</li>
+          <li>Stroomlijn AI B.V. (i.o.)</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Klantportaal</h4>
+        <ul>
+          <li><a data-portal="login" href="https://app.stroomlijn.ai/login">Inloggen</a></li>
+          <li><a data-portal="register" href="https://app.stroomlijn.ai/register">Account aanmaken</a></li>
+          <li><a href="contact.html">Hulp bij inloggen</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-note">
+      <span>© <span data-year>2026</span> Stroomlijn AI — Alle rechten voorbehouden.</span>
+      <span>AVG-proof · EU AI Act-bewust · 30 dagen garantie</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/site.js"></script>
+</body>
+</html>

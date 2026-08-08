@@ -1,0 +1,151 @@
+name: CI
+
+# De build moet dezelfde dingen bewijzen als een lokale oplevering:
+# types kloppen, de 235 tests draaien tegen een échte PostgreSQL (want row level
+# security bestaat alleen daar), en het dashboard bouwt. Een groene CI zonder
+# database zou precies het onderdeel overslaan dat de tenant-isolatie draagt.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: stroomlijn-platform
+
+jobs:
+  guard:
+    name: Poortwachter geheimen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Geen .env-bestanden in versiebeheer
+        run: |
+          tracked="$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.example$' || true)"
+          if [ -n "$tracked" ]; then
+            echo "::error::Deze bestanden staan in versiebeheer maar bevatten geheimen:"
+            echo "$tracked"
+            exit 1
+          fi
+          echo "✓ geen .env-bestanden getrackt"
+
+      - name: Geen ingevulde sleutels in de broncode
+        run: |
+          if git grep -nIE 'STROOMLIJN_(MASTER_KEY|JWT_SECRET|INTERNAL_TOKEN|N8N_API_KEY)=[A-Za-z0-9+/=_-]{16,}' \
+               -- . ':!*.example' ':!.github/**'; then
+            echo "::error::Er staat een ingevulde sleutel in de broncode."
+            exit 1
+          fi
+          echo "✓ geen ingevulde sleutels gevonden"
+
+      - name: vendor/n8n hoort niet in de repository
+        run: |
+          if git ls-files --error-unmatch stroomlijn-platform/vendor >/dev/null 2>&1; then
+            echo "::error::vendor/ staat in versiebeheer — dat is andermans code onder de Sustainable Use License."
+            exit 1
+          fi
+          echo "✓ vendor/ is uitgesloten"
+
+  build-test:
+    name: Typecheck, tests en build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      NODE_ENV: test
+
+      # Wegwerpwaarden voor een wegwerpdatabase in een wegwerpcontainer. Ze
+      # staan bewust in de klare tekst: er is niets te beschermen, en een
+      # GitHub-secret hier zou de indruk wekken dat dit productiewaarden zijn.
+      STROOMLIJN_ADMIN_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      STROOMLIJN_DB_NAME: stroomlijn_control
+      STROOMLIJN_DB_OWNER: stroomlijn
+      STROOMLIJN_DB_APP_ROLE: stroomlijn_cp
+      STROOMLIJN_DB_APP_PASSWORD: ci-app-wachtwoord
+      STROOMLIJN_DATABASE_URL: postgresql://stroomlijn:ci-eigenaar-wachtwoord@127.0.0.1:5432/stroomlijn_control
+      STROOMLIJN_APP_DATABASE_URL: postgresql://stroomlijn_cp:ci-app-wachtwoord@127.0.0.1:5432/stroomlijn_control
+
+      # 64 hex = 32 bytes, anders weigert loadConfig te starten.
+      STROOMLIJN_MASTER_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      STROOMLIJN_JWT_SECRET: ci-jwt-secret-minstens-tweeendertig-tekens
+      STROOMLIJN_INTERNAL_TOKEN: ci-intern-token-minstens-tweeendertig-tekens
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: stroomlijn-platform/package-lock.json
+
+      - name: Afhankelijkheden installeren
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # bootstrap() maakt de applicatierol wél aan, maar gaat ervan uit dat de
+      # eigenaarsrol al bestaat (die maak je normaal één keer bij het inrichten
+      # van de server). Op een lege container moeten we dat hier doen.
+      # psql zit voorgeïnstalleerd op de ubuntu-runner.
+      - name: Eigenaarsrol aanmaken
+        run: |
+          psql "$STROOMLIJN_ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stroomlijn') THEN
+              CREATE ROLE stroomlijn LOGIN PASSWORD 'ci-eigenaar-wachtwoord' CREATEDB;
+            END IF;
+          END
+          $$;
+          SQL
+
+      # bootstrap (database + applicatierol) → migraties → controle dat de
+      # applicatierol daadwerkelijk ónder RLS valt. Die laatste stap is het punt:
+      # hij faalt als iemand de rolscheiding per ongeluk weghaalt.
+      - name: Database klaarzetten en RLS verifiëren
+        run: npm run db:prepare
+
+      - name: Tests
+        run: npm test
+
+      - name: Dashboard bouwen
+        run: npm run build:web
+
+      - name: Build-uitvoer bewaren
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: stroomlijn-platform/apps/web/dist
+          retention-days: 7
+          if-no-files-found: error

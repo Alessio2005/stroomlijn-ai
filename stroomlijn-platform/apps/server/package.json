@@ -1,0 +1,27 @@
+{
+  "name": "@stroomlijn/control-plane",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stroomlijn Control Plane — beveiligde, multi-tenant schil bovenop de afgeschermde n8n executie-motor",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "migrate": "tsx src/db/cli.ts migrate",
+    "seed-tenant": "tsx src/db/cli.ts seed-tenant",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.1",
+    "@fastify/rate-limit": "^10.2.1",
+    "@stroomlijn/connectors": "*",
+    "fastify": "^5.2.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

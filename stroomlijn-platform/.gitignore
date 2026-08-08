@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Secrets — nooit committen. Zie apps/server/.env.example voor de sjabloon.
+.env
+apps/server/.env
+infra/n8n/.env

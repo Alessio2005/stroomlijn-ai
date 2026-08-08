@@ -1,0 +1,39 @@
+{
+  "name": "stroomlijn-platform",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Stroomlijn AI — Control Plane en dashboard bovenop een afgeschermde n8n executie-motor",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:start": "node scripts/start-platform.mjs",
+    "dev:stop": "node scripts/stop-platform.mjs",
+    "dev:server": "npm run dev -w @stroomlijn/control-plane",
+    "dev:web": "npm run dev -w @stroomlijn/web",
+    "start:server": "npm run start -w @stroomlijn/control-plane",
+    "migrate": "npm run migrate -w @stroomlijn/control-plane",
+    "db:prepare": "tsx apps/server/src/db/cli.ts prepare",
+    "db:seed-tenant": "tsx apps/server/src/db/cli.ts seed-tenant",
+    "n8n:apikey": "node scripts/n8n-apikey.mjs",
+    "build:web": "npm run build -w @stroomlijn/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "esbuild@0.25.12": true
+  }
+}

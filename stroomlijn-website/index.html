@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stroomlijn AI — Bedrijfsprocessen automatiseren met AI voor het mkb</title>
+<meta name="description" content="Stroomlijn AI helpt Nederlandse mkb-bedrijven repetitief werk te automatiseren met AI. Binnen 30 dagen draait uw eerste automatisering — vaste prijzen, AVG-proof, zonder jargon.">
+<meta property="og:title" content="Stroomlijn AI — Automatiseer het handwerk. Groei zonder extra personeel.">
+<meta property="og:description" content="AI-automatisering voor het Nederlandse mkb: Quickscan, vaste-prijs projecten en Managed Automation.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Stroomlijn AI",
+  "description": "AI-implementatiebureau voor het Nederlandse mkb: procesautomatisering, AI-Quickscans en Managed Automation.",
+  "email": "info@stroomlijn.ai",
+  "areaServed": "NL"
+}
+</script>
+</head>
+<body>
+
+<a class="skip-link" href="#main">Naar inhoud</a>
+
+<!-- ===== NAVIGATIE ===== -->
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html" aria-label="Stroomlijn AI — home">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#8E8E96"/></linearGradient></defs>
+        <rect width="64" height="64" rx="15" fill="rgba(255,255,255,.06)"/>
+        <path d="M12 21 C 30 21, 38 30, 53 31.4" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M12 32 H 44" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M12 43 C 30 43, 38 34, 53 32.6" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" fill="none"/>
+      </svg>
+      Stroomlijn&nbsp;<em>AI</em>
+    </a>
+    <nav aria-label="Hoofdnavigatie">
+      <ul class="nav-links">
+        <li><a href="hoe-het-werkt.html">Hoe het werkt</a></li>
+        <li><a href="diensten.html">Diensten</a></li>
+        <li><a href="aanpak.html">Aanpak</a></li>
+        <li><a href="cases.html">Cases</a></li>
+        <li><a href="over-ons.html">Over ons</a></li>
+      </ul>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn--ghost btn--sm" data-portal="login" href="https://app.stroomlijn.ai/login">Inloggen</a>
+      <a class="btn btn--primary btn--sm" href="contact.html">Boek een AI-Quickscan</a>
+      <button class="burger" aria-label="Menu openen" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="mobile-menu" role="dialog" aria-label="Menu">
+  <ul>
+    <li style="--i:0"><a href="hoe-het-werkt.html">Hoe het werkt</a></li>
+    <li style="--i:1"><a href="diensten.html">Diensten</a></li>
+    <li style="--i:2"><a href="aanpak.html">Aanpak</a></li>
+    <li style="--i:3"><a href="cases.html">Cases</a></li>
+    <li style="--i:4"><a href="over-ons.html">Over ons</a></li>
+    <li style="--i:5"><a href="contact.html" style="color:#FFFFFF">Boek een AI-Quickscan</a></li>
+    <li style="--i:6" class="mm-portal"><a data-portal="login" href="https://app.stroomlijn.ai/login">Inloggen op het portaal</a></li>
+  </ul>
+</div>
+
+<main id="main">
+
+<!-- ===== HERO ===== -->
+<section class="hero">
+  <div class="hero-media" aria-hidden="true">
+    <canvas id="heroCanvas"></canvas>
+    <img id="heroImg" class="hero-img" src="assets/img/hero.jpg" alt="" fetchpriority="high">
+  </div>
+  <div class="hero-shade" aria-hidden="true"></div>
+
+  <div class="wrap">
+    <div class="hero-inner">
+      <span class="eyebrow" data-reveal>AI-automatisering voor het Nederlandse mkb</span>
+      <h1 class="display" data-reveal style="--d:100ms">Automatiseer het handwerk.<br><span class="grad-text">Groei zonder extra personeel.</span></h1>
+      <p class="lead" data-reveal style="--d:200ms">Wij vertalen AI naar concrete, meetbare besparingen voor uw bedrijf — praktisch, betaalbaar en zonder technisch jargon. Binnen 30 dagen draait uw eerste automatisering.</p>
+      <div class="hero-ctas" data-reveal style="--d:300ms">
+        <a class="btn btn--primary" href="contact.html">Boek een AI-Quickscan
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+        <a class="btn btn--ghost" href="aanpak.html">Bekijk onze aanpak</a>
+      </div>
+    </div>
+
+    <div class="hero-stats" data-stagger>
+      <div class="hero-stat" data-reveal><b>5–20 <small>uur/wk</small></b><span>bespaard per geautomatiseerd proces</span></div>
+      <div class="hero-stat" data-reveal><b>30 dagen</b><span>van eerste scan naar werkende oplossing</span></div>
+      <div class="hero-stat" data-reveal><b>90%+</b><span>minder fouten in data-overdracht</span></div>
+      <div class="hero-stat" data-reveal><b>Vaste prijs</b><span>vooraf duidelijk, geen uurtje-factuurtje</span></div>
+    </div>
+  </div>
+
+  <div class="scroll-cue" aria-hidden="true"></div>
+</section>
+
+<!-- ===== MARQUEE ===== -->
+<div class="marquee" aria-hidden="true">
+  <div class="marquee-track">
+    <span><i></i>Offertes opstellen</span><span><i></i>Facturen verwerken</span><span><i></i>E-mails beantwoorden</span><span><i></i>Rapportages samenstellen</span><span><i></i>Data overzetten tussen systemen</span><span><i></i>Klantvragen afhandelen</span><span><i></i>Planningen bijwerken</span><span><i></i>Documenten doorzoeken</span>
+    <span><i></i>Offertes opstellen</span><span><i></i>Facturen verwerken</span><span><i></i>E-mails beantwoorden</span><span><i></i>Rapportages samenstellen</span><span><i></i>Data overzetten tussen systemen</span><span><i></i>Klantvragen afhandelen</span><span><i></i>Planningen bijwerken</span><span><i></i>Documenten doorzoeken</span>
+  </div>
+</div>
+
+<!-- ===== PROBLEEM ===== -->
+<section class="sec sec--light">
+  <div class="wrap">
+    <div class="sec-head mw-720">
+      <span class="eyebrow" data-reveal>Herkenbaar?</span>
+      <h2 class="h2" data-reveal>Uw team verliest elke dag uren aan werk dat een computer beter kan.</h2>
+      <p class="lead muted" data-reveal>U hoort overal dat AI alles verandert. Maar tussen horen en doen zitten vier drempels die wij dagelijks bij ondernemers tegenkomen.</p>
+    </div>
+    <div class="grid grid-4" data-stagger>
+      <div class="card pain-card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
+        <h3 class="h3">Geen tijd &amp; kennis</h3>
+        <p class="muted">U weet niet waar te beginnen en heeft geen technische medewerker die het kan uitzoeken.</p>
+      </div>
+      <div class="card pain-card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <h3 class="h3">Keuzestress</h3>
+        <p class="muted">Honderden tools, en volstrekt onduidelijk welke werkt, veilig is en bij uw bedrijf past.</p>
+      </div>
+      <div class="card pain-card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg></div>
+        <h3 class="h3">Angst voor kosten</h3>
+        <p class="muted">Bang voor een duur, traag IT-traject dat uiteindelijk niets concreets oplevert.</p>
+      </div>
+      <div class="card pain-card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.8-3.2 8-7 9.5C8.2 19 5 15.8 5 11V6l7-3z"/><path d="M9.5 12l1.8 1.8L15 10"/></svg></div>
+        <h3 class="h3">Zorgen over privacy</h3>
+        <p class="muted">Mag dit wel met klantdata? En hoe zit het met de AVG en de EU AI Act?</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== KINETIC STATEMENT ===== -->
+<section class="scrolly sec--dark" style="height:280vh">
+  <div class="scrolly-sticky">
+    <div class="scrolly-bg" style="background-image:url('assets/img/flow.jpg')" aria-hidden="true"></div>
+    <div class="wrap center">
+      <p class="scrolly-words">
+        <span data-line>Wij vertalen ruwe AI-technologie</span><br>
+        <span data-line data-hl>naar concrete, meetbare besparingen.</span><br>
+        <span data-line>Minder handwerk. Minder fouten.</span><br>
+        <span data-line data-hl>Meer omzet per medewerker.</span>
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ZOOM-STAGE: DASHBOARD ===== -->
+<section class="sec sec--navy" style="padding-block:0">
+  <div class="zoom-wrap">
+    <div class="zoom-sticky">
+      <div class="zoom-head wrap center">
+        <span class="eyebrow">Uw processen op de automatische piloot</span>
+        <h2 class="h2" style="margin-bottom:0">Eén overzicht. <span class="grad-text">Nul handwerk.</span></h2>
+      </div>
+
+      <div class="zoom-obj" role="img" aria-label="Voorbeeld van een Stroomlijn AI automatiseringsdashboard">
+        <div class="dash">
+          <div class="dash-bar"><i></i><i></i><i></i><em>Stroomlijn Control Room</em></div>
+          <div class="dash-body">
+            <div class="dash-side">
+              <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Overzicht</div>
+              <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h13"/></svg>Workflows</div>
+              <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Inbox-assistent</div>
+              <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h6"/></svg>Facturen</div>
+              <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/></svg>Rapportages</div>
+            </div>
+            <div class="dash-main">
+              <div class="dash-title">
+                <b>Goedemorgen, Gerard</b>
+                <span class="pill"><i></i>12 automatiseringen actief</span>
+              </div>
+              <div class="dash-cards">
+                <div class="dash-card"><span>Uren bespaard deze week</span><b>38,5</b><u>+12% t.o.v. vorige week</u></div>
+                <div class="dash-card"><span>Taken automatisch afgerond</span><b>1.284</b><u>offertes · facturen · e-mail</u></div>
+                <div class="dash-card"><span>Fouten deze week</span><b>0</b><u>alles gecontroleerd geboekt</u></div>
+              </div>
+              <div class="dash-split">
+                <div class="dash-panel">
+                  <h5>Bespaarde uren per dag</h5>
+                  <div class="bars">
+                    <i style="--h:35;--i:0"></i><i style="--h:55;--i:1"></i><i style="--h:45;--i:2"></i><i style="--h:70;--i:3"></i><i style="--h:62;--i:4"></i><i style="--h:85;--i:5"></i><i style="--h:96;--i:6"></i>
+                  </div>
+                </div>
+                <div class="dash-panel">
+                  <h5>Zojuist geautomatiseerd</h5>
+                  <div class="feed">
+                    <div class="row"><span class="dot"></span><b>Offerte #2381 verstuurd naar klant</b><span class="tag">AI</span></div>
+                    <div class="row"><span class="dot"></span><b>12 inkoopfacturen geboekt in Exact</b><span class="tag">AI</span></div>
+                    <div class="row"><span class="dot"></span><b>Klantvraag over levertijd beantwoord</b><span class="tag">AI</span></div>
+                    <div class="row"><span class="dot"></span><b>Weekrapport klaargezet voor het MT</b><span class="tag">AI</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="zoom-caption wrap">
+        <p>De AI-Quickscan brengt uw processen in kaart en laat zien waar de uren weglekken — inclusief ROI per kans.</p>
+        <p>Wij bouwen de automatisering en koppelen uw systemen: CRM, boekhouding, e-mail, webshop.</p>
+        <p>U houdt het overzicht, wij monitoren en verbeteren doorlopend. Elke week een beetje sneller.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DIENSTEN ===== -->
+<section class="sec sec--light">
+  <div class="wrap">
+    <div class="sec-head mw-820 center mx-auto">
+      <span class="eyebrow" data-reveal>Diensten</span>
+      <h2 class="h2" data-reveal>Laagdrempelig starten, <br>uitgroeien naar volledige ontzorging.</h2>
+      <p class="lead muted" data-reveal>Vaste scopes, vaste prijzen. Zo weet u vooraf precies wat u krijgt — en wat het oplevert.</p>
+    </div>
+
+    <div class="price-cards" data-stagger>
+      <div class="card price-card" data-reveal>
+        <span class="badge-pop">Start hier</span>
+        <h3 class="h3">AI-Quickscan</h3>
+        <div class="price">€1.500 <span class="per">excl. btw · vast</span></div>
+        <p class="muted" style="margin-top:10px">Halve dag procesanalyse. U krijgt een rapport met uw top-3 automatiseringskansen, inclusief ROI per kans.</p>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Concreet rapport binnen één week</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>ROI-berekening per proces</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Direct uitvoerbare roadmap</li>
+        </ul>
+        <a class="btn btn--primary" href="contact.html">Plan de scan</a>
+      </div>
+
+      <div class="card price-card is-featured" data-reveal>
+        <h3 class="h3">Automatiseringsproject</h3>
+        <div class="price">€3.500–15.000 <span class="per">vaste prijs per pakket</span></div>
+        <p class="muted" style="margin-top:10px">Wij bouwen één concrete workflow of AI-oplossing — van offerte-robot tot factuurflow. In weken, niet maanden.</p>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Live binnen 30 dagen</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Documentatie &amp; overdrachtssessie</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>30 dagen werkt-zoals-beloofd-garantie</li>
+        </ul>
+        <a class="btn btn--primary" href="diensten.html#project">Vraag een voorstel</a>
+      </div>
+
+      <div class="card price-card" data-reveal>
+        <h3 class="h3">Managed Automation</h3>
+        <div class="price">€750–2.500 <span class="per">per maand</span></div>
+        <p class="muted" style="margin-top:10px">Wij onderhouden, monitoren en verbeteren uw automatiseringen doorlopend. U groeit, wij houden het draaiend.</p>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Monitoring &amp; reactie-SLA</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Doorontwikkeling elke maand</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>Vast aanspreekpunt &amp; support</li>
+        </ul>
+        <a class="btn btn--ghost" href="diensten.html#managed">Bekijk abonnementen</a>
+      </div>
+    </div>
+
+    <p class="center muted" style="margin-top:34px" data-reveal>Ook: <a class="link-arrow" href="diensten.html#training">AI-training &amp; workshops voor uw team <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
+  </div>
+</section>
+
+<!-- ===== USE-CASES BENTO ===== -->
+<section class="sec sec--dark">
+  <div class="orb orb--teal" style="width:520px;height:520px;top:-140px;right:-160px" data-speed="0.06"></div>
+  <div class="orb orb--blue" style="width:420px;height:420px;bottom:-120px;left:-140px" data-speed="0.1"></div>
+  <div class="wrap">
+    <div class="sec-head mw-720">
+      <span class="eyebrow" data-reveal>Bewezen oplossingen</span>
+      <h2 class="h2" data-reveal>Wat wij zoal <span class="grad-text">stroomlijnen</span>.</h2>
+      <p class="lead muted" data-reveal>Zes geproductiseerde oplossingen die zich bij mkb-bedrijven keer op keer terugverdienen.</p>
+    </div>
+    <div class="bento" data-stagger>
+      <div class="glass b-wide" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M13 12l-4 4M9 12l4 4"/><path d="M13 3v4h4"/></svg></div>
+        <h3 class="h3">Offerte-robot</h3>
+        <p class="muted">Van aanvraag naar concept-offerte in minuten in plaats van dagen — AI leest de aanvraag, uw CRM levert de data, u drukt op verzenden.</p>
+      </div>
+      <div class="glass" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 10-3 6.2L21 19l-.8-3A8 8 0 0021 12z"/></svg></div>
+        <h3 class="h3">Slimme klantenservice</h3>
+        <p class="muted">Een AI-assistent beantwoordt 60–80% van de standaardvragen en escaleert de rest netjes naar uw team.</p>
+      </div>
+      <div class="glass" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h4"/></svg></div>
+        <h3 class="h3">Factuur- &amp; boekhoudflow</h3>
+        <p class="muted">Inkomende facturen automatisch uitlezen, boeken en klaarzetten in Exact of Moneybird.</p>
+      </div>
+      <div class="glass" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7-3-3-7 7v3h3z"/><path d="M18 8l-2-2"/><path d="M4 21h7"/></svg></div>
+        <h3 class="h3">Content-motor</h3>
+        <p class="muted">Automatische concept-teksten voor nieuwsbrief, social en SEO — in uw eigen merkstem.</p>
+      </div>
+      <div class="glass b-wide" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 012-2h13v18H6a2 2 0 01-2-2zM19 17H6a2 2 0 000 4"/><circle cx="11.5" cy="9" r="2"/><path d="M8.5 14a3.5 3.5 0 016 0"/></svg></div>
+        <h3 class="h3">Interne kennisassistent</h3>
+        <p class="muted">Een doorzoekbare AI-chat over uw eigen handleidingen, contracten en procedures. Nieuwe medewerkers vinden alles zelf — zoektijd verdwijnt, besluiten worden beter.</p>
+      </div>
+      <div class="glass" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/></svg></div>
+        <h3 class="h3">Rapportage-automaat</h3>
+        <p class="muted">Dagelijkse en wekelijkse dashboards en rapporten, zonder één minuut handwerk.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CIJFERS ===== -->
+<section class="sec sec--navy">
+  <div class="wrap">
+    <div class="grid grid-2" style="gap:clamp(40px,6vw,90px);align-items:center">
+      <div>
+        <span class="eyebrow" data-reveal>De markt beweegt — nu</span>
+        <h2 class="h2" data-reveal>De kloof is <span class="grad-text">uw kans</span>.</h2>
+        <p class="lead muted" data-reveal>Grote bedrijven automatiseren volop met AI. Het mkb blijft achter — niet door onwil, maar door gebrek aan tijd en de juiste partner. Wie nu instapt, loopt jaren voor op de concurrent.</p>
+        <div class="adopt" data-inview>
+          <div class="adopt-row"><span>Microbedrijf</span><div class="adopt-bar"><i style="--w:13.8;--d:0ms"></i></div><b>13,8%</b></div>
+          <div class="adopt-row"><span>Kleinbedrijf</span><div class="adopt-bar"><i style="--w:29.8;--d:150ms"></i></div><b>29,8%</b></div>
+          <div class="adopt-row"><span>Grootbedrijf</span><div class="adopt-bar"><i style="--w:66.2;--d:300ms"></i></div><b>66,2%</b></div>
+        </div>
+        <p class="muted" style="font-size:.85rem;margin-top:16px" data-reveal>AI-gebruik naar bedrijfsgrootte, Nederland 2025 (bron: CBS)</p>
+      </div>
+      <div class="grid grid-2 statgrid" data-stagger>
+        <div data-reveal><div class="bignum grad-text"><span data-count data-to="230" data-pre="€" data-suf=" mrd">€0</span></div><p class="muted">potentiële groei van de Nederlandse economie door AI tot 2030</p></div>
+        <div data-reveal><div class="bignum grad-text"><span data-count data-to="1.1" data-dec="1" data-suf=" mln">0</span></div><p class="muted">mkb-bedrijven in Nederland met automatiseringspotentieel</p></div>
+        <div data-reveal><div class="bignum grad-text"><span data-count data-to="30" data-suf=" dgn">0</span></div><p class="muted">van kennismaking naar uw eerste werkende automatisering</p></div>
+        <div data-reveal><div class="bignum grad-text"><span data-count data-to="80" data-suf="%">0%</span></div><p class="muted">van de standaard-klantvragen kan een AI-assistent afvangen</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CASE UITGELICHT ===== -->
+<section class="sec sec--light">
+  <div class="wrap">
+    <div class="case-panel">
+      <div>
+        <span class="eyebrow" data-reveal>Voorbeeldcase · administratiekantoor</span>
+        <h2 class="h2" data-reveal>Van bergen facturen naar een gecontroleerde flow.</h2>
+        <p class="lead muted" data-reveal>Een kantoor met 18 medewerkers verwerkte honderden inkoopfacturen per week met de hand. Onze factuur- &amp; boekhoudflow leest, boekt en zet klaar — medewerkers controleren alleen nog de uitzonderingen.</p>
+        <div class="quotebox" data-reveal>Gebaseerd op onze standaardoplossing 'Factuur- &amp; boekhoudflow'. Uw cijfers verschillen per situatie — de Quickscan rekent het vooraf voor u door.</div>
+        <div style="margin-top:30px" data-reveal>
+          <a class="link-arrow" href="cases.html">Bekijk alle cases <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+      <div class="case-figures" data-stagger>
+        <div class="card" data-reveal><b><span data-count data-to="14" data-suf=" u">0</span></b><span>per week bespaard op invoerwerk</span></div>
+        <div class="card" data-reveal><b><span data-count data-to="92" data-suf="%">0</span></b><span>minder invoerfouten</span></div>
+        <div class="card" data-reveal><b><span data-count data-to="6" data-suf="×">0</span></b><span>snellere verwerking per factuur</span></div>
+        <div class="card" data-reveal><b><span data-count data-to="7" data-suf=" wkn">0</span></b><span>terugverdientijd van het project</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== WAAROM WIJ ===== -->
+<section class="sec sec--white">
+  <div class="wrap">
+    <div class="sec-head center mw-720 mx-auto">
+      <span class="eyebrow" data-reveal>Waarom Stroomlijn AI</span>
+      <h2 class="h2" data-reveal>Geen consultancy-rapporten. Werkende oplossingen.</h2>
+    </div>
+    <div class="grid grid-4" data-stagger>
+      <div class="card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></div>
+        <h3 class="h3">Vaste prijzen</h3>
+        <p class="muted">Vooraf duidelijk wat het kost én wat het oplevert. Geen uurtje-factuurtje, geen verrassingen.</p>
+      </div>
+      <div class="card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg></div>
+        <h3 class="h3">In weken live</h3>
+        <p class="muted">Binnen 30 dagen draait uw eerste automatisering — en verdient u de investering terug.</p>
+      </div>
+      <div class="card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.8-3.2 8-7 9.5C8.2 19 5 15.8 5 11V6l7-3z"/><path d="M9.5 12l1.8 1.8L15 10"/></svg></div>
+        <h3 class="h3">AVG &amp; AI Act-proof</h3>
+        <p class="muted">Verwerkersovereenkomst, EU-hosting waar nodig en uitlegbare AI. Compliance is bij ons standaard.</p>
+      </div>
+      <div class="card" data-reveal>
+        <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10h8M8 14h5"/><path d="M21 12a8 8 0 10-3.1 6.3L21 19z"/></svg></div>
+        <h3 class="h3">Mensentaal</h3>
+        <p class="muted">Eerlijk advies zonder jargon. Werkt iets niet voor u? Dan zeggen we dat ook.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FAQ ===== -->
+<section class="sec sec--light">
+  <div class="wrap">
+    <div class="sec-head center mw-720 mx-auto">
+      <span class="eyebrow" data-reveal>Veelgestelde vragen</span>
+      <h2 class="h2" data-reveal>Alles wat u wilt weten, vooraf.</h2>
+    </div>
+    <div class="faq" data-stagger>
+      <div class="faq-item" data-reveal>
+        <button class="faq-q" type="button">Wat kost een automatisering?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="faq-a"><p>De AI-Quickscan kost €1.500 (vast). Automatiseringsprojecten hebben een vaste prijs tussen €3.500 en €15.000, afhankelijk van complexiteit. Managed Automation start vanaf €750 per maand. Alles vooraf duidelijk — u tekent nooit voor open eindjes.</p></div>
+      </div>
+      <div class="faq-item" data-reveal>
+        <button class="faq-q" type="button">Moet ik zelf technische kennis hebben?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="faq-a"><p>Nee. Wij nemen het volledige traject uit handen: van analyse tot bouw, testen en overdracht. Uw team krijgt een duidelijke instructie en documentatie in gewone taal.</p></div>
+      </div>
+      <div class="faq-item" data-reveal>
+        <button class="faq-q" type="button">Hoe zit het met privacy, de AVG en de EU AI Act?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="faq-a"><p>We sluiten met elke klant een verwerkersovereenkomst, werken met dataminimalisatie en kiezen waar nodig EU-hosting of self-hosted modellen. Uitlegbaarheid, menselijk toezicht en documentatie bouwen we standaard in — en we adviseren u over uw eigen verplichtingen.</p></div>
+      </div>
+      <div class="faq-item" data-reveal>
+        <button class="faq-q" type="button">Hoe snel zie ik resultaat?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="faq-a"><p>Binnen 30 dagen draait uw eerste automatisering. De Quickscan zelf duurt een halve dag en het rapport heeft u binnen een week.</p></div>
+      </div>
+      <div class="faq-item" data-reveal>
+        <button class="faq-q" type="button">Wat als het niet werkt zoals beloofd?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="faq-a"><p>Elke oplossing wordt opgeleverd met documentatie, een overdrachtssessie en een 30 dagen 'werkt-zoals-beloofd'-garantie. Managed Automation-klanten krijgen daarnaast monitoring en een reactie-SLA.</p></div>
+      </div>
+      <div class="faq-item" data-reveal>
+        <button class="faq-q" type="button">Met welke systemen koppelen jullie?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="faq-a"><p>Vrijwel alles met een API: CRM-systemen, boekhouding (Exact, Moneybird), e-mail, webshops en interne tools. We bouwen tool-agnostisch met o.a. n8n, Make en Zapier, en AI-modellen van OpenAI, Anthropic en Google.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SLOT-CTA ===== -->
+<section class="sec sec--dark cta-final">
+  <div class="cta-bg" style="background-image:url('assets/img/beam.jpg')" aria-hidden="true"></div>
+  <div class="wrap">
+    <span class="eyebrow" data-reveal>Klaar voor de eerste stap?</span>
+    <h2 class="display" data-reveal>Win uw tijd <span class="grad-text">terug</span>.</h2>
+    <p class="lead muted" data-reveal>Begin met de AI-Quickscan: binnen een halve dag weet u waar de grootste winst zit — inclusief ROI per kans. Verdient zichzelf vrijwel altijd direct terug.</p>
+    <div class="hero-ctas" data-reveal>
+      <a class="btn btn--primary" href="contact.html">Boek een AI-Quickscan
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="btn btn--ghost" href="diensten.html">Bekijk alle diensten</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ===== FOOTER ===== -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html">
+          <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+            <defs><linearGradient id="bmf" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#8E8E96"/></linearGradient></defs>
+            <rect width="64" height="64" rx="15" fill="rgba(255,255,255,.06)"/>
+            <path d="M12 21 C 30 21, 38 30, 53 31.4" stroke="url(#bmf)" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <path d="M12 32 H 44" stroke="url(#bmf)" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <path d="M12 43 C 30 43, 38 34, 53 32.6" stroke="url(#bmf)" stroke-width="5" stroke-linecap="round" fill="none"/>
+          </svg>
+          Stroomlijn&nbsp;<em>AI</em>
+        </a>
+        <p style="margin-top:18px;max-width:32ch">Slimme automatisering voor het Nederlandse mkb — praktisch, betaalbaar en zonder technisch jargon.</p>
+      </div>
+      <div>
+        <h4>Diensten</h4>
+        <ul>
+          <li><a href="diensten.html#quickscan">AI-Quickscan</a></li>
+          <li><a href="diensten.html#project">Procesautomatisering</a></li>
+          <li><a href="diensten.html#managed">Managed Automation</a></li>
+          <li><a href="diensten.html#training">Training &amp; workshops</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Bedrijf</h4>
+        <ul>
+          <li><a href="hoe-het-werkt.html">Hoe het werkt</a></li>
+          <li><a href="aanpak.html">Onze aanpak</a></li>
+          <li><a href="cases.html">Cases</a></li>
+          <li><a href="over-ons.html">Over ons</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="mailto:info@stroomlijn.ai">info@stroomlijn.ai</a></li>
+          <li>Remote-first · Randstad</li>
+          <li>Stroomlijn AI B.V. (i.o.)</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Klantportaal</h4>
+        <ul>
+          <li><a data-portal="login" href="https://app.stroomlijn.ai/login">Inloggen</a></li>
+          <li><a data-portal="register" href="https://app.stroomlijn.ai/register">Account aanmaken</a></li>
+          <li><a href="contact.html">Hulp bij inloggen</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-note">
+      <span>© <span data-year>2026</span> Stroomlijn AI — Alle rechten voorbehouden.</span>
+      <span>AVG-proof · EU AI Act-bewust · 30 dagen garantie</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/site.js"></script>
+</body>
+</html>

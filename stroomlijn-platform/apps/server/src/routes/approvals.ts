@@ -1,0 +1,173 @@
+import { KvkConnector, ViesConnector, normalizeKvkNumber } from '@stroomlijn/connectors';
+import type { FastifyInstance } from 'fastify';
+import { ApiError } from '../http/errors.js';
+import { asObject, optionalString, parseLimit, requireOneOf, requireString, requireUuid } from '../http/validate.js';
+import { authOf, requireAuth } from '../auth/context.js';
+import { listAudit, writeAudit } from '../repositories/identity.js';
+import { decideApproval, getApproval, listApprovals } from '../repositories/operations.js';
+import type { Services } from '../services.js';
+
+/**
+ * Goedkeuringen, auditlog en verrijking bij intake.
+ *
+ * Een goedkeuring is de menselijke rem op een geautomatiseerd proces: een
+ * workflow wacht, iemand kijkt ernaar, en pas daarna gaat hij verder. De
+ * beslissing wordt eerst vastgelegd en pas daarna aan de motor doorgegeven —
+ * andersom zou een mislukte terugkoppeling betekenen dat niemand meer weet wie
+ * wat besloot.
+ */
+
+export function registerCollaborationRoutes(app: FastifyInstance, services: Services): void {
+  const { config, database, authenticator, fetch: httpFetch } = services;
+
+  app.get('/api/approvals', {
+    preHandler: requireAuth(authenticator, 'approvals:read'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const query = request.query as { status?: unknown; limit?: unknown };
+      const limit = parseLimit(query.limit, 50, 200);
+      const status = typeof query.status === 'string' && query.status !== '' ? query.status : undefined;
+
+      const rows = await database.withTenant(auth.tenantId, (tx) => listApprovals(tx, status, limit));
+      return rows.map((row) => ({
+        id: row.id,
+        workflowId: row.workflow_id,
+        title: row.title,
+        description: row.description,
+        payload: row.payload,
+        status: row.status,
+        requestedAt: row.requested_at,
+        decidedAt: row.decided_at,
+        decidedBy: row.decided_by,
+        decisionNote: row.decision_note,
+      }));
+    },
+  });
+
+  app.post('/api/approvals/:id/decide', {
+    preHandler: requireAuth(authenticator, 'approvals:write'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const id = requireUuid((request.params as { id?: unknown }).id, 'goedkeuring-id');
+      const body = asObject(request.body);
+      const decision = requireOneOf(body, 'decision', ['approved', 'rejected']);
+      const note = optionalString(body, 'note', { maxLength: 2000 }) ?? '';
+
+      const decided = await database.withTenant(auth.tenantId, async (tx) => {
+        const existing = await getApproval(tx, id);
+        if (existing === undefined) throw ApiError.notFound('Goedkeuring bestaat niet');
+        const row = await decideApproval(tx, { id, status: decision, decidedBy: auth.actorId, note });
+        if (row === undefined) {
+          throw ApiError.conflict(`Deze goedkeuring is al afgehandeld (${existing.status})`);
+        }
+        await writeAudit(tx, {
+          tenantId: auth.tenantId,
+          actorType: auth.actorType,
+          actorId: auth.actorId,
+          action: `approval.${decision}`,
+          subject: id,
+          metadata: { note },
+        });
+        return row;
+      });
+
+      // De motor wachtte op deze beslissing; hervatten mag falen zonder dat de
+      // vastgelegde beslissing verloren gaat.
+      let resumed: boolean | null = null;
+      if (decided.resume_url !== null) {
+        try {
+          const response = await httpFetch(decided.resume_url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ decision, note, decidedBy: auth.actorId, approvalId: id }),
+            signal: AbortSignal.timeout(config.n8nRequestTimeoutMs),
+          });
+          resumed = response.ok;
+        } catch (error) {
+          request.log.error({ err: error, approvalId: id }, 'hervatten van de workflow mislukte');
+          resumed = false;
+        }
+      }
+
+      return { id: decided.id, status: decided.status, decidedAt: decided.decided_at, workflowResumed: resumed };
+    },
+  });
+
+  app.get('/api/audit', {
+    preHandler: requireAuth(authenticator, 'audit:read'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const limit = parseLimit((request.query as { limit?: unknown }).limit, 100, 500);
+      const rows = await database.withTenant(auth.tenantId, (tx) => listAudit(tx, limit));
+      return rows.map((row) => ({
+        id: row.id,
+        actorType: row.actor_type,
+        actorId: row.actor_id,
+        action: row.action,
+        subject: row.subject,
+        metadata: row.metadata,
+        createdAt: row.created_at,
+      }));
+    },
+  });
+
+  /* -------------------------- Verrijking bij intake ------------------------- */
+
+  /**
+   * KVK-verrijking. De sleutel komt uit de omgeving: het is Stroomlijns eigen
+   * abonnement, niet dat van de klant.
+   */
+  app.post('/api/enrichment/kvk', {
+    preHandler: requireAuth(authenticator, 'workflows:read'),
+    config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    handler: async (request) => {
+      if (config.kvkApiKey === undefined) {
+        throw new ApiError(503, 'not_configured', 'Er is geen KVK-sleutel geconfigureerd (STROOMLIJN_KVK_API_KEY)');
+      }
+      const body = asObject(request.body);
+      const kvkNummer = optionalString(body, 'kvkNummer', { maxLength: 20 });
+      const naam = optionalString(body, 'naam', { maxLength: 200 });
+      if (kvkNummer === undefined && naam === undefined) {
+        throw ApiError.badRequest('Geef "kvkNummer" of "naam" op');
+      }
+
+      const connector = new KvkConnector({
+        apiKey: config.kvkApiKey,
+        ...(config.kvkBaseUrl === undefined ? {} : { baseUrl: config.kvkBaseUrl }),
+        http: { fetch: httpFetch },
+      });
+
+      if (kvkNummer !== undefined) {
+        const normalized = normalizeKvkNumber(kvkNummer);
+        if (normalized === undefined) throw ApiError.badRequest('Dit is geen geldig KVK-nummer');
+        const [profiel, zoek] = await Promise.all([
+          connector.basisprofiel(normalized),
+          connector.zoeken({ kvkNummer: normalized }),
+        ]);
+        return { kvkNummer: normalized, profiel, vestigingen: zoek.resultaten };
+      }
+
+      const zoek = await connector.zoeken({ naam: naam as string });
+      return { totaal: zoek.totaal, resultaten: zoek.resultaten };
+    },
+  });
+
+  /** Btw-nummercontrole via VIES; het bewijsnummer wordt teruggegeven. */
+  app.post('/api/enrichment/vies', {
+    preHandler: requireAuth(authenticator, 'workflows:read'),
+    config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    handler: async (request) => {
+      const body = asObject(request.body);
+      const vatNumber = requireString(body, 'vatNumber', { maxLength: 32 });
+      const result = await new ViesConnector({ http: { fetch: httpFetch } }).check(vatNumber);
+      return {
+        vatNumber: `${result.countryCode}${result.vatNumber}`,
+        valid: result.valid,
+        name: result.name,
+        address: result.address,
+        requestDate: result.requestDate,
+        requestIdentifier: result.requestIdentifier,
+      };
+    },
+  });
+}

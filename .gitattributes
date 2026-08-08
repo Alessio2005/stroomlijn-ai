@@ -1,0 +1,25 @@
+# Regeleindes deterministisch maken. Er wordt op Windows ontwikkeld en op Linux
+# (CI, productie) gedraaid; zonder deze regels verschilt een diff per machine.
+* text=auto eol=lf
+
+# Bestanden die per platform een vast regeleinde nodig hebben.
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+*.sh   text eol=lf
+*.mjs  text eol=lf
+*.sql  text eol=lf
+
+# Binair — nooit door de regeleinde-conversie halen.
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
+*.zip  binary
+
+# Gegenereerd: buiten diffs houden, wél in reviews meenemen als bestand.
+package-lock.json -diff linguist-generated=true

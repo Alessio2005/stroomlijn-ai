@@ -1,0 +1,92 @@
+import { buildApp } from './app.js';
+import { ConfigError, loadConfig } from './config.js';
+import { loadEnvFile } from './env.js';
+
+/**
+ * Opstarten van het Stroomlijn Control Plane.
+ *
+ * De volgorde is bewust streng: configuratie valideren, dan controleren dat de
+ * databaseverbinding écht onder Row Level Security draait, en pas dan de poort
+ * openen. Een instantie die luistert zonder tenant-isolatie mag niet bestaan.
+ */
+
+async function main(): Promise<void> {
+  loadEnvFile();
+  let config;
+  try {
+    config = loadConfig();
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      process.stderr.write(`Configuratiefout: ${error.message}\n`);
+      process.exit(1);
+    }
+    throw error;
+  }
+
+  const { app, services } = await buildApp(config);
+
+  try {
+    await services.database.assertRowLevelSecurity();
+    app.log.info('tenant-isolatie geverifieerd: row level security is actief');
+  } catch (error) {
+    app.log.error({ err: error }, 'tenant-isolatie is niet gegarandeerd — het proces stopt');
+    await services.database.close();
+    process.exit(1);
+  }
+
+  const engine = await services.n8n.health();
+  if (engine.ok) {
+    app.log.info({ engine: config.n8nBaseUrl }, 'executiemotor bereikbaar');
+  } else {
+    app.log.warn({ engine: config.n8nBaseUrl, detail: engine.detail }, 'executiemotor nu niet bereikbaar');
+  }
+
+  const shutdown = async (signal: string): Promise<void> => {
+    app.log.info({ signal }, 'afsluiten');
+    await app.close();
+    await services.database.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
+  await listenWithRetry(app, config);
+}
+
+/**
+ * Openen van de poort, met een korte hardnekkigheid bij EADDRINUSE.
+ *
+ * Bij een herstart in ontwikkeling (`tsx watch`) start het nieuwe proces eerder
+ * dan dat het oude zijn socket loslaat. Zonder deze poging sterft het verse
+ * proces met EADDRINUSE en komt het niet meer terug, want het bestand is niet
+ * nóg een keer gewijzigd. Acht seconden is ruim: `forceCloseConnections` zorgt
+ * dat het oude proces de poort binnen een fractie van een seconde vrijgeeft.
+ * Een poort die écht door iets anders bezet is faalt nog steeds — alleen later,
+ * met dezelfde melding.
+ */
+async function listenWithRetry(
+  app: Awaited<ReturnType<typeof buildApp>>['app'],
+  config: ReturnType<typeof loadConfig>,
+): Promise<void> {
+  const attempts = 16;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await app.listen({ port: config.port, host: config.host });
+      app.log.info(
+        { origins: config.corsOrigins },
+        `Stroomlijn Control Plane luistert op http://${config.host}:${config.port}`,
+      );
+      return;
+    } catch (error) {
+      const busy = (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
+      if (!busy || attempt === attempts) {
+        app.log.error({ err: error }, 'kon niet starten');
+        process.exit(1);
+      }
+      app.log.warn({ port: config.port, attempt }, 'poort nog bezet — opnieuw proberen');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
+await main();

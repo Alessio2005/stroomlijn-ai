@@ -1,0 +1,57 @@
+import type { Config } from './config.js';
+import { Database } from './db/pool.js';
+import { N8nClient } from './n8n/client.js';
+import { OAuthManager } from './oauth/manager.js';
+import { Authenticator } from './auth/context.js';
+import { CredentialVault } from './security/vault.js';
+
+/**
+ * De onderdelen waar de routes op leunen, één keer opgebouwd en doorgegeven.
+ * Alles is via de constructor te vervangen, zodat de tests een echte database
+ * met een testfetch kunnen combineren zonder aan globale toestand te komen.
+ */
+export interface Services {
+  readonly config: Config;
+  readonly database: Database;
+  readonly vault: CredentialVault;
+  readonly n8n: N8nClient;
+  readonly oauth: OAuthManager;
+  readonly authenticator: Authenticator;
+  /**
+   * De HTTP-uitgang van het platform. Elke uitgaande call loopt hierlangs —
+   * de connector-proxy en het hervatten van workflows incluis — zodat er precies
+   * één plek is waar dat verkeer te sturen en te observeren valt.
+   */
+  readonly fetch: (input: string, init: RequestInit) => Promise<Response>;
+}
+
+export interface ServiceOverrides {
+  readonly database?: Database;
+  readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
+}
+
+export function createServices(config: Config, overrides: ServiceOverrides = {}): Services {
+  const fetchImpl = overrides.fetch ?? ((input: string, init: RequestInit) => globalThis.fetch(input, init));
+  const database =
+    overrides.database ??
+    new Database({
+      databaseUrl: config.databaseUrl,
+      appDatabaseUrl: config.appDatabaseUrl,
+      poolSize: config.databasePoolSize,
+    });
+
+  const vault = new CredentialVault(config.masterKey);
+
+  const n8n = new N8nClient({
+    baseUrl: config.n8nBaseUrl,
+    webhookBaseUrl: config.n8nWebhookBaseUrl,
+    apiKey: config.n8nApiKey,
+    timeoutMs: config.n8nRequestTimeoutMs,
+    fetch: fetchImpl,
+  });
+
+  const oauth = new OAuthManager(config, database, vault, fetchImpl);
+  const authenticator = new Authenticator({ config, database });
+
+  return { config, database, vault, n8n, oauth, authenticator, fetch: fetchImpl };
+}

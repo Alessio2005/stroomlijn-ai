@@ -1,0 +1,218 @@
+/**
+ * Configuratie van het Control Plane.
+ *
+ * Alles komt uit de omgeving en wordt hier één keer gevalideerd. Ontbreekt er
+ * iets dat de veiligheid raakt — de master key, het JWT-geheim, de
+ * CORS-allowlist — dan start het proces niet. Een platform dat "wel draait maar
+ * zonder isolatie" is gevaarlijker dan een platform dat niet start.
+ */
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+export interface OAuthClientConfig {
+  readonly clientId: string;
+  readonly clientSecret: string;
+  /** Bijvoorbeeld de Belgische Exact-omgeving. Leeg = de standaard van de provider. */
+  readonly authorizationUrlOverride: string | undefined;
+  readonly tokenUrlOverride: string | undefined;
+  readonly apiBaseUrlOverride: string | undefined;
+}
+
+export interface Config {
+  readonly env: 'development' | 'test' | 'production';
+  readonly host: string;
+  readonly port: number;
+  readonly trustProxy: boolean;
+  readonly logLevel: string;
+
+  readonly databaseUrl: string;
+  readonly appDatabaseUrl: string;
+  readonly databasePoolSize: number;
+
+  readonly masterKey: Buffer;
+  readonly jwtSecret: string;
+  readonly accessTokenTtlSeconds: number;
+  readonly refreshTokenTtlSeconds: number;
+  readonly maxFailedLogins: number;
+  readonly loginLockMinutes: number;
+  /** Aanvragen per minuut per IP op /api/auth/login en /api/auth/refresh. */
+  readonly authRateLimitPerMinute: number;
+
+  readonly corsOrigins: readonly string[];
+  readonly publicBaseUrl: string;
+
+  readonly n8nBaseUrl: string;
+  readonly n8nApiKey: string;
+  readonly n8nWebhookBaseUrl: string;
+  readonly n8nRequestTimeoutMs: number;
+  /** Gedeeld geheim waarmee n8n-workflows bij het Control Plane aankloppen. */
+  readonly internalToken: string;
+
+  /**
+   * Alleen voor de gezondheidscontrole. Het Control Plane praat verder niet met
+   * Redis — dat doet de motor — maar zonder wachtrij worden executies wél
+   * aangenomen en nooit uitgevoerd, en dat hoort zichtbaar te zijn.
+   */
+  readonly redisUrl: string | undefined;
+
+  readonly oauthClients: Readonly<Record<string, OAuthClientConfig>>;
+  readonly kvkApiKey: string | undefined;
+  readonly kvkBaseUrl: string | undefined;
+}
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+function required(env: Env, key: string): string {
+  const value = env[key]?.trim();
+  if (value === undefined || value === '') {
+    throw new ConfigError(`Omgevingsvariabele ${key} is verplicht`);
+  }
+  return value;
+}
+
+function optional(env: Env, key: string): string | undefined {
+  const value = env[key]?.trim();
+  return value === undefined || value === '' ? undefined : value;
+}
+
+function integer(env: Env, key: string, fallback: number, min: number, max: number): number {
+  const raw = optional(env, key);
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new ConfigError(`${key} moet een geheel getal tussen ${min} en ${max} zijn, kreeg "${raw}"`);
+  }
+  return value;
+}
+
+function boolean(env: Env, key: string, fallback: boolean): boolean {
+  const raw = optional(env, key)?.toLowerCase();
+  if (raw === undefined) return fallback;
+  if (raw === 'true' || raw === '1' || raw === 'yes') return true;
+  if (raw === 'false' || raw === '0' || raw === 'no') return false;
+  throw new ConfigError(`${key} moet true of false zijn, kreeg "${raw}"`);
+}
+
+function parseMasterKey(raw: string): Buffer {
+  if (!/^[0-9a-fA-F]{64}$/.test(raw)) {
+    throw new ConfigError(
+      'STROOMLIJN_MASTER_KEY moet exact 64 hexadecimale tekens zijn (32 bytes voor AES-256-GCM)',
+    );
+  }
+  return Buffer.from(raw, 'hex');
+}
+
+/**
+ * De allowlist. `*` is expliciet verboden: met credentials in het spel maakt
+ * een wildcard elke andere site tot geldige afzender.
+ */
+function parseCorsOrigins(raw: string): readonly string[] {
+  const origins = raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value !== '');
+
+  if (origins.length === 0) {
+    throw new ConfigError('STROOMLIJN_CORS_ORIGINS mag niet leeg zijn');
+  }
+  for (const origin of origins) {
+    if (origin === '*') {
+      throw new ConfigError('STROOMLIJN_CORS_ORIGINS mag geen "*" bevatten — geef expliciete origins op');
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      throw new ConfigError(`"${origin}" is geen geldige origin (verwacht https://host[:poort])`);
+    }
+    if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
+      throw new ConfigError(`"${origin}" mag geen pad, query of fragment bevatten`);
+    }
+  }
+  return origins.map((origin) => new URL(origin).origin);
+}
+
+function parseOAuthClients(env: Env): Readonly<Record<string, OAuthClientConfig>> {
+  const clients: Record<string, OAuthClientConfig> = {};
+  for (const provider of ['moneybird', 'exactonline'] as const) {
+    const upper = provider.toUpperCase();
+    const clientId = optional(env, `STROOMLIJN_OAUTH_${upper}_CLIENT_ID`);
+    const clientSecret = optional(env, `STROOMLIJN_OAUTH_${upper}_CLIENT_SECRET`);
+    if (clientId === undefined || clientSecret === undefined) continue;
+    clients[provider] = {
+      clientId,
+      clientSecret,
+      authorizationUrlOverride: optional(env, `STROOMLIJN_OAUTH_${upper}_AUTH_URL`),
+      tokenUrlOverride: optional(env, `STROOMLIJN_OAUTH_${upper}_TOKEN_URL`),
+      apiBaseUrlOverride: optional(env, `STROOMLIJN_OAUTH_${upper}_API_BASE_URL`),
+    };
+  }
+  return clients;
+}
+
+function parseUrl(env: Env, key: string, fallback?: string): string {
+  const raw = optional(env, key) ?? fallback;
+  if (raw === undefined) throw new ConfigError(`Omgevingsvariabele ${key} is verplicht`);
+  try {
+    const url = new URL(raw);
+    return url.origin + (url.pathname === '/' ? '' : url.pathname.replace(/\/$/, ''));
+  } catch {
+    throw new ConfigError(`${key} moet een geldige URL zijn, kreeg "${raw}"`);
+  }
+}
+
+export function loadConfig(env: Env = process.env): Config {
+  const nodeEnv = optional(env, 'NODE_ENV') ?? 'development';
+  if (nodeEnv !== 'development' && nodeEnv !== 'test' && nodeEnv !== 'production') {
+    throw new ConfigError(`NODE_ENV moet development, test of production zijn, kreeg "${nodeEnv}"`);
+  }
+
+  const jwtSecret = required(env, 'STROOMLIJN_JWT_SECRET');
+  if (jwtSecret.length < 32) {
+    throw new ConfigError('STROOMLIJN_JWT_SECRET moet minstens 32 tekens lang zijn');
+  }
+
+  const internalToken = required(env, 'STROOMLIJN_INTERNAL_TOKEN');
+  if (internalToken.length < 32) {
+    throw new ConfigError('STROOMLIJN_INTERNAL_TOKEN moet minstens 32 tekens lang zijn');
+  }
+
+  return {
+    env: nodeEnv,
+    host: optional(env, 'STROOMLIJN_HOST') ?? '127.0.0.1',
+    port: integer(env, 'PORT', 4000, 1, 65_535),
+    trustProxy: boolean(env, 'STROOMLIJN_TRUST_PROXY', false),
+    logLevel: optional(env, 'STROOMLIJN_LOG_LEVEL') ?? (nodeEnv === 'production' ? 'info' : 'debug'),
+
+    databaseUrl: required(env, 'STROOMLIJN_DATABASE_URL'),
+    appDatabaseUrl: required(env, 'STROOMLIJN_APP_DATABASE_URL'),
+    databasePoolSize: integer(env, 'STROOMLIJN_DB_POOL_SIZE', 10, 1, 100),
+
+    masterKey: parseMasterKey(required(env, 'STROOMLIJN_MASTER_KEY')),
+    jwtSecret,
+    accessTokenTtlSeconds: integer(env, 'STROOMLIJN_ACCESS_TOKEN_TTL', 900, 60, 86_400),
+    refreshTokenTtlSeconds: integer(env, 'STROOMLIJN_REFRESH_TOKEN_TTL', 2_592_000, 3600, 31_536_000),
+    maxFailedLogins: integer(env, 'STROOMLIJN_MAX_FAILED_LOGINS', 8, 3, 100),
+    loginLockMinutes: integer(env, 'STROOMLIJN_LOGIN_LOCK_MINUTES', 15, 1, 1440),
+    authRateLimitPerMinute: integer(env, 'STROOMLIJN_AUTH_RATE_LIMIT', 10, 1, 100_000),
+
+    corsOrigins: parseCorsOrigins(required(env, 'STROOMLIJN_CORS_ORIGINS')),
+    publicBaseUrl: parseUrl(env, 'STROOMLIJN_PUBLIC_BASE_URL', 'http://127.0.0.1:4000'),
+
+    n8nBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_BASE_URL', 'http://127.0.0.1:5678'),
+    n8nApiKey: required(env, 'STROOMLIJN_N8N_API_KEY'),
+    n8nWebhookBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_WEBHOOK_BASE_URL', 'http://127.0.0.1:5678'),
+    n8nRequestTimeoutMs: integer(env, 'STROOMLIJN_N8N_TIMEOUT_MS', 20_000, 1000, 120_000),
+    internalToken,
+    redisUrl: optional(env, 'STROOMLIJN_REDIS_URL'),
+
+    oauthClients: parseOAuthClients(env),
+    kvkApiKey: optional(env, 'STROOMLIJN_KVK_API_KEY'),
+    kvkBaseUrl: optional(env, 'STROOMLIJN_KVK_BASE_URL'),
+  };
+}
