@@ -5,6 +5,7 @@ import type { Config } from './config.js';
 import { collectHealth } from './health.js';
 import { registerErrorHandler } from './http/errors.js';
 import { registerRawBodyParsers } from './http/rawBody.js';
+import { registerAccountRoutes } from './routes/accounts.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCollaborationRoutes } from './routes/approvals.js';
 import { registerConnectorRoutes } from './routes/connectors.js';
@@ -125,6 +126,7 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
   });
 
   registerAuthRoutes(app, services);
+  registerAccountRoutes(app, services);
   registerWorkflowRoutes(app, services);
   registerSecretRoutes(app, services);
   registerConnectorRoutes(app, services);

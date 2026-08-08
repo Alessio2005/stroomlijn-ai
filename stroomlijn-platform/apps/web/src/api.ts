@@ -170,16 +170,173 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return (await response.json()) as T;
 }
 
-export async function login(email: string, password: string): Promise<LoginPayload> {
+/**
+ * Het antwoord op een inlogpoging.
+ *
+ * Staat er tweefactorauthenticatie aan, dan komt er géén sessie terug maar een
+ * tussentoken. Dat token werkt nergens anders in de API — het heeft een eigen
+ * publiek — dus er wordt hier bewust niets opgeslagen tot de tweede stap rond is.
+ */
+export interface MfaChallenge {
+  readonly mfaToken: string;
+  readonly expiresIn: number;
+}
+
+export type LoginOutcome =
+  | { readonly kind: 'sessie'; readonly payload: LoginPayload }
+  | { readonly kind: 'tweede-factor'; readonly challenge: MfaChallenge };
+
+export async function login(email: string, password: string): Promise<LoginOutcome> {
   const response = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
   if (!response.ok) throw await readError(response);
+
+  const body = (await response.json()) as LoginPayload & { mfaRequired?: boolean; mfaToken?: string };
+  if (body.mfaRequired === true && typeof body.mfaToken === 'string') {
+    return { kind: 'tweede-factor', challenge: { mfaToken: body.mfaToken, expiresIn: body.expiresIn } };
+  }
+  storeSession(body);
+  return { kind: 'sessie', payload: body };
+}
+
+export async function completeTotpLogin(mfaToken: string, code: string): Promise<LoginPayload> {
+  const response = await fetch('/api/auth/login/totp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mfaToken, code }),
+  });
+  if (!response.ok) throw await readError(response);
   const payload = (await response.json()) as LoginPayload;
   storeSession(payload);
   return payload;
+}
+
+/* ------------------------- Accountbeheer en 2FA ---------------------------- */
+
+/** Antwoordt altijd hetzelfde, of het adres nu bestaat of niet. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await fetch('/api/auth/password/forgot', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+}
+
+async function publicPost<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await readError(response);
+  return (await response.json()) as T;
+}
+
+export async function resetPassword(token: string, password: string): Promise<void> {
+  await publicPost('/api/auth/password/reset', { token, password });
+}
+
+export async function verifyEmailAddress(token: string): Promise<void> {
+  await publicPost('/api/auth/email/verify', { token });
+}
+
+export async function sendVerificationEmail(): Promise<{ alreadyVerified?: boolean; delivery?: string }> {
+  return api('/api/auth/email/verify/send', { method: 'POST' });
+}
+
+export interface InvitationPreview {
+  readonly email: string;
+  readonly role: string;
+  readonly tenantName: string;
+  readonly inviterName: string | null;
+  readonly expiresAt: string;
+}
+
+export async function lookupInvitation(token: string): Promise<InvitationPreview> {
+  const response = await fetch(`/api/auth/invitations/lookup?token=${encodeURIComponent(token)}`);
+  if (!response.ok) throw await readError(response);
+  return (await response.json()) as InvitationPreview;
+}
+
+export async function acceptInvitation(input: {
+  token: string;
+  password: string;
+  displayName?: string;
+}): Promise<{ email: string }> {
+  return publicPost('/api/auth/invitations/accept', input);
+}
+
+export interface SecurityStatus {
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly emailVerifiedAt: string | null;
+  readonly totpEnabled: boolean;
+  readonly totpPending: boolean;
+  readonly recoveryCodesLeft: number;
+  readonly mailConfigured: boolean;
+}
+
+export async function fetchSecurityStatus(): Promise<SecurityStatus> {
+  return api('/api/auth/security');
+}
+
+export async function startTotpSetup(): Promise<{ secret: string; otpauthUri: string }> {
+  return api('/api/auth/totp/setup', { method: 'POST' });
+}
+
+export async function activateTotp(code: string): Promise<{ recoveryCodes: readonly string[] }> {
+  return api('/api/auth/totp/activate', { method: 'POST', body: { code } });
+}
+
+export async function replaceRecoveryCodes(password: string): Promise<{ recoveryCodes: readonly string[] }> {
+  return api('/api/auth/totp/recovery-codes', { method: 'POST', body: { password } });
+}
+
+export async function disableTotp(password: string, code: string): Promise<void> {
+  await api('/api/auth/totp', { method: 'DELETE', body: { password, code } });
+}
+
+/* ------------------------------- Teambeheer -------------------------------- */
+
+export interface TeamMember {
+  readonly id: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: string;
+  readonly status: string;
+  readonly lastLoginAt: string | null;
+}
+
+export async function fetchTeam(): Promise<readonly TeamMember[]> {
+  return api('/api/auth/users');
+}
+
+export interface Invitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: string;
+  readonly status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  readonly expiresAt: string;
+  readonly acceptedAt: string | null;
+  readonly createdAt: string;
+}
+
+export async function fetchInvitations(): Promise<readonly Invitation[]> {
+  return api('/api/auth/invitations');
+}
+
+export async function createInvitation(input: {
+  email: string;
+  role: string;
+}): Promise<{ id: string; delivery: string; deliveryError: string | null }> {
+  return api('/api/auth/invitations', { method: 'POST', body: input });
+}
+
+export async function revokeInvitation(id: string): Promise<void> {
+  await api(`/api/auth/invitations/${id}`, { method: 'DELETE' });
 }
 
 export interface RegisterInput {

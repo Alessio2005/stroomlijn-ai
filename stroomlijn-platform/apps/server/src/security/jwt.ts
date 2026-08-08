@@ -58,6 +58,17 @@ export interface SignAccessTokenInput {
 export const DEFAULT_ISSUER = 'stroomlijn-control-plane';
 export const DEFAULT_AUDIENCE = 'stroomlijn-dashboard';
 
+/**
+ * Publiek van het tussentoken tussen wachtwoord en tweefactorcode.
+ *
+ * Bewust een ander publiek dan een gewone access-token. `verifyAccessToken`
+ * controleert `aud`, dus dit token wordt overal in de API geweigerd behalve op
+ * de route die de tweede factor afhandelt. Zonder dat onderscheid zou "het
+ * wachtwoord klopte" al genoeg zijn om binnen te komen — en dan is 2FA een
+ * formaliteit in plaats van een grendel.
+ */
+export const MFA_AUDIENCE = 'stroomlijn-mfa';
+
 export function signAccessToken(input: SignAccessTokenInput, secret: string): string {
   const issuedAt = Math.floor((input.now ?? Date.now()) / 1000);
   const claims: AccessTokenClaims = {

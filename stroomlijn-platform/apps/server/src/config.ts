@@ -45,6 +45,29 @@ export interface Config {
 
   readonly corsOrigins: readonly string[];
   readonly publicBaseUrl: string;
+  /**
+   * Waar het dashboard draait. Alle links in e-mails wijzen hierheen.
+   *
+   * Los van `publicBaseUrl`, want die is het adres van de API. In productie
+   * vallen ze samen (app.stroomlijn.ai), lokaal niet: de API luistert op 4000
+   * en het dashboard op 3000. Zonder dit onderscheid komt elke herstellink in
+   * ontwikkeling uit bij een API die geen HTML serveert.
+   */
+  readonly dashboardUrl: string;
+
+  /**
+   * Transactionele e-mail. `undefined` betekent: geen kanaal ingericht — dan
+   * gaan berichten naar het log in plaats van de wereld in. Dat is bruikbaar
+   * lokaal en zichtbaar fout in productie, precies zoals het hoort.
+   */
+  readonly postmark:
+    | {
+        readonly token: string;
+        readonly from: string;
+        readonly replyTo: string | undefined;
+        readonly messageStream: string;
+      }
+    | undefined;
 
   readonly n8nBaseUrl: string;
   readonly n8nApiKey: string;
@@ -165,6 +188,31 @@ function parseOAuthClients(env: Env): Readonly<Record<string, OAuthClientConfig>
   return clients;
 }
 
+/**
+ * Postmark. Alles of niets: een token zonder afzender levert bij elke
+ * verzending een afwijzing op, en dat merk je pas als een klant zijn
+ * herstelmail niet krijgt. Dan liever meteen niet starten.
+ */
+function parsePostmark(env: Env): Config['postmark'] {
+  const token = optional(env, 'STROOMLIJN_POSTMARK_TOKEN');
+  const from = optional(env, 'STROOMLIJN_MAIL_FROM');
+  if (token === undefined && from === undefined) return undefined;
+  if (token === undefined || from === undefined) {
+    throw new ConfigError(
+      'Geef STROOMLIJN_POSTMARK_TOKEN én STROOMLIJN_MAIL_FROM samen op, of laat ze allebei leeg.',
+    );
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(from.replace(/^.*<|>$/g, ''))) {
+    throw new ConfigError(`STROOMLIJN_MAIL_FROM ("${from}") is geen geldig afzenderadres`);
+  }
+  return {
+    token,
+    from,
+    replyTo: optional(env, 'STROOMLIJN_MAIL_REPLY_TO'),
+    messageStream: optional(env, 'STROOMLIJN_MAIL_STREAM') ?? 'outbound',
+  };
+}
+
 function parseUrl(env: Env, key: string, fallback?: string): string {
   const raw = optional(env, key) ?? fallback;
   if (raw === undefined) throw new ConfigError(`Omgevingsvariabele ${key} is verplicht`);
@@ -213,6 +261,12 @@ export function loadConfig(env: Env = process.env): Config {
 
     corsOrigins: parseCorsOrigins(required(env, 'STROOMLIJN_CORS_ORIGINS')),
     publicBaseUrl: parseUrl(env, 'STROOMLIJN_PUBLIC_BASE_URL', 'http://127.0.0.1:4000'),
+    dashboardUrl: parseUrl(
+      env,
+      'STROOMLIJN_DASHBOARD_URL',
+      parseUrl(env, 'STROOMLIJN_PUBLIC_BASE_URL', 'http://127.0.0.1:4000'),
+    ),
+    postmark: parsePostmark(env),
 
     n8nBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_BASE_URL', 'http://127.0.0.1:5678'),
     n8nApiKey: required(env, 'STROOMLIJN_N8N_API_KEY'),

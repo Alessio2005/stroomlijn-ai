@@ -4,6 +4,7 @@ import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { Database } from '../src/db/pool.js';
 import { loadEnvFile } from '../src/env.js';
+import { RecordingMailer } from '../src/mail/mailer.js';
 import { hashPassword } from '../src/security/password.js';
 import { createTenantWithOwner } from '../src/repositories/identity.js';
 import type { Services } from '../src/services.js';
@@ -125,6 +126,8 @@ export interface TestContext {
   readonly services: Services;
   readonly config: Config;
   readonly upstream: FakeUpstream;
+  /** Alles wat het platform verstuurd zou hebben, ongeopend bewaard. */
+  readonly mailer: RecordingMailer;
   readonly database: Database;
   createTenant(): Promise<TestTenant>;
   login(tenant: TestTenant): Promise<string>;
@@ -140,7 +143,8 @@ export async function createTestContext(configOverrides: Partial<Config> = {}): 
     poolSize: 5,
   });
 
-  const { app, services } = await buildApp(config, { database, fetch: upstream.fetch });
+  const mailer = new RecordingMailer();
+  const { app, services } = await buildApp(config, { database, fetch: upstream.fetch, mailer });
   const createdTenants: string[] = [];
 
   return {
@@ -148,6 +152,7 @@ export async function createTestContext(configOverrides: Partial<Config> = {}): 
     services,
     config,
     upstream,
+    mailer,
     database,
 
     async createTenant(): Promise<TestTenant> {

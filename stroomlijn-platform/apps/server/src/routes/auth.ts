@@ -2,9 +2,18 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError } from '../http/errors.js';
 import { asObject, optionalNumber, optionalString, optionalStringArray, requireString, requireUuid } from '../http/validate.js';
-import { signAccessToken } from '../security/jwt.js';
+import { MFA_AUDIENCE, signAccessToken, verifyAccessToken } from '../security/jwt.js';
 import { assertPasswordPolicy, hashPassword, verifyPassword } from '../security/password.js';
 import { generateApiKey, generateRefreshToken, hashSecret } from '../security/tokens.js';
+import { normalizeRecoveryCode, verifyTotp } from '../security/totp.js';
+import { vaultAad } from '../security/vault.js';
+import {
+  consumeRecoveryCode,
+  getUserSecurity,
+  issueAccountToken,
+  recordTotpCounter,
+} from '../repositories/accounts.js';
+import { emailVerificationEmail } from '../mail/templates.js';
 import {
   ALL_SCOPES,
   authOf,
@@ -81,8 +90,12 @@ function randomSuffix(): string {
   return randomBytes(4).toString('hex');
 }
 
+/** Hoe lang de gebruiker heeft om zijn tweede factor in te typen. */
+const MFA_TOKEN_TTL_SECONDS = 300;
+const EMAIL_VERIFICATION_TTL_HOURS = 48;
+
 export function registerAuthRoutes(app: FastifyInstance, services: Services): void {
-  const { config, database, authenticator } = services;
+  const { config, database, mail, vault, authenticator } = services;
 
   function issueAccessToken(input: {
     userId: string;
@@ -193,6 +206,30 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
 
       request.log.info({ tenantId: created.tenant.id, slug }, 'nieuwe omgeving aangemaakt');
 
+      // Verificatiemail meteen mee. Bewust ná het aanmaken en zonder de
+      // registratie te laten falen als de verzending mislukt: de klant is dan
+      // binnen en kan het later opnieuw aanvragen.
+      const verification = generateRefreshToken();
+      await database.withTenant(created.tenant.id, (tx) =>
+        issueAccountToken(tx, {
+          tenantId: created.tenant.id,
+          userId: created.owner.id,
+          purpose: 'email_verification',
+          tokenHash: verification.hash,
+          expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_HOURS * 3_600_000),
+          requestedIp: clientIp(request),
+        }),
+      );
+      await mail.deliver({
+        tenantId: created.tenant.id,
+        to: created.owner.email,
+        message: emailVerificationEmail({
+          name: displayName,
+          url: `${config.dashboardUrl}/e-mail-bevestigen?token=${encodeURIComponent(verification.token)}`,
+          expiresHours: EMAIL_VERIFICATION_TTL_HOURS,
+        }),
+      });
+
       return reply.code(201).send({
         accessToken: access.token,
         expiresIn: access.expiresIn,
@@ -236,6 +273,32 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
       if (login.status !== 'active') throw ApiError.forbidden('Dit account is gedeactiveerd');
       if (login.tenant_status !== 'active') throw ApiError.forbidden('Deze omgeving is opgeschort');
 
+      /**
+       * Tweede factor: het wachtwoord klopt, maar dat is niet genoeg.
+       *
+       * Er komt hier bewust géén sessie en géén access-token. Wat de gebruiker
+       * krijgt is een tussentoken met een eigen publiek, vijf minuten geldig,
+       * waarmee hij precies één ding kan: `/api/auth/login/totp` aanroepen.
+       */
+      const security = await database.withTenant(login.tenant_id, (tx) => getUserSecurity(tx, login.id));
+      if (security !== undefined && security.totp_confirmed_at !== null && security.totp_secret_box !== null) {
+        return reply.code(200).send({
+          mfaRequired: true,
+          mfaToken: signAccessToken(
+            {
+              subject: login.id,
+              tenantId: login.tenant_id,
+              role: 'mfa',
+              scopes: [],
+              ttlSeconds: MFA_TOKEN_TTL_SECONDS,
+              audience: MFA_AUDIENCE,
+            },
+            config.jwtSecret,
+          ),
+          expiresIn: MFA_TOKEN_TTL_SECONDS,
+        });
+      }
+
       const refresh = generateRefreshToken();
       const result = await database.withTenant(login.tenant_id, async (tx) => {
         await registerSuccessfulLogin(tx, login.id);
@@ -272,6 +335,101 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         refreshToken: refresh.token,
         refreshExpiresIn: config.refreshTokenTtlSeconds,
         user: { id: login.id, email: login.email, role: login.role },
+        tenant:
+          result.tenant === undefined
+            ? null
+            : { id: result.tenant.id, slug: result.tenant.slug, name: result.tenant.name },
+      });
+    },
+  });
+
+  /**
+   * De tweede stap: de code uit de authenticator, of een herstelcode.
+   *
+   * Een mislukte poging telt mee in dezelfde teller als een fout wachtwoord.
+   * Zonder dat zou iemand die het wachtwoord al heeft, ongelimiteerd zes cijfers
+   * mogen raden — een miljoen mogelijkheden is niets als je mag blijven proberen.
+   */
+  app.post('/api/auth/login/totp', {
+    config: { rateLimit: { max: config.authRateLimitPerMinute, timeWindow: '1 minute' } },
+    handler: async (request, reply) => {
+      const body = asObject(request.body);
+      const mfaToken = requireString(body, 'mfaToken', { maxLength: 2048 });
+      const code = requireString(body, 'code', { maxLength: 32 });
+
+      let claims;
+      try {
+        claims = verifyAccessToken(mfaToken, config.jwtSecret, { audience: MFA_AUDIENCE });
+      } catch {
+        throw ApiError.unauthorized('Deze inlogpoging is verlopen. Begin opnieuw.');
+      }
+
+      const outcome = await database.withTenant(claims.tid, async (tx) => {
+        const security = await getUserSecurity(tx, claims.sub);
+        if (security === undefined || security.status !== 'active') {
+          throw ApiError.forbidden('Dit account is gedeactiveerd');
+        }
+        if (security.totp_confirmed_at === null || security.totp_secret_box === null) {
+          throw ApiError.conflict('Voor dit account staat geen tweefactorauthenticatie aan');
+        }
+
+        const secret = vault.decrypt(security.totp_secret_box, vaultAad(claims.tid, 'totp', claims.sub));
+        const verification = verifyTotp(secret, code, {
+          lastCounter: security.totp_last_counter === null ? null : Number(security.totp_last_counter),
+        });
+
+        if (verification.valid && verification.counter !== null) {
+          await recordTotpCounter(tx, claims.sub, verification.counter);
+          return { ok: true as const, viaRecovery: false, security };
+        }
+
+        // Geen geldige code: misschien een herstelcode. Die zijn eenmalig.
+        const usedRecovery = await consumeRecoveryCode(tx, claims.sub, hashSecret(normalizeRecoveryCode(code)));
+        if (usedRecovery) return { ok: true as const, viaRecovery: true, security };
+
+        await registerFailedLogin(tx, claims.sub, config.maxFailedLogins, config.loginLockMinutes);
+        return { ok: false as const, reason: verification.reason ?? 'De code klopt niet' };
+      });
+
+      if (!outcome.ok) throw ApiError.unauthorized(outcome.reason);
+
+      const refresh = generateRefreshToken();
+      const result = await database.withTenant(claims.tid, async (tx) => {
+        await registerSuccessfulLogin(tx, claims.sub);
+        const session = await createSession(tx, {
+          tenantId: claims.tid,
+          userId: claims.sub,
+          refreshTokenHash: refresh.hash,
+          ttlSeconds: config.refreshTokenTtlSeconds,
+          userAgent: userAgent(request),
+          ipAddress: clientIp(request),
+        });
+        const tenant = await getTenant(tx, claims.tid);
+        await writeAudit(tx, {
+          tenantId: claims.tid,
+          actorType: 'user',
+          actorId: claims.sub,
+          action: outcome.viaRecovery ? 'auth.login_recovery_code' : 'auth.login_totp',
+          subject: session.id,
+          ipAddress: clientIp(request),
+        });
+        return { session, tenant };
+      });
+
+      const access = issueAccessToken({
+        userId: claims.sub,
+        tenantId: claims.tid,
+        role: outcome.security.role,
+        sessionId: result.session.id,
+      });
+
+      return reply.code(200).send({
+        accessToken: access.token,
+        expiresIn: access.expiresIn,
+        refreshToken: refresh.token,
+        refreshExpiresIn: config.refreshTokenTtlSeconds,
+        usedRecoveryCode: outcome.viaRecovery,
+        user: { id: claims.sub, email: outcome.security.email, role: outcome.security.role },
         tenant:
           result.tenant === undefined
             ? null

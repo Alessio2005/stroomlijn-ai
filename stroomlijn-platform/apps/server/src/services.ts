@@ -1,6 +1,8 @@
 import type { Config } from './config.js';
 import { Database } from './db/pool.js';
 import { Engines, N8nEngine, StroomlijnEngine, type EngineLogger } from './engine/index.js';
+import { LoggingMailer, PostmarkMailer, type Mailer } from './mail/mailer.js';
+import { MailService } from './mail/service.js';
 import { N8nClient } from './n8n/client.js';
 import { OAuthManager } from './oauth/manager.js';
 import { Authenticator } from './auth/context.js';
@@ -23,6 +25,8 @@ export interface Services {
   readonly n8n: N8nClient;
   /** De motoren, met de keuze per workflow. Zie `engine/port.ts`. */
   readonly engines: Engines;
+  /** Transactionele e-mail, inclusief het verzendlogboek. */
+  readonly mail: MailService;
   readonly oauth: OAuthManager;
   readonly authenticator: Authenticator;
   /**
@@ -37,6 +41,8 @@ export interface ServiceOverrides {
   readonly database?: Database;
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
   readonly engineLogger?: EngineLogger;
+  /** Tests zetten hier een `RecordingMailer` neer om op de inhoud te toetsen. */
+  readonly mailer?: Mailer;
 }
 
 export function createServices(config: Config, overrides: ServiceOverrides = {}): Services {
@@ -62,6 +68,24 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const oauth = new OAuthManager(config, database, vault, fetchImpl);
   const authenticator = new Authenticator({ config, database });
 
+  const mailer: Mailer =
+    overrides.mailer ??
+    (config.postmark === undefined
+      ? new LoggingMailer((message) => {
+          // Zonder kanaal is dit de enige plek waar de herstellink te vinden is;
+          // in ontwikkeling is dat precies wat je nodig hebt.
+          process.stdout.write(`\n[e-mail → ${message.to}] ${message.subject}\n${message.textBody}\n`);
+        })
+      : new PostmarkMailer({
+          token: config.postmark.token,
+          from: config.postmark.from,
+          replyTo: config.postmark.replyTo,
+          messageStream: config.postmark.messageStream,
+          fetch: fetchImpl,
+        }));
+
+  const mail = new MailService({ mailer, database });
+
   const engines = new Engines(
     new N8nEngine(n8n),
     new StroomlijnEngine({
@@ -73,5 +97,5 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
   );
 
-  return { config, database, vault, n8n, engines, oauth, authenticator, fetch: fetchImpl };
+  return { config, database, vault, n8n, engines, mail, oauth, authenticator, fetch: fetchImpl };
 }

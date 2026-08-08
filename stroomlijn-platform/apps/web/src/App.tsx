@@ -11,8 +11,11 @@ import {
 import { useRoute } from './router.js';
 import { IconExternal, NewTabHint } from './components/portalFooter.js';
 import { EXTERNAL_LINK, SITE } from './site.js';
+import { AcceptInvitation, ForgotPassword, ResetPassword, VerifyEmail } from './views/AccountFlows.js';
 import { Login } from './views/Login.js';
 import { Register } from './views/Register.js';
+import { Security } from './views/Security.js';
+import { Team } from './views/Team.js';
 import { Overview } from './views/Overview.js';
 import { Workflows } from './views/Workflows.js';
 import { Executions } from './views/Executions.js';
@@ -33,7 +36,15 @@ import { Spinner } from './components/ui.js';
  * op "Executies" ook op "Executies" uitkomt.
  */
 
-export type ViewId = 'overzicht' | 'workflows' | 'executies' | 'goedkeuringen' | 'koppelingen' | 'systeem';
+export type ViewId =
+  | 'overzicht'
+  | 'workflows'
+  | 'executies'
+  | 'goedkeuringen'
+  | 'koppelingen'
+  | 'team'
+  | 'beveiliging'
+  | 'systeem';
 
 interface ViewDefinition {
   readonly id: ViewId;
@@ -43,7 +54,18 @@ interface ViewDefinition {
   readonly icon: JSX.Element;
   /** Zonder dit recht is het menu-item er niet. */
   readonly scope?: string;
+  /** Alleen zichtbaar voor deze rollen; leeg betekent iedereen. */
+  readonly roles?: readonly string[];
 }
+
+/**
+ * Schermen die je bereikt via een link uit een e-mail.
+ *
+ * Ze staan bewust vóór elke sessiecontrole: wie een uitnodiging accepteert heeft
+ * per definitie nog geen account, en wie zijn wachtwoord herstelt moet dat juist
+ * kunnen zonder in te loggen.
+ */
+const PUBLIC_PATHS = ['/wachtwoord-vergeten', '/wachtwoord-herstellen', '/e-mail-bevestigen', '/uitnodiging'] as const;
 
 const VIEWS: readonly ViewDefinition[] = [
   { id: 'overzicht', path: '/', label: 'Overzicht', title: 'Overzicht', icon: <IconGrid /> },
@@ -65,6 +87,15 @@ const VIEWS: readonly ViewDefinition[] = [
     icon: <IconLink />,
     scope: 'credentials:read',
   },
+  {
+    id: 'team',
+    path: '/team',
+    label: 'Team',
+    title: 'Team en uitnodigingen',
+    icon: <IconTeam />,
+    roles: ['owner', 'admin'],
+  },
+  { id: 'beveiliging', path: '/beveiliging', label: 'Beveiliging', title: 'Beveiliging van uw account', icon: <IconShield /> },
   { id: 'systeem', path: '/systeem', label: 'Systeemstatus', title: 'Systeemstatus', icon: <IconHeart /> },
 ];
 
@@ -131,8 +162,27 @@ export function App(): JSX.Element {
 
   const visibleViews = useMemo(() => {
     const scopes = session?.scopes ?? [];
-    return VIEWS.filter((entry) => entry.scope === undefined || scopes.includes(entry.scope));
+    const role = session?.role ?? '';
+    return VIEWS.filter(
+      (entry) =>
+        (entry.scope === undefined || scopes.includes(entry.scope)) &&
+        (entry.roles === undefined || entry.roles.includes(role)),
+    );
   }, [session]);
+
+  /**
+   * De e-maillinks eerst. Zonder deze voorrang zou iemand die zijn wachtwoord
+   * herstelt eerst het inlogscherm zien — precies waar hij niet langs kan.
+   */
+  if ((PUBLIC_PATHS as readonly string[]).includes(path)) {
+    const toLogin = (): void => navigate('/login', { replace: true });
+    if (path === '/wachtwoord-vergeten') return <ForgotPassword onBackToLogin={toLogin} />;
+    if (path === '/wachtwoord-herstellen') return <ResetPassword onDone={toLogin} />;
+    if (path === '/uitnodiging') return <AcceptInvitation onDone={toLogin} />;
+    // Bevestigen mag ook mét sessie: veel mensen klikken de link terwijl ze
+    // ingelogd zijn. Daarna terug naar het dashboard in plaats van naar login.
+    return <VerifyEmail onDone={() => navigate(phase === 'authenticated' ? '/beveiliging' : '/login', { replace: true })} />;
+  }
 
   if (phase === 'restoring') {
     return (
@@ -192,7 +242,11 @@ export function App(): JSX.Element {
     return path === '/register' ? (
       <Register onAuthenticated={onAuthenticated} onSwitchToLogin={() => navigate('/login')} />
     ) : (
-      <Login onAuthenticated={onAuthenticated} onSwitchToRegister={() => navigate('/register')} />
+      <Login
+        onAuthenticated={onAuthenticated}
+        onSwitchToRegister={() => navigate('/register')}
+        onForgotPassword={() => navigate('/wachtwoord-vergeten')}
+      />
     );
   }
 
@@ -257,6 +311,8 @@ export function App(): JSX.Element {
             {active?.id === 'executies' && <Executions />}
             {active?.id === 'goedkeuringen' && <Approvals />}
             {active?.id === 'koppelingen' && <Connections />}
+            {active?.id === 'team' && <Team />}
+            {active?.id === 'beveiliging' && <Security />}
             {active?.id === 'systeem' && <SystemStatus />}
           </div>
         </div>
@@ -337,6 +393,25 @@ function IconLink(): JSX.Element {
         strokeWidth="1.3"
         strokeLinecap="round"
       />
+    </svg>
+  );
+}
+
+function IconTeam(): JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="6" cy="5.4" r="2.4" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M1.9 13.2c0-2.3 1.8-3.8 4.1-3.8s4.1 1.5 4.1 3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M11 3.4a2.2 2.2 0 0 1 0 4M12.2 9.7c1.3.4 2.2 1.5 2.2 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconShield(): JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 1.8 13 3.6v4.1c0 3.1-2.1 5.5-5 6.5-2.9-1-5-3.4-5-6.5V3.6L8 1.8Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="m5.9 8.1 1.5 1.5 2.8-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
