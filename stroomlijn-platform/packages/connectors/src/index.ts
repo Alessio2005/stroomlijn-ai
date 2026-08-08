@@ -30,6 +30,33 @@ export {
 export { WindowThrottle, type WindowThrottleOptions } from './rateLimiter.js';
 
 export {
+  EBOEKHOUDEN_BASE_URL_BE,
+  EBOEKHOUDEN_BASE_URL_NL,
+  EBOEKHOUDEN_MUTATION_TYPES,
+  EBoekhoudenConnector,
+  type EBoekhoudenLedger,
+  type EBoekhoudenMutationInput,
+  type EBoekhoudenMutationRow,
+  type EBoekhoudenMutationType,
+  type EBoekhoudenOptions,
+  type EBoekhoudenPage,
+  type EBoekhoudenRelation,
+  type EBoekhoudenRelationInput,
+} from './eboekhouden.js';
+
+export {
+  SNELSTART_BASE_URL,
+  SNELSTART_MAX_PAGE_SIZE,
+  SNELSTART_TOKEN_URL,
+  SnelStartConnector,
+  readSnelStartError,
+  type SnelStartLedger,
+  type SnelStartOptions,
+  type SnelStartRelation,
+  type SnelStartRelationInput,
+} from './snelstart.js';
+
+export {
   MemoryIdempotencyStore,
   withIdempotency,
   type IdempotencyStore,
