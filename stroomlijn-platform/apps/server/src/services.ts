@@ -1,5 +1,7 @@
 import type { Config } from './config.js';
 import { Database } from './db/pool.js';
+import { BillingScheduler } from './billing/scheduler.js';
+import { StripeClient } from './billing/stripe.js';
 import { Engines, N8nEngine, StroomlijnEngine, type EngineLogger } from './engine/index.js';
 import { LoggingMailer, PostmarkMailer, type Mailer } from './mail/mailer.js';
 import { MailService } from './mail/service.js';
@@ -27,6 +29,10 @@ export interface Services {
   readonly engines: Engines;
   /** Transactionele e-mail, inclusief het verzendlogboek. */
   readonly mail: MailService;
+  /** `undefined` wanneer er geen Stripe-sleutels zijn ingesteld. */
+  readonly stripe: StripeClient | undefined;
+  /** Telt verbruik en meldt het; zie `billing/scheduler.ts`. */
+  readonly scheduler: BillingScheduler;
   readonly oauth: OAuthManager;
   readonly authenticator: Authenticator;
   /**
@@ -97,5 +103,20 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
   );
 
-  return { config, database, vault, n8n, engines, mail, oauth, authenticator, fetch: fetchImpl };
+  const stripe =
+    config.stripe === undefined
+      ? undefined
+      : new StripeClient({
+          secretKey: config.stripe.secretKey,
+          usageMode: config.stripe.usageMode,
+          fetch: fetchImpl,
+        });
+
+  const scheduler = new BillingScheduler({
+    database,
+    stripe,
+    meterEventName: config.stripe?.meterEventName ?? 'stroomlijn_executies',
+  });
+
+  return { config, database, vault, n8n, engines, mail, stripe, scheduler, oauth, authenticator, fetch: fetchImpl };
 }

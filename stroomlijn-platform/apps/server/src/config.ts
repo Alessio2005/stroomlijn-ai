@@ -93,6 +93,27 @@ export interface Config {
    */
   readonly engineHttpAllowlist: readonly string[];
 
+  /**
+   * Stripe. `undefined` betekent: facturatie staat uit.
+   *
+   * Het platform draait dan gewoon door — verbruik wordt nog steeds geteld en
+   * bevroren — alleen wordt er niets gemeld en kan er niets afgesloten worden.
+   * Dat is de juiste stand voor een omgeving die nog geen betalende klanten
+   * heeft, en het voorkomt dat een testomgeving per ongeluk echte facturen maakt.
+   */
+  readonly stripe:
+    | {
+        readonly secretKey: string;
+        readonly webhookSecret: string;
+        /** Naam van de meter waarop executies geteld worden. */
+        readonly meterEventName: string;
+        readonly usageMode: 'meter' | 'subscription_item';
+      }
+    | undefined;
+
+  /** Draait de scheduler mee in dit proces? Uit in tests. */
+  readonly schedulerEnabled: boolean;
+
   /** Leeg = Sentry staat uit. Niet "stil aan": er wordt dan niets verstuurd. */
   readonly sentryDsn: string | undefined;
   readonly sentryEnvironment: string;
@@ -230,6 +251,39 @@ function parsePostmark(env: Env): Config['postmark'] {
   };
 }
 
+/**
+ * Stripe. Sleutel en webhook-geheim horen bij elkaar.
+ *
+ * Alleen een secret key zonder webhook-geheim betekent: we kunnen afschrijven
+ * maar horen nooit of het gelukt is. Dan blijft een abonnement eeuwig op
+ * "trialing" staan terwijl de klant al betaalt. Liever niet starten.
+ */
+function parseStripe(env: Env): Config['stripe'] {
+  const secretKey = optional(env, 'STROOMLIJN_STRIPE_SECRET_KEY');
+  const webhookSecret = optional(env, 'STROOMLIJN_STRIPE_WEBHOOK_SECRET');
+  if (secretKey === undefined && webhookSecret === undefined) return undefined;
+  if (secretKey === undefined || webhookSecret === undefined) {
+    throw new ConfigError(
+      'Geef STROOMLIJN_STRIPE_SECRET_KEY én STROOMLIJN_STRIPE_WEBHOOK_SECRET samen op, of laat ze allebei leeg.',
+    );
+  }
+  if (!secretKey.startsWith('sk_') && !secretKey.startsWith('rk_')) {
+    throw new ConfigError('STROOMLIJN_STRIPE_SECRET_KEY hoort met sk_ of rk_ te beginnen — dit lijkt een publishable key');
+  }
+
+  const usageMode = optional(env, 'STROOMLIJN_STRIPE_USAGE_MODE') ?? 'meter';
+  if (usageMode !== 'meter' && usageMode !== 'subscription_item') {
+    throw new ConfigError('STROOMLIJN_STRIPE_USAGE_MODE moet "meter" of "subscription_item" zijn');
+  }
+
+  return {
+    secretKey,
+    webhookSecret,
+    meterEventName: optional(env, 'STROOMLIJN_STRIPE_METER_EVENT') ?? 'stroomlijn_executies',
+    usageMode,
+  };
+}
+
 function parseUrl(env: Env, key: string, fallback?: string): string {
   const raw = optional(env, key) ?? fallback;
   if (raw === undefined) throw new ConfigError(`Omgevingsvariabele ${key} is verplicht`);
@@ -296,6 +350,9 @@ export function loadConfig(env: Env = process.env): Config {
       .split(',')
       .map((entry) => entry.trim().toLowerCase())
       .filter((entry) => entry !== ''),
+
+    stripe: parseStripe(env),
+    schedulerEnabled: boolean(env, 'STROOMLIJN_SCHEDULER_ENABLED', nodeEnv === 'production'),
 
     sentryDsn: optional(env, 'STROOMLIJN_SENTRY_DSN'),
     sentryEnvironment: optional(env, 'STROOMLIJN_SENTRY_ENVIRONMENT') ?? nodeEnv,

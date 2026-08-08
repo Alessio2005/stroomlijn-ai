@@ -50,8 +50,21 @@ async function main(): Promise<void> {
     app.log.warn({ engine: config.n8nBaseUrl, detail: engine.detail }, 'executiemotor nu niet bereikbaar');
   }
 
+  if (config.schedulerEnabled) {
+    services.scheduler.start();
+    app.log.info(
+      { stripe: config.stripe !== undefined },
+      config.stripe === undefined
+        ? 'scheduler actief — verbruik wordt geteld, maar niet gemeld (geen Stripe)'
+        : 'scheduler actief — verbruik wordt geteld en bij Stripe gemeld',
+    );
+  } else {
+    app.log.warn('scheduler staat uit; verbruik wordt niet geteld (STROOMLIJN_SCHEDULER_ENABLED)');
+  }
+
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'afsluiten');
+    services.scheduler.stop();
     await app.close();
     await services.database.close();
     // Meldingen die nog in de wachtrij staan alsnog versturen; juist de fout
