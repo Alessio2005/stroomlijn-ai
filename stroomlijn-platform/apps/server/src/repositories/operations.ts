@@ -10,10 +10,18 @@ import type { Tx } from '../db/pool.js';
 /*  Workflows                                                                  */
 /* -------------------------------------------------------------------------- */
 
+export type EngineId = 'n8n' | 'stroomlijn';
+
 export interface WorkflowRow {
   id: string;
   tenant_id: string;
-  n8n_workflow_id: string;
+  /** Wie deze workflow uitvoert. Zie migratie 002. */
+  engine: EngineId;
+  /** Id in de externe motor. NULL bij een workflow op de eigen motor. */
+  engine_workflow_id: string | null;
+  /** Nodegraaf voor de eigen motor. NULL bij engine = 'n8n'. */
+  graph: unknown;
+  graph_updated_at: Date | null;
   name: string;
   description: string;
   active: boolean;
@@ -37,32 +45,72 @@ export async function getWorkflow(tx: Tx, id: string): Promise<WorkflowRow | und
   return tx.queryOne<WorkflowRow>('SELECT * FROM workflows WHERE id = $1', [id]);
 }
 
-export async function getWorkflowByN8nId(tx: Tx, n8nWorkflowId: string): Promise<WorkflowRow | undefined> {
-  return tx.queryOne<WorkflowRow>('SELECT * FROM workflows WHERE n8n_workflow_id = $1', [n8nWorkflowId]);
+export async function getWorkflowByEngineId(tx: Tx, engineWorkflowId: string): Promise<WorkflowRow | undefined> {
+  return tx.queryOne<WorkflowRow>('SELECT * FROM workflows WHERE engine_workflow_id = $1', [engineWorkflowId]);
 }
 
+/** Koppelt een workflow die al in de externe motor bestaat aan deze tenant. */
 export async function upsertWorkflow(
   tx: Tx,
   input: {
     tenantId: string;
-    n8nWorkflowId: string;
+    engineWorkflowId: string;
     name: string;
     description?: string;
     active: boolean;
   },
 ): Promise<WorkflowRow> {
   const row = await tx.queryOne<WorkflowRow>(
-    `INSERT INTO workflows (tenant_id, n8n_workflow_id, name, description, active)
-     VALUES ($1, $2, $3, COALESCE($4, ''), $5)
-     ON CONFLICT (n8n_workflow_id) DO UPDATE
+    `INSERT INTO workflows (tenant_id, engine, engine_workflow_id, name, description, active)
+     VALUES ($1, 'n8n', $2, $3, COALESCE($4, ''), $5)
+     -- Het predicaat hoort erbij: de unieke index is partieel (alleen waar
+     -- engine_workflow_id NOT NULL is), en zonder deze WHERE kan PostgreSQL
+     -- hem niet als conflictdoel herkennen — dat geeft 42P10.
+     ON CONFLICT (engine_workflow_id) WHERE engine_workflow_id IS NOT NULL DO UPDATE
         SET name = EXCLUDED.name,
             active = EXCLUDED.active,
             updated_at = now()
      RETURNING *`,
-    [input.tenantId, input.n8nWorkflowId, input.name, input.description ?? null, input.active],
+    [input.tenantId, input.engineWorkflowId, input.name, input.description ?? null, input.active],
   );
   if (row === undefined) throw new Error('Workflow opslaan leverde geen rij op');
   return row;
+}
+
+/**
+ * Maakt een workflow op de eigen motor aan.
+ *
+ * Het verschil met `upsertWorkflow` is fundamenteel: daar wordt iets gekoppeld
+ * dat elders al bestaat, hier ontstáát de workflow. Dit is de route die klanten
+ * straks zelf gebruiken — en precies wat n8n's licentie niet toestaat.
+ */
+export async function createWorkflowWithGraph(
+  tx: Tx,
+  input: {
+    tenantId: string;
+    name: string;
+    description?: string;
+    graph: unknown;
+  },
+): Promise<WorkflowRow> {
+  const row = await tx.queryOne<WorkflowRow>(
+    `INSERT INTO workflows (tenant_id, engine, name, description, active, graph, graph_updated_at)
+     VALUES ($1, 'stroomlijn', $2, COALESCE($3, ''), false, $4::jsonb, now())
+     RETURNING *`,
+    [input.tenantId, input.name, input.description ?? null, JSON.stringify(input.graph)],
+  );
+  if (row === undefined) throw new Error('Workflow aanmaken leverde geen rij op');
+  return row;
+}
+
+export async function updateWorkflowGraph(tx: Tx, id: string, graph: unknown): Promise<WorkflowRow | undefined> {
+  return tx.queryOne<WorkflowRow>(
+    `UPDATE workflows
+        SET graph = $2::jsonb, graph_updated_at = now(), updated_at = now()
+      WHERE id = $1 AND engine = 'stroomlijn'
+      RETURNING *`,
+    [id, JSON.stringify(graph)],
+  );
 }
 
 export async function updateWorkflow(
@@ -108,11 +156,13 @@ export interface ExecutionRow {
   id: string;
   tenant_id: string;
   workflow_id: string | null;
-  n8n_execution_id: string | null;
+  engine_execution_id: string | null;
   status: string;
   mode: string;
   source: string;
   error_message: string | null;
+  /** Tussenstand van een onderbroken run; alleen gevuld bij status 'waiting'. */
+  resume_state: unknown;
   started_at: Date;
   finished_at: Date | null;
   duration_ms: number | null;
@@ -136,12 +186,12 @@ export async function createExecution(
     status: ExecutionStatus;
     mode: string;
     source: string;
-    n8nExecutionId?: string | null;
+    engineExecutionId?: string | null;
     errorMessage?: string | null;
   },
 ): Promise<ExecutionRow> {
   const row = await tx.queryOne<ExecutionRow>(
-    `INSERT INTO executions (tenant_id, workflow_id, status, mode, source, n8n_execution_id, error_message)
+    `INSERT INTO executions (tenant_id, workflow_id, status, mode, source, engine_execution_id, error_message)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING *`,
     [
@@ -150,7 +200,7 @@ export async function createExecution(
       input.status,
       input.mode,
       input.source,
-      input.n8nExecutionId ?? null,
+      input.engineExecutionId ?? null,
       input.errorMessage ?? null,
     ],
   );
@@ -163,7 +213,7 @@ export async function updateExecutionStatus(
   id: string,
   patch: {
     status?: ExecutionStatus;
-    n8nExecutionId?: string | null;
+    engineExecutionId?: string | null;
     errorMessage?: string | null;
     finished?: boolean;
   },
@@ -171,7 +221,7 @@ export async function updateExecutionStatus(
   await tx.execute(
     `UPDATE executions
         SET status = COALESCE($2, status),
-            n8n_execution_id = COALESCE($3, n8n_execution_id),
+            engine_execution_id = COALESCE($3, engine_execution_id),
             error_message = COALESCE($4, error_message),
             finished_at = CASE WHEN $5::boolean THEN now() ELSE finished_at END,
             duration_ms = CASE WHEN $5::boolean
@@ -179,7 +229,7 @@ export async function updateExecutionStatus(
                                ELSE duration_ms END,
             updated_at = now()
       WHERE id = $1`,
-    [id, patch.status ?? null, patch.n8nExecutionId ?? null, patch.errorMessage ?? null, patch.finished ?? false],
+    [id, patch.status ?? null, patch.engineExecutionId ?? null, patch.errorMessage ?? null, patch.finished ?? false],
   );
 }
 
@@ -229,7 +279,7 @@ export async function claimExecution(
   tx: Tx,
   input: {
     workflowId: string;
-    n8nExecutionId: string;
+    engineExecutionId: string;
     status: ExecutionStatus;
     finished: boolean;
     errorMessage: string | null;
@@ -240,7 +290,7 @@ export async function claimExecution(
 ): Promise<string | undefined> {
   const row = await tx.queryOne<{ id: string }>(
     `UPDATE executions
-        SET n8n_execution_id = $2,
+        SET engine_execution_id = $2,
             status = $3,
             error_message = $5,
             finished_at = CASE WHEN $4::boolean THEN COALESCE($7::timestamptz, now()) ELSE finished_at END,
@@ -252,7 +302,7 @@ export async function claimExecution(
       WHERE id = (
         SELECT id FROM executions
          WHERE workflow_id = $1
-           AND n8n_execution_id IS NULL
+           AND engine_execution_id IS NULL
            AND status IN ('accepted', 'queued')
          ORDER BY started_at
          LIMIT 1
@@ -260,7 +310,7 @@ export async function claimExecution(
       RETURNING id`,
     [
       input.workflowId,
-      input.n8nExecutionId,
+      input.engineExecutionId,
       input.status,
       input.finished,
       input.errorMessage,
@@ -275,7 +325,7 @@ export async function claimExecution(
 export async function syncExecutionFromEngine(
   tx: Tx,
   input: {
-    n8nExecutionId: string;
+    engineExecutionId: string;
     status: ExecutionStatus;
     finished: boolean;
     errorMessage: string | null;
@@ -294,9 +344,9 @@ export async function syncExecutionFromEngine(
                 THEN (EXTRACT(EPOCH FROM ($6::timestamptz - $5::timestamptz)) * 1000)::integer
               ELSE duration_ms END,
             updated_at = now()
-      WHERE n8n_execution_id = $1`,
+      WHERE engine_execution_id = $1`,
     [
-      input.n8nExecutionId,
+      input.engineExecutionId,
       input.status,
       input.finished,
       input.errorMessage,
@@ -304,6 +354,119 @@ export async function syncExecutionFromEngine(
       input.engineStoppedAt,
     ],
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Stappen en tussenstand — alleen de eigen motor vult deze                    */
+/* -------------------------------------------------------------------------- */
+
+export interface ExecutionStepRow {
+  id: string;
+  execution_id: string;
+  sequence: number;
+  node_id: string;
+  node_name: string;
+  node_type: string;
+  status: string;
+  attempts: number;
+  started_at: Date;
+  finished_at: Date;
+  duration_ms: number;
+  output: unknown;
+  error: string | null;
+}
+
+export interface ExecutionStepInput {
+  readonly nodeId: string;
+  readonly nodeName: string;
+  readonly nodeType: string;
+  readonly status: string;
+  readonly attempts: number;
+  readonly startedAt: string;
+  readonly finishedAt: string;
+  readonly durationMs: number;
+  readonly output: unknown;
+  readonly error: string | null;
+}
+
+/**
+ * Schrijft de stappen van een run weg.
+ *
+ * `startSequence` maakt hervatten mogelijk zonder de volgnummers te laten
+ * botsen: na een goedkeuring telt de tweede helft van de run door waar de
+ * eerste ophield. De unieke index op (execution_id, sequence) bewaakt dat.
+ *
+ * Eén INSERT met `unnest` in plaats van een lus: bij een graaf van dertig nodes
+ * scheelt dat dertig round-trips, en de stappen komen zo in één transactie
+ * binnen — half opgeslagen stappen bestaan dus niet.
+ */
+export async function appendExecutionSteps(
+  tx: Tx,
+  input: {
+    tenantId: string;
+    executionId: string;
+    startSequence: number;
+    steps: readonly ExecutionStepInput[];
+  },
+): Promise<number> {
+  if (input.steps.length === 0) return 0;
+  return tx.execute(
+    `INSERT INTO execution_steps
+       (tenant_id, execution_id, sequence, node_id, node_name, node_type, status,
+        attempts, started_at, finished_at, duration_ms, output, error)
+     SELECT $1, $2, step.sequence,
+            step.node_id, step.node_name, step.node_type, step.status, step.attempts,
+            step.started_at::timestamptz, step.finished_at::timestamptz, step.duration_ms,
+            -- Een overgeslagen of onderbroken stap heeft geen uitvoer. In JSON
+            -- is dat een null, en jsonb_to_recordset maakt daar SQL NULL van --
+            -- terwijl de kolom de jsonb-waarde null moet bevatten.
+            COALESCE(step.output, 'null'::jsonb), step.error
+       FROM jsonb_to_recordset($3::jsonb)
+              AS step(sequence integer, node_id text, node_name text, node_type text, status text,
+                      attempts integer, started_at text, finished_at text, duration_ms integer,
+                      output jsonb, error text)`,
+    [
+      input.tenantId,
+      input.executionId,
+      JSON.stringify(
+        input.steps.map((step, index) => ({
+          sequence: input.startSequence + index,
+          node_id: step.nodeId,
+          node_name: step.nodeName,
+          node_type: step.nodeType,
+          status: step.status,
+          attempts: step.attempts,
+          started_at: step.startedAt,
+          finished_at: step.finishedAt,
+          duration_ms: step.durationMs,
+          output: step.output ?? null,
+          error: step.error,
+        })),
+      ),
+    ],
+  );
+}
+
+export async function countExecutionSteps(tx: Tx, executionId: string): Promise<number> {
+  const row = await tx.queryOne<{ total: string }>(
+    'SELECT count(*)::text AS total FROM execution_steps WHERE execution_id = $1',
+    [executionId],
+  );
+  return Number(row?.total ?? '0');
+}
+
+export async function listExecutionSteps(tx: Tx, executionId: string): Promise<readonly ExecutionStepRow[]> {
+  return tx.query<ExecutionStepRow>(
+    'SELECT * FROM execution_steps WHERE execution_id = $1 ORDER BY sequence',
+    [executionId],
+  );
+}
+
+export async function setExecutionResumeState(tx: Tx, executionId: string, state: unknown): Promise<void> {
+  await tx.execute('UPDATE executions SET resume_state = $2::jsonb, updated_at = now() WHERE id = $1', [
+    executionId,
+    state === null || state === undefined ? null : JSON.stringify(state),
+  ]);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -315,7 +478,8 @@ export interface WebhookEndpointRow {
   tenant_id: string;
   slug: string;
   source: string;
-  n8n_webhook_path: string;
+  /** Doelpad in de externe motor; NULL wanneer het endpoint een eigen workflow start. */
+  engine_webhook_path: string | null;
   workflow_id: string | null;
   signing_secret_box: string | null;
   require_signature: boolean;
@@ -347,7 +511,7 @@ export async function createWebhookEndpoint(
     tenantId: string;
     slug: string;
     source: string;
-    n8nWebhookPath: string;
+    engineWebhookPath: string | null;
     workflowId: string | null;
     signingSecretBox: string | null;
     requireSignature: boolean;
@@ -355,14 +519,14 @@ export async function createWebhookEndpoint(
 ): Promise<WebhookEndpointRow> {
   const row = await tx.queryOne<WebhookEndpointRow>(
     `INSERT INTO webhook_endpoints
-       (tenant_id, slug, source, n8n_webhook_path, workflow_id, signing_secret_box, require_signature)
+       (tenant_id, slug, source, engine_webhook_path, workflow_id, signing_secret_box, require_signature)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING *`,
     [
       input.tenantId,
       input.slug,
       input.source,
-      input.n8nWebhookPath,
+      input.engineWebhookPath,
       input.workflowId,
       input.signingSecretBox,
       input.requireSignature,

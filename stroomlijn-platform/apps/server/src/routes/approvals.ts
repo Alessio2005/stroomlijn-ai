@@ -4,7 +4,14 @@ import { ApiError } from '../http/errors.js';
 import { asObject, optionalString, parseLimit, requireOneOf, requireString, requireUuid } from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
 import { listAudit, writeAudit } from '../repositories/identity.js';
-import { decideApproval, getApproval, listApprovals } from '../repositories/operations.js';
+import {
+  decideApproval,
+  getApproval,
+  getExecution,
+  getWorkflow,
+  listApprovals,
+  updateExecutionStatus,
+} from '../repositories/operations.js';
 import type { Services } from '../services.js';
 
 /**
@@ -18,7 +25,7 @@ import type { Services } from '../services.js';
  */
 
 export function registerCollaborationRoutes(app: FastifyInstance, services: Services): void {
-  const { config, database, authenticator, fetch: httpFetch } = services;
+  const { config, database, engines, authenticator, fetch: httpFetch } = services;
 
   app.get('/api/approvals', {
     preHandler: requireAuth(authenticator, 'approvals:read'),
@@ -74,6 +81,47 @@ export function registerCollaborationRoutes(app: FastifyInstance, services: Serv
       // De motor wachtte op deze beslissing; hervatten mag falen zonder dat de
       // vastgelegde beslissing verloren gaat.
       let resumed: boolean | null = null;
+
+      /**
+       * Eigen motor: de run staat als tussenstand in de database. Hervatten is
+       * hier geen HTTP-call naar een ander proces maar het oppakken van die
+       * stand — waardoor het ook werkt als de server tussendoor herstart is.
+       */
+      if (decided.execution_id !== null) {
+        const context = await database.withTenant(auth.tenantId, async (tx) => {
+          const execution = await getExecution(tx, decided.execution_id as string);
+          if (execution === undefined || execution.workflow_id === null) return undefined;
+          const workflow = await getWorkflow(tx, execution.workflow_id);
+          if (workflow === undefined || workflow.engine !== 'stroomlijn') return undefined;
+          if (execution.resume_state === null || execution.resume_state === undefined) return undefined;
+          return { execution, workflow };
+        });
+
+        if (context !== undefined) {
+          try {
+            const outcome = await engines.stroomlijn.resume({
+              tenantId: auth.tenantId,
+              workflow: context.workflow,
+              executionId: context.execution.id,
+              state: context.execution.resume_state as never,
+              payload: { status: decision, note, decidedBy: auth.actorId, approvalId: id },
+            });
+            await database.withTenant(auth.tenantId, (tx) =>
+              updateExecutionStatus(tx, context.execution.id, {
+                status: outcome.status,
+                ...(outcome.errorMessage === null ? {} : { errorMessage: outcome.errorMessage }),
+                finished: outcome.finished,
+              }),
+            );
+            resumed = outcome.status !== 'error';
+          } catch (error) {
+            request.log.error({ err: error, approvalId: id }, 'hervatten van de eigen motor mislukte');
+            resumed = false;
+          }
+          return { id: decided.id, status: decided.status, decidedAt: decided.decided_at, workflowResumed: resumed };
+        }
+      }
+
       if (decided.resume_url !== null) {
         try {
           const response = await httpFetch(decided.resume_url, {

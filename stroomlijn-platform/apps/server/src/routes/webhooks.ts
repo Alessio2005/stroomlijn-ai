@@ -14,7 +14,6 @@ import {
   optionalString,
   parseLimit,
   requireOneOf,
-  requireString,
   requireUuid,
 } from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
@@ -104,7 +103,7 @@ export function extractIdempotencyKey(
 }
 
 export function registerWebhookRoutes(app: FastifyInstance, services: Services): void {
-  const { database, vault, n8n, authenticator } = services;
+  const { database, vault, engines, authenticator } = services;
 
   function verify(endpoint: WebhookEndpointRow, request: FastifyRequest, rawBody: Buffer): VerificationOutcome {
     const spec = getWebhookSpec(endpoint.source);
@@ -226,20 +225,34 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
 
       const query = request.url.includes('?') ? request.url.slice(request.url.indexOf('?') + 1) : '';
       try {
-        const result = await n8n.forwardWebhook({
-          path: endpoint.n8n_webhook_path,
-          method: request.method,
-          headers: request.headers,
-          rawBody,
-          query,
+        // Welke motor dit wordt, hangt aan de gekoppelde workflow. Een endpoint
+        // zonder workflow is de oude n8n-inrichting: daar is het pad de enige
+        // aanwijzing en blijft alles zoals het was.
+        const workflow =
+          endpoint.workflow_id === null
+            ? null
+            : ((await database.withTenant(endpoint.tenant_id, (tx) =>
+                getWorkflow(tx, endpoint.workflow_id as string),
+              )) ?? null);
+
+        const outcome = await engines.for(workflow).deliverWebhook({
+          tenantId: endpoint.tenant_id,
+          endpoint,
+          workflow,
+          executionId,
+          delivery: { method: request.method, headers: request.headers, rawBody, query },
         });
+
         await database.withTenant(endpoint.tenant_id, async (tx) => {
-          await markWebhookForwarded(tx, eventId, { status: result.status, error: null });
+          await markWebhookForwarded(tx, eventId, {
+            status: outcome.forwardStatus,
+            error: outcome.errorMessage,
+          });
           await updateExecutionStatus(tx, executionId, {
-            status: result.status >= 200 && result.status < 300 ? 'queued' : 'error',
-            ...(result.status >= 200 && result.status < 300
-              ? {}
-              : { errorMessage: `Motor gaf HTTP ${result.status}`, finished: true }),
+            status: outcome.status,
+            ...(outcome.engineExecutionId === null ? {} : { engineExecutionId: outcome.engineExecutionId }),
+            ...(outcome.errorMessage === null ? {} : { errorMessage: outcome.errorMessage }),
+            finished: outcome.finished,
           });
         });
       } catch (error) {
@@ -270,7 +283,7 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
         slug: endpoint.slug,
         url: `${services.config.publicBaseUrl}/api/webhooks/${endpoint.slug}`,
         source: endpoint.source,
-        n8nWebhookPath: endpoint.n8n_webhook_path,
+        engineWebhookPath: endpoint.engine_webhook_path,
         workflowId: endpoint.workflow_id,
         requireSignature: endpoint.require_signature,
         hasSigningSecret: endpoint.signing_secret_box !== null,
@@ -286,10 +299,18 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
       const auth = authOf(request);
       const body = asObject(request.body);
       const source = requireOneOf(body, 'source', ['mollie', 'moneybird', 'stripe', 'exactonline', 'generic']);
-      const n8nWebhookPath = requireString(body, 'n8nWebhookPath', { maxLength: 512 });
+      const engineWebhookPath = optionalString(body, 'engineWebhookPath', { maxLength: 512 });
       const workflowId = optionalString(body, 'workflowId');
       const signingSecret = optionalString(body, 'signingSecret', { maxLength: 512 });
       const requireSignature = optionalBoolean(body, 'requireSignature') ?? getWebhookSpec(source) !== undefined;
+
+      // Eén van de twee moet er zijn: een pad in de externe motor, of een
+      // workflow op de eigen motor. Zonder allebei komt de levering nergens aan.
+      if (engineWebhookPath === undefined && workflowId === undefined) {
+        throw ApiError.badRequest(
+          'Geef "workflowId" op om een eigen workflow te starten, of "engineWebhookPath" voor een workflow in de afgeschermde motor.',
+        );
+      }
 
       if (requireSignature && signingSecret === undefined) {
         throw ApiError.badRequest(
@@ -308,7 +329,7 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
           tenantId: auth.tenantId,
           slug,
           source,
-          n8nWebhookPath,
+          engineWebhookPath: engineWebhookPath ?? null,
           workflowId: workflowId ?? null,
           // De AAD wordt pas ná het invoegen definitief (hij bevat het id), dus
           // eerst zonder geheim invoegen en daarna verzegelen.

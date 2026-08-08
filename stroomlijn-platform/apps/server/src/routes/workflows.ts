@@ -1,19 +1,32 @@
+import { GraphError } from '@stroomlijn/engine';
 import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../http/errors.js';
-import { asObject, optionalBoolean, optionalNumber, optionalString, parseLimit, requireString, requireUuid } from '../http/validate.js';
+import {
+  asObject,
+  optionalBoolean,
+  optionalNumber,
+  optionalString,
+  parseLimit,
+  requireString,
+  requireUuid,
+} from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
+import { TERMINAL_STATUSES, mapEngineStatus } from '../engine/index.js';
 import { writeAudit } from '../repositories/identity.js';
 import {
   claimExecution,
+  createWorkflowWithGraph,
   getExecution,
   getWorkflow,
+  listExecutionSteps,
   listExecutions,
   listWorkflows,
   roiSummary,
   syncExecutionFromEngine,
   updateWorkflow,
+  updateWorkflowGraph,
   upsertWorkflow,
-  type ExecutionStatus,
+  type WorkflowRow,
 } from '../repositories/operations.js';
 import type { Services } from '../services.js';
 
@@ -21,37 +34,39 @@ import type { Services } from '../services.js';
  * Workflows, executies en ROI.
  *
  * De klant ziet hier een projectie van wat er in de motor gebeurt, nooit de
- * motor zelf. Koppelen van een n8n-workflow aan een tenant is een expliciete
- * beheerhandeling: zonder die koppeling bestaat een workflow voor het dashboard
- * simpelweg niet, en kan hij dus ook niet per ongeluk bij de verkeerde klant
- * opduiken.
+ * motor zelf. Sinds taak 2 zijn er twee motoren, en die keuze staat per
+ * workflow in de database:
+ *
+ *  - een workflow die Stroomlijn in n8n heeft ingericht, wordt hier *gekoppeld*
+ *    (`engineWorkflowId`);
+ *  - een workflow die de klant zelf samenstelt, wordt hier *aangemaakt*
+ *    (`graph`) en draait op de eigen motor.
+ *
+ * De routes eronder zijn voor beide gelijk. Wie het uitvoert, bepaalt
+ * `services.engines.for(workflow)`.
  */
 
-/** Vertaalt n8n's status naar het vocabulaire van het dashboard. */
-export function mapEngineStatus(status: string): ExecutionStatus {
-  switch (status) {
-    case 'success':
-      return 'success';
-    case 'error':
-    case 'crashed':
-    case 'failed':
-      return 'error';
-    case 'canceled':
-      return 'canceled';
-    case 'waiting':
-      return 'waiting';
-    case 'running':
-    case 'new':
-      return 'running';
-    default:
-      return 'queued';
-  }
+export { mapEngineStatus } from '../engine/index.js';
+
+/** Vorm van een workflow zoals het dashboard hem verwacht. */
+function present(row: WorkflowRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    engine: row.engine,
+    name: row.name,
+    description: row.description,
+    active: row.active,
+    archived: row.archived,
+    editable: row.engine === 'stroomlijn',
+    minutesSavedPerRun: Number(row.minutes_saved_per_run),
+    hourlyRateEur: Number(row.hourly_rate_eur),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
-const TERMINAL_STATUSES = new Set(['success', 'error', 'canceled']);
-
 export function registerWorkflowRoutes(app: FastifyInstance, services: Services): void {
-  const { database, n8n, authenticator } = services;
+  const { database, engines, authenticator } = services;
 
   app.get('/api/workflows', {
     preHandler: requireAuth(authenticator, 'workflows:read'),
@@ -59,17 +74,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
       const auth = authOf(request);
       const includeArchived = (request.query as { includeArchived?: unknown }).includeArchived === 'true';
       const rows = await database.withTenant(auth.tenantId, (tx) => listWorkflows(tx, includeArchived));
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        active: row.active,
-        archived: row.archived,
-        minutesSavedPerRun: Number(row.minutes_saved_per_run),
-        hourlyRateEur: Number(row.hourly_rate_eur),
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      }));
+      return rows.map(present);
     },
   });
 
@@ -85,42 +90,64 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
       // stand in plaats van de hele pagina te laten vallen.
       let engine: { active: boolean; updatedAt: string | undefined } | null = null;
       try {
-        const summary = await n8n.getWorkflow(row.n8n_workflow_id);
-        engine = { active: summary.active, updatedAt: summary.updatedAt };
+        engine = await engines.for(row).describe(row);
       } catch (error) {
         request.log.warn({ err: error, workflowId: row.id }, 'kon live status niet ophalen');
       }
 
-      return {
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        active: row.active,
-        archived: row.archived,
-        minutesSavedPerRun: Number(row.minutes_saved_per_run),
-        hourlyRateEur: Number(row.hourly_rate_eur),
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-        engine,
-      };
+      return { ...present(row), engineState: engine, engine: row.engine };
     },
   });
 
-  /** Koppelt een bestaande n8n-workflow aan deze tenant. */
+  /**
+   * Maakt een workflow aan of koppelt er een.
+   *
+   * `graph` → eigen motor, de klant is eigenaar van de inhoud.
+   * `engineWorkflowId` → n8n, Stroomlijn heeft hem ingericht.
+   */
   app.post('/api/workflows', {
     preHandler: requireAuth(authenticator, 'workflows:write'),
     handler: async (request, reply) => {
       const auth = authOf(request);
       const body = asObject(request.body);
-      const n8nWorkflowId = requireString(body, 'n8nWorkflowId', { maxLength: 64 });
       const description = optionalString(body, 'description', { maxLength: 2000 }) ?? '';
+      const name = optionalString(body, 'name', { maxLength: 200 });
 
-      const summary = await n8n.getWorkflow(n8nWorkflowId);
+      if (body['graph'] !== undefined) {
+        const inspection = inspectOrFail(services, body['graph']);
+        const blocking = inspection.issues.filter((issue) => issue.severity === 'error');
+        if (blocking.length > 0) {
+          throw ApiError.badRequest(`De workflow is nog niet compleet: ${blocking[0]?.message ?? ''}`);
+        }
+        if (name === undefined) throw ApiError.badRequest('Geef de workflow een naam');
+
+        const row = await database.withTenant(auth.tenantId, async (tx) => {
+          const created = await createWorkflowWithGraph(tx, {
+            tenantId: auth.tenantId,
+            name,
+            description,
+            graph: inspection.graph,
+          });
+          await writeAudit(tx, {
+            tenantId: auth.tenantId,
+            actorType: auth.actorType,
+            actorId: auth.actorId,
+            action: 'workflow.create',
+            subject: created.id,
+            metadata: { engine: 'stroomlijn', nodes: inspection.graph.nodes.length },
+          });
+          return created;
+        });
+        return reply.code(201).send({ ...present(row), issues: inspection.issues });
+      }
+
+      const engineWorkflowId = requireString(body, 'engineWorkflowId', { maxLength: 64 });
+      const summary = await services.n8n.getWorkflow(engineWorkflowId);
       const row = await database.withTenant(auth.tenantId, async (tx) => {
         const created = await upsertWorkflow(tx, {
           tenantId: auth.tenantId,
-          n8nWorkflowId,
-          name: optionalString(body, 'name', { maxLength: 200 }) ?? summary.name,
+          engineWorkflowId,
+          name: name ?? summary.name,
           description,
           active: summary.active,
         });
@@ -130,12 +157,12 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
           actorId: auth.actorId,
           action: 'workflow.link',
           subject: created.id,
-          metadata: { n8nWorkflowId },
+          metadata: { engine: 'n8n', engineWorkflowId },
         });
         return created;
       });
 
-      return reply.code(201).send({ id: row.id, name: row.name, active: row.active });
+      return reply.code(201).send({ id: row.id, name: row.name, active: row.active, engine: row.engine });
     },
   });
 
@@ -152,28 +179,31 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
       const active = optionalBoolean(body, 'active');
       if (active !== undefined && active !== existing.active) {
         // De motor is leidend voor het aan/uit-zetten; onze administratie volgt.
-        if (active) await n8n.activateWorkflow(existing.n8n_workflow_id);
-        else await n8n.deactivateWorkflow(existing.n8n_workflow_id);
+        // Bij de eigen motor betekent "aanzetten" ook: de graaf moet kloppen.
+        try {
+          await engines.for(existing).setActive(existing, active);
+        } catch (error) {
+          if (error instanceof GraphError) {
+            throw ApiError.badRequest(`Deze workflow kan niet aan: ${error.message}`);
+          }
+          throw error;
+        }
       }
+
+      const name = optionalString(body, 'name', { maxLength: 200 });
+      const description = optionalString(body, 'description', { maxLength: 2000 });
+      const archived = optionalBoolean(body, 'archived');
+      const minutesSavedPerRun = optionalNumber(body, 'minutesSavedPerRun', { min: 0, max: 100_000 });
+      const hourlyRateEur = optionalNumber(body, 'hourlyRateEur', { min: 0, max: 100_000 });
 
       const updated = await database.withTenant(auth.tenantId, async (tx) => {
         const row = await updateWorkflow(tx, id, {
-          ...(optionalString(body, 'name', { maxLength: 200 }) === undefined
-            ? {}
-            : { name: optionalString(body, 'name', { maxLength: 200 }) as string }),
-          ...(optionalString(body, 'description', { maxLength: 2000 }) === undefined
-            ? {}
-            : { description: optionalString(body, 'description', { maxLength: 2000 }) as string }),
+          ...(name === undefined ? {} : { name }),
+          ...(description === undefined ? {} : { description }),
           ...(active === undefined ? {} : { active }),
-          ...(optionalBoolean(body, 'archived') === undefined
-            ? {}
-            : { archived: optionalBoolean(body, 'archived') as boolean }),
-          ...(optionalNumber(body, 'minutesSavedPerRun', { min: 0, max: 100_000 }) === undefined
-            ? {}
-            : { minutesSavedPerRun: optionalNumber(body, 'minutesSavedPerRun', { min: 0, max: 100_000 }) as number }),
-          ...(optionalNumber(body, 'hourlyRateEur', { min: 0, max: 100_000 }) === undefined
-            ? {}
-            : { hourlyRateEur: optionalNumber(body, 'hourlyRateEur', { min: 0, max: 100_000 }) as number }),
+          ...(archived === undefined ? {} : { archived }),
+          ...(minutesSavedPerRun === undefined ? {} : { minutesSavedPerRun }),
+          ...(hourlyRateEur === undefined ? {} : { hourlyRateEur }),
         });
         await writeAudit(tx, {
           tenantId: auth.tenantId,
@@ -187,16 +217,71 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
       });
       if (updated === undefined) throw ApiError.notFound('Workflow bestaat niet');
 
-      return {
-        id: updated.id,
-        name: updated.name,
-        description: updated.description,
-        active: updated.active,
-        archived: updated.archived,
-        minutesSavedPerRun: Number(updated.minutes_saved_per_run),
-        hourlyRateEur: Number(updated.hourly_rate_eur),
-      };
+      return present(updated);
     },
+  });
+
+  /* --------------------------------- Grafen --------------------------------- */
+
+  app.get('/api/workflows/:id/graph', {
+    preHandler: requireAuth(authenticator, 'workflows:read'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const id = requireUuid((request.params as { id?: unknown }).id, 'workflow-id');
+      const row = await database.withTenant(auth.tenantId, (tx) => getWorkflow(tx, id));
+      if (row === undefined) throw ApiError.notFound('Workflow bestaat niet');
+      if (row.engine !== 'stroomlijn') {
+        throw ApiError.conflict('Deze workflow draait op de afgeschermde motor en heeft hier geen graaf');
+      }
+      const inspection = inspectOrFail(services, row.graph);
+      return { graph: inspection.graph, issues: inspection.issues, updatedAt: row.graph_updated_at };
+    },
+  });
+
+  /**
+   * Slaat een gewijzigde graaf op.
+   *
+   * Waarschuwingen blokkeren niet — een half afgemaakte workflow moet je kunnen
+   * bewaren. Fouten wél: een graaf die niet uit te voeren is, hoort niet in de
+   * database te komen, want dan faalt hij pas bij de eerste echte webhook.
+   */
+  app.put('/api/workflows/:id/graph', {
+    preHandler: requireAuth(authenticator, 'workflows:write'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const id = requireUuid((request.params as { id?: unknown }).id, 'workflow-id');
+      const body = asObject(request.body);
+      const inspection = inspectOrFail(services, body['graph'] ?? body);
+      const blocking = inspection.issues.filter((issue) => issue.severity === 'error');
+      if (blocking.length > 0) {
+        throw ApiError.badRequest(`De workflow is nog niet compleet: ${blocking[0]?.message ?? ''}`);
+      }
+
+      const updated = await database.withTenant(auth.tenantId, async (tx) => {
+        const row = await updateWorkflowGraph(tx, id, inspection.graph);
+        if (row === undefined) return undefined;
+        await writeAudit(tx, {
+          tenantId: auth.tenantId,
+          actorType: auth.actorType,
+          actorId: auth.actorId,
+          action: 'workflow.graph.update',
+          subject: id,
+          metadata: { nodes: inspection.graph.nodes.length, edges: inspection.graph.edges.length },
+        });
+        return row;
+      });
+      if (updated === undefined) {
+        throw ApiError.notFound('Er is geen workflow van de eigen motor met dit id');
+      }
+
+      return { ...present(updated), issues: inspection.issues };
+    },
+  });
+
+  /** De catalogus voor de editor: wat mag een klant op het canvas zetten. */
+  app.get('/api/engine/nodes', {
+    preHandler: requireAuth(authenticator, 'workflows:read'),
+    handler: async () => ({ nodes: engines.stroomlijn.nodeCatalogue() }),
   });
 
   /* -------------------------------- Executies ------------------------------- */
@@ -246,17 +331,50 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
         startedAt: row.started_at,
         finishedAt: row.finished_at,
         durationMs: row.duration_ms,
-        engineExecutionId: row.n8n_execution_id,
+        engineExecutionId: row.engine_execution_id,
       };
+    },
+  });
+
+  /**
+   * De stappen van één executie.
+   *
+   * Alleen de eigen motor vult dit; n8n houdt zijn uitvoerdetails voor zich.
+   * Dat is meteen het meest zichtbare voordeel van de overstap voor de klant:
+   * bij een mislukte run staat er nu bij wélke stap het misging.
+   */
+  app.get('/api/executions/:id/steps', {
+    preHandler: requireAuth(authenticator, 'executions:read'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const id = requireUuid((request.params as { id?: unknown }).id, 'executie-id');
+      const rows = await database.withTenant(auth.tenantId, async (tx) => {
+        const execution = await getExecution(tx, id);
+        if (execution === undefined) throw ApiError.notFound('Executie bestaat niet');
+        return listExecutionSteps(tx, id);
+      });
+      return rows.map((row) => ({
+        sequence: row.sequence,
+        nodeId: row.node_id,
+        nodeName: row.node_name,
+        nodeType: row.node_type,
+        status: row.status,
+        attempts: row.attempts,
+        startedAt: row.started_at,
+        finishedAt: row.finished_at,
+        durationMs: row.duration_ms,
+        output: row.output,
+        error: row.error,
+      }));
     },
   });
 
   /**
    * Haalt de eindstatus van lopende executies op bij de motor.
    *
-   * n8n meldt zelf niets terug; het Control Plane haalt op. Alleen workflows van
-   * déze tenant worden bevraagd — de motor krijgt nooit een open vraag als
-   * "geef alle executies".
+   * Alleen voor motoren die niets terugmelden — dat is n8n. Workflows op de
+   * eigen motor worden overgeslagen: die stand staat er al, en ze meenemen zou
+   * bij de verbruiksfacturatie tot dubbeltellingen leiden.
    */
   app.post('/api/executions/sync', {
     preHandler: requireAuth(authenticator, 'executions:write'),
@@ -266,14 +384,21 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
       let updated = 0;
       let claimed = 0;
       let inspected = 0;
+      let skipped = 0;
 
       for (const workflow of workflows) {
-        const page = await n8n.listExecutions({ workflowId: workflow.n8n_workflow_id, limit: 100 });
-        inspected += page.items.length;
+        const engine = engines.for(workflow);
+        if (engine.reportsExecutionsItself) {
+          skipped += 1;
+          continue;
+        }
+
+        const items = await engine.listExecutions(workflow, 100);
+        inspected += items.length;
 
         // Oudste eerst, zodat het koppelen aan onze eigen records in dezelfde
         // volgorde loopt als waarin ze zijn aangemaakt.
-        const ordered = [...page.items].sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
+        const ordered = [...items].sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
 
         for (const execution of ordered) {
           const status = mapEngineStatus(execution.status);
@@ -285,7 +410,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
 
           const changed = await database.withTenant(auth.tenantId, (tx) =>
             syncExecutionFromEngine(tx, {
-              n8nExecutionId: execution.id,
+              engineExecutionId: execution.id,
               status,
               finished,
               errorMessage,
@@ -303,7 +428,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
           const boundTo = await database.withTenant(auth.tenantId, (tx) =>
             claimExecution(tx, {
               workflowId: workflow.id,
-              n8nExecutionId: execution.id,
+              engineExecutionId: execution.id,
               status,
               finished,
               errorMessage,
@@ -315,7 +440,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
         }
       }
 
-      return { inspected, updated, claimed };
+      return { inspected, updated, claimed, skipped };
     },
   });
 
@@ -352,4 +477,14 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
       };
     },
   });
+}
+
+/** Zet een `GraphError` om in een nette 400 in plaats van een 500. */
+function inspectOrFail(services: Services, value: unknown): ReturnType<Services['engines']['stroomlijn']['inspectGraph']> {
+  try {
+    return services.engines.stroomlijn.inspectGraph(value);
+  } catch (error) {
+    if (error instanceof GraphError) throw ApiError.badRequest(error.message);
+    throw error;
+  }
 }

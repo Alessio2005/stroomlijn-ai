@@ -60,6 +60,16 @@ export interface Config {
    */
   readonly redisUrl: string | undefined;
 
+  /**
+   * Hosts die de eigen motor met `http.request` mag bellen.
+   *
+   * Standaard leeg, en dat betekent: die node doet niets. Een klant stelt de
+   * URL zelf in, en de motor draait in ons netwerk — zonder allowlist is dat
+   * een uitnodiging om `127.0.0.1:4000` of het metadata-endpoint van de
+   * cloudleverancier te laten aanroepen. Uit staan is hier de veilige stand.
+   */
+  readonly engineHttpAllowlist: readonly string[];
+
   readonly oauthClients: Readonly<Record<string, OAuthClientConfig>>;
   readonly kvkApiKey: string | undefined;
   readonly kvkBaseUrl: string | undefined;
@@ -210,6 +220,11 @@ export function loadConfig(env: Env = process.env): Config {
     n8nRequestTimeoutMs: integer(env, 'STROOMLIJN_N8N_TIMEOUT_MS', 20_000, 1000, 120_000),
     internalToken,
     redisUrl: optional(env, 'STROOMLIJN_REDIS_URL'),
+
+    engineHttpAllowlist: (optional(env, 'STROOMLIJN_ENGINE_HTTP_ALLOWLIST') ?? '')
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry) => entry !== ''),
 
     oauthClients: parseOAuthClients(env),
     kvkApiKey: optional(env, 'STROOMLIJN_KVK_API_KEY'),

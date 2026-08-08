@@ -31,15 +31,15 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
     await context.close();
   });
 
-  async function linkWorkflow(token: string, n8nWorkflowId: string, name: string): Promise<string> {
-    context.upstream.respond(`/api/v1/workflows/${n8nWorkflowId}`, () =>
-      jsonResponse({ id: n8nWorkflowId, name, active: true, tags: [] }),
+  async function linkWorkflow(token: string, engineWorkflowId: string, name: string): Promise<string> {
+    context.upstream.respond(`/api/v1/workflows/${engineWorkflowId}`, () =>
+      jsonResponse({ id: engineWorkflowId, name, active: true, tags: [] }),
     );
     const response = await context.app.inject({
       method: 'POST',
       url: '/api/workflows',
       headers: { authorization: `Bearer ${token}` },
-      payload: { n8nWorkflowId, description: 'Verwerkt inkomende facturen' },
+      payload: { engineWorkflowId, description: 'Verwerkt inkomende facturen' },
     });
     expect(response.statusCode).toBe(201);
     return (JSON.parse(response.body) as { id: string }).id;
@@ -185,8 +185,8 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
       expect(JSON.parse(sync.body)).toMatchObject({ claimed: 2 });
 
       const rows = await context.database.withTenant(tenantA.id, (tx) =>
-        tx.query<{ source: string; status: string; n8n_execution_id: string; duration_ms: number }>(
-          `SELECT source, status, n8n_execution_id, duration_ms FROM executions
+        tx.query<{ source: string; status: string; engine_execution_id: string; duration_ms: number }>(
+          `SELECT source, status, engine_execution_id, duration_ms FROM executions
             WHERE workflow_id = $1 ORDER BY started_at`,
           [workflowId],
         ),
@@ -194,13 +194,13 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
 
       // Oudste record krijgt de oudste executie uit de motor.
       expect(rows[0]?.source).toBe('eerste');
-      expect(rows[0]?.n8n_execution_id).toBe('9001');
+      expect(rows[0]?.engine_execution_id).toBe('9001');
       expect(rows[0]?.status).toBe('error');
       // De looptijd komt van de motor, niet van de tijd tot wij het opmerkten.
       expect(rows[0]?.duration_ms).toBe(1500);
 
       expect(rows[1]?.source).toBe('tweede');
-      expect(rows[1]?.n8n_execution_id).toBe('9002');
+      expect(rows[1]?.engine_execution_id).toBe('9002');
       expect(rows[1]?.status).toBe('success');
       expect(rows[1]?.duration_ms).toBe(250);
     });
@@ -476,7 +476,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
       });
       expect(response.statusCode).toBe(400);
       // De melding benoemt wél het API-veld, maar nooit de techniek erachter.
-      expect(response.body).toContain('n8nWorkflowId');
+      expect(response.body).toContain('engineWorkflowId');
       expect(response.body).not.toMatch(/postgres|pg_|SELECT |at Object\.|\.ts:\d+/);
     });
   });

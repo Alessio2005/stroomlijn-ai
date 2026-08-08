@@ -43,7 +43,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
       headers: { authorization: `Bearer ${token}` },
       payload: {
         source: 'mollie',
-        n8nWebhookPath: '/webhook/factuur-betaald',
+        engineWebhookPath: '/webhook/factuur-betaald',
         signingSecret: MOLLIE_SECRET,
       },
     });
@@ -279,7 +279,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
         method: 'POST',
         url: '/api/webhook-endpoints',
         headers: { authorization: `Bearer ${session}` },
-        payload: { source: 'generic', n8nWebhookPath: '/webhook/kapot', requireSignature: false },
+        payload: { source: 'generic', engineWebhookPath: '/webhook/kapot', requireSignature: false },
       });
       const slug = (JSON.parse(created.body) as { slug: string }).slug;
 
@@ -323,7 +323,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
       method: 'POST',
       url: '/api/webhook-endpoints',
       headers: { authorization: `Bearer ${token}` },
-      payload: { source: 'stripe', n8nWebhookPath: '/webhook/stripe' },
+      payload: { source: 'stripe', engineWebhookPath: '/webhook/stripe' },
     });
     expect(response.statusCode).toBe(400);
   });
@@ -371,7 +371,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Moneybird-webhooks met gedeeld token', () 
       headers: { authorization: `Bearer ${token}` },
       payload: {
         source: 'moneybird',
-        n8nWebhookPath: '/webhook/moneybird-factuur',
+        engineWebhookPath: '/webhook/moneybird-factuur',
         signingSecret: WEBHOOK_TOKEN,
       },
     });

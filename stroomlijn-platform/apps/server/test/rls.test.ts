@@ -31,13 +31,13 @@ describe.skipIf(!DATABASE_AVAILABLE)('Row Level Security', () => {
   it('toont binnen een tenant-context alleen de eigen workflows', async () => {
     await context.database.withTenant(tenantA.id, (tx) =>
       tx.execute(
-        `INSERT INTO workflows (tenant_id, n8n_workflow_id, name) VALUES ($1, $2, 'Workflow van A')`,
+        `INSERT INTO workflows (tenant_id, engine_workflow_id, name) VALUES ($1, $2, 'Workflow van A')`,
         [tenantA.id, `n8n-a-${tenantA.slug}`],
       ),
     );
     await context.database.withTenant(tenantB.id, (tx) =>
       tx.execute(
-        `INSERT INTO workflows (tenant_id, n8n_workflow_id, name) VALUES ($1, $2, 'Workflow van B')`,
+        `INSERT INTO workflows (tenant_id, engine_workflow_id, name) VALUES ($1, $2, 'Workflow van B')`,
         [tenantB.id, `n8n-b-${tenantB.slug}`],
       ),
     );
@@ -63,7 +63,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Row Level Security', () => {
   it('weigert het schrijven van een rij op naam van een andere tenant', async () => {
     await expect(
       context.database.withTenant(tenantA.id, (tx) =>
-        tx.execute(`INSERT INTO workflows (tenant_id, n8n_workflow_id, name) VALUES ($1, 'smokkel', 'Stiekem')`, [
+        tx.execute(`INSERT INTO workflows (tenant_id, engine_workflow_id, name) VALUES ($1, 'smokkel', 'Stiekem')`, [
           tenantB.id,
         ]),
       ),

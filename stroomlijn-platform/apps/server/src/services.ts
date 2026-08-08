@@ -1,5 +1,6 @@
 import type { Config } from './config.js';
 import { Database } from './db/pool.js';
+import { Engines, N8nEngine, StroomlijnEngine, type EngineLogger } from './engine/index.js';
 import { N8nClient } from './n8n/client.js';
 import { OAuthManager } from './oauth/manager.js';
 import { Authenticator } from './auth/context.js';
@@ -14,7 +15,14 @@ export interface Services {
   readonly config: Config;
   readonly database: Database;
   readonly vault: CredentialVault;
+  /**
+   * De rauwe n8n-cliënt. Alleen nog voor de gezondheidscontrole en het
+   * aanmaken van de servicecredential; alles wat met workflows te maken heeft
+   * loopt via `engines`.
+   */
   readonly n8n: N8nClient;
+  /** De motoren, met de keuze per workflow. Zie `engine/port.ts`. */
+  readonly engines: Engines;
   readonly oauth: OAuthManager;
   readonly authenticator: Authenticator;
   /**
@@ -28,6 +36,7 @@ export interface Services {
 export interface ServiceOverrides {
   readonly database?: Database;
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  readonly engineLogger?: EngineLogger;
 }
 
 export function createServices(config: Config, overrides: ServiceOverrides = {}): Services {
@@ -53,5 +62,16 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const oauth = new OAuthManager(config, database, vault, fetchImpl);
   const authenticator = new Authenticator({ config, database });
 
-  return { config, database, vault, n8n, oauth, authenticator, fetch: fetchImpl };
+  const engines = new Engines(
+    new N8nEngine(n8n),
+    new StroomlijnEngine({
+      config,
+      database,
+      oauth,
+      fetch: fetchImpl,
+      ...(overrides.engineLogger === undefined ? {} : { logger: overrides.engineLogger }),
+    }),
+  );
+
+  return { config, database, vault, n8n, engines, oauth, authenticator, fetch: fetchImpl };
 }

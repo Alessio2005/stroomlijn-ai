@@ -401,7 +401,7 @@ export interface WebhookEndpoint {
   readonly slug: string;
   readonly url: string;
   readonly source: string;
-  readonly n8nWebhookPath: string;
+  readonly engineWebhookPath: string | null;
   readonly requireSignature: boolean;
   readonly hasSigningSecret: boolean;
   readonly active: boolean;
