@@ -9,6 +9,7 @@ import {
   type EdgeChange,
   type NodeChange,
   type NodeTypes,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -91,6 +92,8 @@ export function WorkflowEditor(props: {
   /** Bevindingen zoals de server ze bij het laatste opslaan teruggaf. */
   const [serverIssues, setServerIssues] = useState<readonly GraphIssue[]>([]);
   const seeded = useRef(false);
+  /** Het canvas zelf, om het beeld te kunnen bijstellen na het toevoegen. */
+  const flow = useRef<ReactFlowInstance<EditorFlowNode, Edge> | null>(null);
 
   const catalogue = useQuery({ queryKey: ['engine-nodes'], queryFn: fetchEngineNodes });
   const workflow = useQuery({
@@ -287,6 +290,10 @@ export function WorkflowEditor(props: {
    * hervormen, en dan is het id van de nieuwe node hier nog niet bekend. De
    * nieuwe stap moet meteen geselecteerd zijn, want daar staat wat er nog
    * ingevuld moet worden.
+   *
+   * En het canvas schuift mee. Zonder dat laatste belandt de derde stap buiten
+   * beeld en lijkt het alsof er niets gebeurde — terwijl het paneel rechts wél
+   * over die onzichtbare stap gaat.
    */
   const addFromPalette = useCallback(
     (entry: EngineNodeType) => {
@@ -294,6 +301,7 @@ export function WorkflowEditor(props: {
       setGraph(created.graph);
       setDirty(true);
       setSelected(created.nodeId);
+      window.requestAnimationFrame(() => flow.current?.fitView({ duration: 200, padding: 0.25 }));
     },
     [graph],
   );
@@ -478,6 +486,9 @@ export function WorkflowEditor(props: {
             nodeTypes={NODE_TYPES}
             colorMode="dark"
             fitView
+            onInit={(instance) => {
+              flow.current = instance;
+            }}
             proOptions={{ hideAttribution: false }}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
