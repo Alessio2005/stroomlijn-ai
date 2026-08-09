@@ -352,6 +352,87 @@ export async function deployTemplate(
   return api(`/api/templates/${encodeURIComponent(slug)}/deploy`, { method: 'POST', body: input });
 }
 
+/* ------------------------------- Facturatie -------------------------------- */
+
+export interface BillingPlan {
+  readonly code: string;
+  readonly name: string;
+  readonly description: string;
+  readonly monthlyPriceEur: number;
+  readonly includedExecutions: number;
+  readonly overagePriceEur: number;
+  readonly maxWorkflows: number | null;
+  readonly maxUsers: number | null;
+  readonly features: readonly string[];
+}
+
+export interface BillingSubscription {
+  readonly planCode: string;
+  readonly planName: string;
+  readonly status: string;
+  readonly monthlyPriceEur: number;
+  readonly includedExecutions: number;
+  readonly currentPeriodStart: string | null;
+  readonly currentPeriodEnd: string | null;
+  readonly trialEndsAt: string | null;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly maxWorkflows: number | null;
+  readonly maxUsers: number | null;
+}
+
+/**
+ * Het verbruik van de lopende periode.
+ *
+ * De bedragen komen kant-en-klaar van de server, die met centen rekent. Ze hier
+ * opnieuw uitrekenen uit aantallen en tarieven levert vroeg of laat een
+ * afrondingsverschil op tussen wat de klant ziet en wat hij betaalt.
+ */
+export interface BillingUsage {
+  readonly executions: number;
+  readonly successes: number;
+  readonly failures: number;
+  readonly minutesSaved: number;
+  readonly overageExecutions: number;
+  readonly estimatedOverageEur: number;
+  readonly estimatedTotalEur: number;
+}
+
+export interface SubscriptionResponse {
+  readonly billingEnabled: boolean;
+  readonly subscription: BillingSubscription | null;
+  readonly usage: BillingUsage | null;
+}
+
+export interface UsageDay {
+  readonly day: string;
+  readonly executions: number;
+  readonly successes: number;
+  readonly failures: number;
+  readonly minutesSaved: number;
+  readonly frozen: boolean;
+  readonly reported: boolean;
+}
+
+export async function fetchPlans(): Promise<{ plans: readonly BillingPlan[]; billingEnabled: boolean }> {
+  return api('/api/billing/plans');
+}
+
+export async function fetchSubscription(): Promise<SubscriptionResponse> {
+  return api('/api/billing/subscription');
+}
+
+export async function fetchUsageDays(limit = 31): Promise<readonly UsageDay[]> {
+  return api(`/api/billing/usage?limit=${limit}`);
+}
+
+export async function startCheckout(planCode: string): Promise<{ url: string }> {
+  return api('/api/billing/checkout', { method: 'POST', body: { planCode } });
+}
+
+export async function openBillingPortal(): Promise<{ url: string }> {
+  return api('/api/billing/portal', { method: 'POST' });
+}
+
 /* ------------------------------- Teambeheer -------------------------------- */
 
 export interface TeamMember {

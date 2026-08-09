@@ -15,6 +15,7 @@ import { EXTERNAL_LINK, SITE } from './site.js';
 import { AcceptInvitation, ForgotPassword, ResetPassword, VerifyEmail } from './views/AccountFlows.js';
 import { Login } from './views/Login.js';
 import { Register } from './views/Register.js';
+import { Billing } from './views/Billing.js';
 import { Security } from './views/Security.js';
 import { Team } from './views/Team.js';
 import { Templates } from './views/Templates.js';
@@ -47,6 +48,7 @@ export type ViewId =
   | 'koppelingen'
   | 'templates'
   | 'team'
+  | 'facturatie'
   | 'beveiliging'
   | 'systeem';
 
@@ -105,6 +107,16 @@ const VIEWS: readonly ViewDefinition[] = [
     label: 'Team',
     title: 'Team en uitnodigingen',
     icon: <IconTeam />,
+    roles: ['owner', 'admin'],
+  },
+  {
+    id: 'facturatie',
+    path: '/facturatie',
+    label: 'Abonnement',
+    title: 'Abonnement en verbruik',
+    icon: <IconCard />,
+    // Wie mag betalen, mag het ook zien. Stripe's checkout- en portaalroutes
+    // vragen aan de serverkant zelf om de admin-rol.
     roles: ['owner', 'admin'],
   },
   { id: 'beveiliging', path: '/beveiliging', label: 'Beveiliging', title: 'Beveiliging van uw account', icon: <IconShield /> },
@@ -367,6 +379,7 @@ export function App(): JSX.Element {
                   />
                 )}
                 {active?.id === 'team' && <Team />}
+                {active?.id === 'facturatie' && <Billing />}
                 {active?.id === 'beveiliging' && <Security />}
                 {active?.id === 'systeem' && <SystemStatus />}
               </>
@@ -473,6 +486,16 @@ function IconTeam(): JSX.Element {
       <circle cx="6" cy="5.4" r="2.4" stroke="currentColor" strokeWidth="1.3" />
       <path d="M1.9 13.2c0-2.3 1.8-3.8 4.1-3.8s4.1 1.5 4.1 3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
       <path d="M11 3.4a2.2 2.2 0 0 1 0 4M12.2 9.7c1.3.4 2.2 1.5 2.2 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconCard(): JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="1.5" y="3.2" width="13" height="9.6" rx="1.8" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M1.5 6.5h13" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M4 10h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }
