@@ -1,3 +1,5 @@
+import type { GraphIssue, NodeField, WorkflowGraph } from '@stroomlijn/engine';
+
 /**
  * Toegang tot het Control Plane.
  *
@@ -491,9 +493,80 @@ export interface Workflow {
   readonly description: string;
   readonly active: boolean;
   readonly archived: boolean;
+  /** `stroomlijn` draait op onze eigen motor, `n8n` op de afgeschermde motor. */
+  readonly engine: 'stroomlijn' | 'n8n';
+  /** Alleen een graaf van de eigen motor is in de editor te openen. */
+  readonly editable: boolean;
   readonly minutesSavedPerRun: number;
   readonly hourlyRateEur: number;
   readonly updatedAt: string;
+}
+
+/* -------------------------------- De editor -------------------------------- */
+
+/**
+ * De nodecatalogus zoals de motor hem beschrijft.
+ *
+ * `fields` komt uit dezelfde `NodeType` als de validatie; het dashboard bedenkt
+ * dus geen eigen formulier maar rendert wat de motor zegt te kennen.
+ */
+export type EngineNodeType = {
+  readonly type: string;
+  readonly label: string;
+  readonly kind: 'trigger' | 'action' | 'control';
+  readonly description: string;
+  readonly branches: readonly string[];
+  readonly fields: readonly NodeField[];
+};
+
+export async function fetchEngineNodes(): Promise<readonly EngineNodeType[]> {
+  const payload = await api<{ nodes: readonly EngineNodeType[] }>('/api/engine/nodes');
+  return payload.nodes;
+}
+
+export interface GraphResponse {
+  readonly graph: WorkflowGraph;
+  readonly issues: readonly GraphIssue[];
+  readonly updatedAt: string | null;
+}
+
+export async function fetchWorkflowGraph(id: string): Promise<GraphResponse> {
+  return api(`/api/workflows/${id}/graph`);
+}
+
+export interface GraphSaveResult extends Workflow {
+  readonly issues: readonly GraphIssue[];
+}
+
+export async function saveWorkflowGraph(id: string, graph: WorkflowGraph): Promise<GraphSaveResult> {
+  return api(`/api/workflows/${id}/graph`, { method: 'PUT', body: { graph } });
+}
+
+export async function createWorkflowFromGraph(input: {
+  name: string;
+  description?: string;
+  graph: WorkflowGraph;
+}): Promise<GraphSaveResult> {
+  return api('/api/workflows', { method: 'POST', body: input });
+}
+
+/** Eén regel uit `GET /api/executions/:id/steps`. */
+export interface ExecutionStep {
+  readonly sequence: number;
+  readonly nodeId: string;
+  readonly nodeName: string;
+  readonly nodeType: string;
+  readonly status: 'done' | 'skipped' | 'stopped' | 'error' | 'suspended';
+  readonly attempts: number;
+  readonly startedAt: string;
+  readonly finishedAt: string;
+  readonly durationMs: number;
+  readonly output: unknown;
+  readonly error: string | null;
+}
+
+export async function fetchExecutionSteps(executionId: string): Promise<readonly ExecutionStep[]> {
+  return api(`/api/executions/${executionId}/steps`);
 }
 
 export interface Execution {
@@ -610,6 +683,8 @@ export interface WebhookEndpoint {
   readonly url: string;
   readonly source: string;
   readonly engineWebhookPath: string | null;
+  /** Gevuld wanneer dit adres een workflow op de eigen motor start. */
+  readonly workflowId: string | null;
   readonly requireSignature: boolean;
   readonly hasSigningSecret: boolean;
   readonly active: boolean;

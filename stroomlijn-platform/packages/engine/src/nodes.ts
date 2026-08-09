@@ -1,6 +1,13 @@
 import { evaluateConditions, readCombinator, readConditions, validateConditions } from './conditions.js';
 import { NodeRegistry } from './registry.js';
-import { MAIN_BRANCH, isJsonObject, type JsonObject, type JsonValue, type NodeType } from './types.js';
+import {
+  MAIN_BRANCH,
+  isJsonObject,
+  type JsonObject,
+  type JsonValue,
+  type NodeField,
+  type NodeType,
+} from './types.js';
 
 /**
  * De ingebouwde nodetypes.
@@ -47,6 +54,33 @@ function normalizeMethod(parameters: JsonObject): string {
   return (HTTP_METHODS as readonly string[]).includes(method) ? method : 'GET';
 }
 
+/** De methodekeuze is voor elke uitgaande node dezelfde lijst. */
+const METHOD_FIELD: NodeField = {
+  key: 'method',
+  label: 'Methode',
+  kind: 'select',
+  options: HTTP_METHODS.map((method) => ({ value: method, label: method })),
+};
+
+/** Voorwaardenvelden van `flow.filter` en `flow.if` zijn identiek. */
+const CONDITION_FIELDS: readonly NodeField[] = [
+  {
+    key: 'conditions',
+    label: 'Voorwaarden',
+    kind: 'conditions',
+    hint: 'Links staat meestal een expressie, bijvoorbeeld {{ $json.bedrag }}.',
+  },
+  {
+    key: 'combinator',
+    label: 'Alle voorwaarden of één ervan',
+    kind: 'select',
+    options: [
+      { value: 'and', label: 'Alle voorwaarden moeten kloppen' },
+      { value: 'or', label: 'Eén voorwaarde is genoeg' },
+    ],
+  },
+];
+
 /* -------------------------------------------------------------------------- */
 
 export const webhookTrigger: NodeType = {
@@ -54,6 +88,8 @@ export const webhookTrigger: NodeType = {
   label: 'Webhook ontvangen',
   kind: 'trigger',
   branches: [MAIN_BRANCH],
+  description: 'Start zodra er iets binnenkomt op het webhook-adres van deze workflow.',
+  fields: [],
   validate: () => [],
   // De ingress heeft het werk al gedaan: handtekening gecontroleerd, tenant
   // bepaald, gebeurtenis vastgelegd. Hier komt alleen de payload binnen.
@@ -65,6 +101,8 @@ export const manualTrigger: NodeType = {
   label: 'Handmatig starten',
   kind: 'trigger',
   branches: [MAIN_BRANCH],
+  description: 'Begint zonder externe aanleiding — handig zolang u aan het bouwen bent.',
+  fields: [],
   validate: () => [],
   execute: async (input) => ({ kind: 'ok', output: input.json }),
 };
@@ -74,6 +112,22 @@ export const setNode: NodeType = {
   label: 'Velden bepalen',
   kind: 'action',
   branches: [MAIN_BRANCH],
+  description: 'Stelt de gegevens samen die de volgende stap krijgt.',
+  fields: [
+    {
+      key: 'fields',
+      label: 'Velden',
+      kind: 'keyValue',
+      required: true,
+      hint: 'De waarde mag een expressie zijn, bijvoorbeeld {{ $json.klant.naam }}.',
+    },
+    {
+      key: 'keepInput',
+      label: 'Binnengekomen gegevens behouden',
+      kind: 'boolean',
+      hint: 'Aan: de velden hierboven komen bovenop wat er binnenkwam. Uit: alleen deze velden gaan door.',
+    },
+  ],
   validate: (parameters) => {
     const fields = readObject(parameters, 'fields');
     if (fields === undefined) return ['"fields" moet een object met veldnamen zijn'];
@@ -93,6 +147,17 @@ export const filterNode: NodeType = {
   label: 'Alleen doorgaan als',
   kind: 'control',
   branches: [MAIN_BRANCH],
+  description: 'Stopt de run wanneer de voorwaarde niet klopt. Dat is geen fout.',
+  fields: [
+    ...CONDITION_FIELDS,
+    {
+      key: 'stopReason',
+      label: 'Reden bij stoppen',
+      kind: 'text',
+      placeholder: 'Bedrag onder de drempel',
+      hint: 'Deze zin komt bij de executie te staan, zodat achteraf duidelijk is waarom er niets gebeurde.',
+    },
+  ],
   validate: validateConditions,
   execute: async (input) => {
     const passed = evaluateConditions(readConditions(input.parameters), readCombinator(input.parameters));
@@ -109,6 +174,8 @@ export const ifNode: NodeType = {
   label: 'Splitsen',
   kind: 'control',
   branches: ['true', 'false'],
+  description: 'Stuurt de run over de ja- of de nee-tak, afhankelijk van de voorwaarde.',
+  fields: CONDITION_FIELDS,
   validate: validateConditions,
   execute: async (input) => {
     const passed = evaluateConditions(readConditions(input.parameters), readCombinator(input.parameters));
@@ -121,6 +188,27 @@ export const connectorRequestNode: NodeType = {
   label: 'Koppeling aanroepen',
   kind: 'action',
   branches: [MAIN_BRANCH],
+  description: 'Praat met een boekhoud- of betaalkoppeling die u onder Koppelingen heeft ingesteld.',
+  fields: [
+    {
+      key: 'connectionId',
+      label: 'Koppeling',
+      kind: 'connection',
+      required: true,
+      hint: 'Alleen het id van de koppeling staat in de workflow; het token blijft in de kluis.',
+    },
+    METHOD_FIELD,
+    {
+      key: 'path',
+      label: 'Pad',
+      kind: 'text',
+      required: true,
+      placeholder: 'sales_invoices.json',
+      hint: 'Het stuk achter het basisadres van de leverancier.',
+    },
+    { key: 'query', label: 'Queryparameters', kind: 'keyValue' },
+    { key: 'body', label: 'Inhoud', kind: 'json', hint: 'Alleen bij POST, PUT en PATCH.' },
+  ],
   validate: (parameters) => [
     ...requireText(parameters, 'connectionId', 'Koppeling'),
     ...requireText(parameters, 'path', 'Pad'),
@@ -152,6 +240,20 @@ export const httpRequestNode: NodeType = {
   label: 'HTTP-aanroep',
   kind: 'action',
   branches: [MAIN_BRANCH],
+  description: 'Een gewone https-aanroep naar een adres dat Stroomlijn heeft vrijgegeven.',
+  fields: [
+    {
+      key: 'url',
+      label: 'URL',
+      kind: 'text',
+      required: true,
+      placeholder: 'https://api.voorbeeld.nl/v1/klanten',
+      hint: 'Alleen https, en alleen naar hosts die op de uitgaande allowlist staan.',
+    },
+    METHOD_FIELD,
+    { key: 'headers', label: 'Headers', kind: 'keyValue', hint: 'Autorisatie hoort via een koppeling te lopen.' },
+    { key: 'body', label: 'Inhoud', kind: 'json' },
+  ],
   validate: (parameters) => {
     const issues = [...requireText(parameters, 'url', 'URL'), ...validateMethod(parameters)];
     const url = readString(parameters, 'url');
@@ -178,6 +280,17 @@ export const approvalNode: NodeType = {
   label: 'Laten goedkeuren',
   kind: 'action',
   branches: [MAIN_BRANCH],
+  description: 'Onderbreekt de run tot iemand in het dashboard akkoord geeft.',
+  fields: [
+    { key: 'title', label: 'Titel', kind: 'text', required: true, placeholder: 'Factuur boven 1.000 euro' },
+    { key: 'description', label: 'Toelichting', kind: 'textarea' },
+    {
+      key: 'payload',
+      label: 'Wat de beoordelaar te zien krijgt',
+      kind: 'json',
+      hint: 'Zet hier alleen in wat nodig is om te beslissen.',
+    },
+  ],
   validate: (parameters) => requireText(parameters, 'title', 'Titel'),
   /**
    * Onderbreekt de run. De tussenstand gaat de database in; er blijft geen
@@ -203,6 +316,16 @@ export const logNode: NodeType = {
   label: 'Notitie in het logboek',
   kind: 'action',
   branches: [MAIN_BRANCH],
+  description: 'Schrijft een regel weg bij deze executie. Verandert niets aan de gegevens.',
+  fields: [
+    {
+      key: 'message',
+      label: 'Bericht',
+      kind: 'text',
+      required: true,
+      placeholder: 'Factuur {{ $json.nummer }} verwerkt',
+    },
+  ],
   validate: (parameters) => requireText(parameters, 'message', 'Bericht'),
   execute: async (input, context) => {
     context.services.log('info', readString(input.parameters, 'message') ?? '', {

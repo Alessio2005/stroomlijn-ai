@@ -150,12 +150,51 @@ export interface NodeContext {
   readonly meta: RunMetadata;
 }
 
+/**
+ * Hoe één parameter in de editor ingevuld wordt.
+ *
+ * `text` en `textarea` staan `{{ … }}`-expressies toe; `keyValue` en `json`
+ * doen dat per waarde. De overige vormen zijn keuzes waar een expressie niets
+ * toevoegt en alleen maar tot een onbegrijpelijke fout tijdens de run leidt.
+ */
+export type NodeFieldKind =
+  | 'text'
+  | 'textarea'
+  | 'select'
+  | 'boolean'
+  | 'keyValue'
+  | 'json'
+  | 'conditions'
+  | 'connection';
+
+export interface NodeField {
+  /** Sleutel in `WorkflowNode.parameters`. */
+  readonly key: string;
+  readonly label: string;
+  readonly kind: NodeFieldKind;
+  /** Alleen ter informatie in de editor; `validate` blijft de scheidsrechter. */
+  readonly required?: boolean;
+  readonly hint?: string;
+  readonly placeholder?: string;
+  readonly options?: readonly { readonly value: string; readonly label: string }[];
+}
+
 export interface NodeType {
   readonly type: string;
   readonly label: string;
   readonly kind: 'trigger' | 'action' | 'control';
   /** Uitgaande takken. Eén tak betekent `[MAIN_BRANCH]`. */
   readonly branches: readonly string[];
+  /** Eén zin voor in de nodelijst van de editor. */
+  readonly description: string;
+  /**
+   * De parameters, beschreven zodat de editor er een formulier van maakt.
+   *
+   * Dit staat hier en niet in het dashboard omdat `validate` hier ook staat:
+   * twee lijsten die uit elkaar lopen, leveren een formulier dat velden vraagt
+   * die de motor niet kent — of erger, velden verzwijgt die verplicht zijn.
+   */
+  readonly fields: readonly NodeField[];
   /** Meldingen over de configuratie; een lege lijst betekent goedgekeurd. */
   validate(parameters: JsonObject): readonly string[];
   execute(input: NodeInput, context: NodeContext): Promise<NodeOutcome>;

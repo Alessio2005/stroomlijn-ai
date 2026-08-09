@@ -1,6 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  api,
   clearSession,
   hasStoredSession,
   logout,
@@ -19,6 +20,7 @@ import { Team } from './views/Team.js';
 import { Templates } from './views/Templates.js';
 import { Overview } from './views/Overview.js';
 import { Workflows } from './views/Workflows.js';
+import { WorkflowEditor } from './views/WorkflowEditor.js';
 import { Executions } from './views/Executions.js';
 import { Approvals } from './views/Approvals.js';
 import { Connections } from './views/Connections.js';
@@ -156,6 +158,22 @@ export function App(): JSX.Element {
     };
   }, [phase]);
 
+  /**
+   * Wie de gebruiker is bepaalt welke menu-items er zijn, dus dat moet hier
+   * staan en niet in één scherm. Vroeger kwam dit alleen uit het overzicht;
+   * wie rechtstreeks op `/workflows/<id>` binnenkwam, hield daardoor een half
+   * menu over tot hij het overzicht opende. Dezelfde `queryKey` als het
+   * overzicht gebruikt, dus dit kost geen tweede verzoek.
+   */
+  const me = useQuery({
+    queryKey: ['me'],
+    queryFn: () => api<MeResponse>('/api/auth/me'),
+    enabled: phase === 'authenticated',
+  });
+  useEffect(() => {
+    if (me.data !== undefined) setSession(me.data);
+  }, [me.data]);
+
   // Onthoud waar de gebruiker heen wilde, zodat inloggen daar uitkomt.
   useEffect(() => {
     if (phase === 'anonymous' && path !== '/login' && path !== '/register') {
@@ -260,7 +278,17 @@ export function App(): JSX.Element {
     );
   }
 
-  const active = visibleViews.find((entry) => entry.path === path) ?? visibleViews[0];
+  /**
+   * De editor is het enige scherm met een adres onder een ander scherm:
+   * `/workflows/nieuw` en `/workflows/<id>`. Het menu blijft daarbij op
+   * "Workflows" staan — je bent immers nog steeds in dat deel van het
+   * dashboard, alleen een niveau dieper.
+   */
+  const editorPath = path.startsWith('/workflows/') ? path.slice('/workflows/'.length) : null;
+  const active =
+    editorPath === null
+      ? (visibleViews.find((entry) => entry.path === path) ?? visibleViews[0])
+      : visibleViews.find((entry) => entry.id === 'workflows');
 
   return (
     <div className="app">
@@ -292,7 +320,7 @@ export function App(): JSX.Element {
 
       <main className="main">
         <header className="topbar">
-          <h1>{active?.title ?? 'Overzicht'}</h1>
+          <h1>{editorPath !== null ? 'Workflow tekenen' : (active?.title ?? 'Overzicht')}</h1>
           <div className="spacer" />
           {/* De weg naar buiten zonder de sessie op te geven. Zonder deze link
               was uitloggen de enige zichtbare manier om bij de website te komen —
@@ -307,29 +335,42 @@ export function App(): JSX.Element {
           </button>
         </header>
         <div className="content">
-          <div className="content-inner">
-            {active?.id === 'overzicht' && (
-              <Overview
-                onSessionLoaded={setSession}
-                onNavigate={(view) => {
-                  const target = VIEWS.find((entry) => entry.id === view);
-                  if (target !== undefined) navigate(target.path);
-                }}
+          <div className={editorPath === null ? 'content-inner' : 'content-inner wide'}>
+            {editorPath !== null ? (
+              <WorkflowEditor
+                key={editorPath}
+                workflowId={editorPath === 'nieuw' ? null : editorPath}
+                onBack={() => navigate('/workflows')}
+                onCreated={(id) => navigate(`/workflows/${id}`, { replace: true })}
               />
+            ) : (
+              <>
+                {active?.id === 'overzicht' && (
+                  <Overview
+                    onSessionLoaded={setSession}
+                    onNavigate={(view) => {
+                      const target = VIEWS.find((entry) => entry.id === view);
+                      if (target !== undefined) navigate(target.path);
+                    }}
+                  />
+                )}
+                {active?.id === 'workflows' && (
+                  <Workflows onOpenEditor={(id) => navigate(`/workflows/${id ?? 'nieuw'}`)} />
+                )}
+                {active?.id === 'executies' && <Executions />}
+                {active?.id === 'goedkeuringen' && <Approvals />}
+                {active?.id === 'koppelingen' && <Connections />}
+                {active?.id === 'templates' && (
+                  <Templates
+                    onOpenConnections={() => navigate('/koppelingen')}
+                    onOpenWorkflows={() => navigate('/workflows')}
+                  />
+                )}
+                {active?.id === 'team' && <Team />}
+                {active?.id === 'beveiliging' && <Security />}
+                {active?.id === 'systeem' && <SystemStatus />}
+              </>
             )}
-            {active?.id === 'workflows' && <Workflows />}
-            {active?.id === 'executies' && <Executions />}
-            {active?.id === 'goedkeuringen' && <Approvals />}
-            {active?.id === 'koppelingen' && <Connections />}
-            {active?.id === 'templates' && (
-              <Templates
-                onOpenConnections={() => navigate('/koppelingen')}
-                onOpenWorkflows={() => navigate('/workflows')}
-              />
-            )}
-            {active?.id === 'team' && <Team />}
-            {active?.id === 'beveiliging' && <Security />}
-            {active?.id === 'systeem' && <SystemStatus />}
           </div>
         </div>
       </main>

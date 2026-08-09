@@ -24,6 +24,8 @@ export {
   type JsonPrimitive,
   type JsonValue,
   type NodeContext,
+  type NodeField,
+  type NodeFieldKind,
   type NodeInput,
   type NodeOutcome,
   type NodeServices,

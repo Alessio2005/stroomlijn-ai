@@ -8,6 +8,7 @@ import {
   type GraphIssue,
   type JsonObject,
   type JsonValue,
+  type NodeField,
   type NodeRegistry,
   type NodeServices,
   type RunResult,
@@ -214,13 +215,28 @@ export class StroomlijnEngine implements WorkflowEngine {
     return { graph, issues: validateGraph(graph, this.registry) };
   }
 
-  /** De catalogus voor de editor: wat mag een klant op het canvas zetten. */
-  nodeCatalogue(): readonly { type: string; label: string; kind: string; branches: readonly string[] }[] {
+  /**
+   * De catalogus voor de editor: wat mag een klant op het canvas zetten.
+   *
+   * De veldbeschrijving komt uit dezelfde `NodeType` als `validate`. Zou de
+   * editor zijn eigen lijst velden bijhouden, dan vraagt hij vroeg of laat om
+   * iets wat de motor niet kent — of laat hij een verplicht veld weg.
+   */
+  nodeCatalogue(): readonly {
+    type: string;
+    label: string;
+    kind: string;
+    description: string;
+    branches: readonly string[];
+    fields: readonly NodeField[];
+  }[] {
     return this.registry.list().map((type) => ({
       type: type.type,
       label: type.label,
       kind: type.kind,
+      description: type.description,
       branches: type.branches,
+      fields: type.fields,
     }));
   }
 

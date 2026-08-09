@@ -13,8 +13,13 @@ import { Card, Empty, Spinner, Toggle, formatDateTime, formatEuro, formatMinutes
  * als dat lukt volgt onze eigen administratie. Andersom zou het dashboard
  * "aan" kunnen tonen terwijl er niets draait. De schakelaar reageert wel meteen
  * — optimistisch — en springt terug zodra de motor nee zegt.
+ *
+ * Sinds de editor er is, staan hier twee soorten workflows door elkaar. Die op
+ * de eigen motor (`editable`) zijn te openen en te wijzigen; die Stroomlijn in
+ * de afgeschermde motor heeft ingericht, hebben hier geen graaf en dus ook geen
+ * "Bewerken". Het onderscheid komt van de server mee, we raden het niet.
  */
-export function Workflows(): JSX.Element {
+export function Workflows(props: { onOpenEditor: (id: string | null) => void }): JSX.Element {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<string | null>(null);
@@ -84,14 +89,20 @@ export function Workflows(): JSX.Element {
         title="Uw workflows"
         subtitle={
           rows.length === 0
-            ? 'Ingericht en beheerd door Stroomlijn, uitgevoerd op onze afgeschermde motor'
-            : `${activeCount} van ${rows.length} staat aan · uitgevoerd op onze afgeschermde motor`
+            ? 'Bouw er zelf een, rol een template uit, of laat Stroomlijn er een inrichten'
+            : `${activeCount} van ${rows.length} staat aan`
         }
         padded={false}
+        actions={
+          <button type="button" className="btn primary small" onClick={() => props.onOpenEditor(null)}>
+            Nieuwe workflow
+          </button>
+        }
       >
         {rows.length === 0 ? (
           <Empty title="Nog geen workflows">
-            Zodra Stroomlijn een automatisering voor u oplevert, verschijnt die hier.
+            Begin met "Nieuwe workflow" om er zelf een te tekenen, of kies een kant-en-klare automatisering onder
+            Templates.
           </Empty>
         ) : (
           <div className="table-scroll">
@@ -134,13 +145,20 @@ export function Workflows(): JSX.Element {
                     </td>
                     <td className="mono">{formatDateTime(workflow.updatedAt)}</td>
                     <td className="right">
-                      <button
-                        type="button"
-                        className="btn small"
-                        onClick={() => setEditing(editing === workflow.id ? null : workflow.id)}
-                      >
-                        {editing === workflow.id ? 'Sluiten' : 'Opbrengst instellen'}
-                      </button>
+                      <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
+                        {workflow.editable && (
+                          <button type="button" className="btn small" onClick={() => props.onOpenEditor(workflow.id)}>
+                            Bewerken
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn small"
+                          onClick={() => setEditing(editing === workflow.id ? null : workflow.id)}
+                        >
+                          {editing === workflow.id ? 'Sluiten' : 'Opbrengst'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
