@@ -5,7 +5,10 @@ Automatiseringsplatform voor het Nederlandse MKB. Klanten zien uitsluitend het
 (n8n) draait afgeschermd op het interne netwerk en is van buitenaf onbereikbaar.
 
 Zie [`MIGRATION_REPORT.md`](MIGRATION_REPORT.md) voor de volledige architectuur,
-alle omgevingsvariabelen, testresultaten en deployment-instructies.
+alle omgevingsvariabelen en testresultaten, en
+[`NAAR_PRODUCTIE.md`](NAAR_PRODUCTIE.md) voor de weg naar een echte server:
+DNS, geheimen, migraties, TLS en de Stripe-webhook, in de volgorde waarin ze
+moeten.
 
 ## Indeling
 
@@ -13,8 +16,10 @@ alle omgevingsvariabelen, testresultaten en deployment-instructies.
 |---|---|
 | `apps/server` | Stroomlijn Control Plane — Fastify-API met auth, RLS, webhook-ingress en OAuth2-beheer |
 | `apps/web` | Stroomlijn Dashboard — React-dashboard; het enige klantgezicht |
-| `packages/connectors` | Moneybird, Exact Online, Mollie, KVK en VIES, met retry, throttling en idempotentie |
+| `packages/connectors` | Moneybird, Exact Online, e-Boekhouden, SnelStart, Mollie, KVK en VIES, met retry, throttling en idempotentie |
+| `packages/engine` | De eigen workflow-motor: een graaf is data, geen code |
 | `infra/db` | SQL-migraties, inclusief de Row Level Security-policies |
+| `infra/deploy` | Caddy en nginx voor de productieopstelling (`docker-compose.yml`) |
 | `infra/n8n` | Configuratie en beheerscripts van de afgeschermde executiemotor |
 | `vendor/n8n` | Versie-gepinde n8n-broncode (tag `n8n@2.33.4`) |
 
@@ -66,6 +71,7 @@ browserbundel, de `STROOMLIJN_`-configuratie van het Control Plane niet.
 | `npm run db:seed-tenant` | Handmatig een tenant aanmaken vanaf de commandline |
 | `npm run n8n:apikey` | Nieuwe Public-API-sleutel bij de motor aanmaken en wegschrijven |
 | `npm run build:web` | Productiebundel van het dashboard |
+| `docker compose up -d --build` | De productieopstelling: database, API, dashboard en TLS-proxy |
 
 De integratietests draaien tegen een echte PostgreSQL; zonder
 `STROOMLIJN_DATABASE_URL` slaan ze zichzelf over en blijven alleen de

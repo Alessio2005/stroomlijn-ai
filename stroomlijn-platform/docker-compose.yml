@@ -1,0 +1,91 @@
+# Het platform in productie: database, Control Plane, dashboard en een reverse
+# proxy die TLS regelt.
+#
+# Gebruik:
+#   cp apps/server/.env.example apps/server/.env   # en vul hem
+#   docker compose run --rm control-plane npm run db:prepare
+#   docker compose up -d
+#
+# Zie NAAR_PRODUCTIE.md voor de volledige volgorde, inclusief de stappen die u
+# zelf bij DNS en Stripe moet zetten.
+#
+# Let op de rolscheiding bij PostgreSQL: de applicatie verbindt als
+# `stroomlijn_cp`, een rol zónder BYPASSRLS die de tabellen niet bezit. Dat is
+# geen detail maar de drager van de tenant-isolatie. `db:prepare` maakt die rol
+# aan en controleert daarna dat row level security écht geldt.
+
+name: stroomlijn
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?zet POSTGRES_PASSWORD in .env naast dit bestand}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # WAL-archief voor point-in-time recovery; zie infra/backup/README.md.
+      - ${STROOMLIJN_WAL_ARCHIVE_DIR:-./wal-archive}:/wal-archive
+    # Bewust geen `ports:`. De database hoort alleen bereikbaar te zijn voor de
+    # containers in dit netwerk; wie erbij moet, gaat via de server heen.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - apps/server/.env
+    environment:
+      NODE_ENV: production
+      STROOMLIJN_HOST: 0.0.0.0
+      PORT: '4000'
+      # Achter een reverse proxy: zonder deze vlag ziet de rate limiter elke
+      # aanvraag als afkomstig van de proxy en deelt hij één emmer voor iedereen.
+      STROOMLIJN_TRUST_PROXY: 'true'
+    expose:
+      - '4000'
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    expose:
+      - '8080'
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - control-plane
+      - dashboard
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      STROOMLIJN_SITE_HOST: ${STROOMLIJN_SITE_HOST:-app.stroomlijn.ai}
+      STROOMLIJN_ACME_EMAIL: ${STROOMLIJN_ACME_EMAIL:?zet STROOMLIJN_ACME_EMAIL in .env naast dit bestand}
+    volumes:
+      - ./infra/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # De certificaten overleven een herstart; zonder dit volume vraagt Caddy
+      # bij elke deploy een nieuw certificaat aan en loopt u tegen de
+      # rate limits van Let's Encrypt aan.
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

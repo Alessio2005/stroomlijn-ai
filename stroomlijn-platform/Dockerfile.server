@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1
+#
+# Het Control Plane.
+#
+# Twee dingen die opvallen en bewust zo zijn:
+#
+#  1. **De bron gaat mee, niet een gecompileerde bundel.** De workspace-pakketten
+#     (`@stroomlijn/engine`, `@stroomlijn/connectors`) exporteren TypeScript
+#     rechtstreeks; `tsx` transpileert die bij het starten. Dat scheelt een
+#     buildstap die drie tsconfigs, drie outDirs en een pad-herschrijving zou
+#     vragen — en die precies één ding zou opleveren wat we hier niet nodig
+#     hebben, want de typecheck draait al in CI. `tsx` staat daarom bij de
+#     runtime-afhankelijkheden van apps/server, niet bij de dev-tools.
+#  2. **De migraties gaan mee.** Zonder infra/db/migrations kan het draaiende
+#     image zijn eigen database niet klaarzetten, en dat is precies wat je bij
+#     een deploy wil kunnen doen (zie NAAR_PRODUCTIE.md).
+
+FROM node:22-alpine AS deps
+WORKDIR /app
+
+# Eerst alleen de manifesten: zolang die niet wijzigen, blijft de laag met
+# node_modules uit de cache komen.
+COPY package.json package-lock.json ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY packages/engine/package.json packages/engine/
+COPY packages/connectors/package.json packages/connectors/
+
+# --omit=dev laat vite, vitest en de typescript-compiler buiten het image.
+# Wél mét installatiescripts: `tsx` draait op esbuild, en dat pakket zet zijn
+# platformbinary via een script klaar. Met --ignore-scripts start de server niet.
+RUN npm ci --omit=dev
+
+# -----------------------------------------------------------------------------
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    PORT=4000 \
+    STROOMLIJN_HOST=0.0.0.0
+
+# Node draait als `node` (uid 1000), niet als root. Een proces dat de database
+# van al onze klanten kan lezen, hoeft niet ook nog eens zijn eigen image te
+# kunnen herschrijven.
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node package.json tsconfig.base.json ./
+COPY --chown=node:node apps/server ./apps/server
+COPY --chown=node:node packages ./packages
+COPY --chown=node:node infra/db ./infra/db
+COPY --chown=node:node infra/backup ./infra/backup
+
+# Een .env die per ongeluk in de build-context zat, mag nooit de omgeving van
+# het image overrulen. In productie komen de waarden uit de omgeving.
+RUN rm -f apps/server/.env
+
+USER node
+EXPOSE 4000
+
+# Het ondiepe endpoint: het zegt of dit proces antwoordt, niet of de database
+# het doet. Dat laatste hoort niet in een container-healthcheck — dan zou één
+# hikkende database elke replica laten herstarten.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["npm", "run", "start", "-w", "@stroomlijn/control-plane"]

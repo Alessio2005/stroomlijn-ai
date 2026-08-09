@@ -1,0 +1,43 @@
+# TLS en routering voor app.stroomlijn.ai.
+#
+# Caddy en niet nginx + certbot: Caddy haalt en vernieuwt het Let's
+# Encrypt-certificaat zelf, zonder cron, zonder losse renew-hook en zonder de
+# klassieke "certificaat verlopen op een zondagochtend". Dat is precies één
+# bewegend deel minder in een opzet die verder niemand dagelijks bekijkt.
+#
+# Eén origin voor de klant. Het dashboard en de API delen `app.stroomlijn.ai`,
+# waardoor de browser geen CORS-uitzondering nodig heeft die in ontwikkeling
+# niet bestaat. STROOMLIJN_CORS_ORIGINS bevat daarom in productie alleen dit
+# adres — niet als losse maas, maar omdat de webhook-ingress (/api/webhooks/…)
+# van buiten benaderd wordt en verder niets.
+
+{
+	# Vervang dit door uw eigen adres; Let's Encrypt gebruikt het voor
+	# waarschuwingen over verlopende certificaten.
+	email {$STROOMLIJN_ACME_EMAIL}
+}
+
+{$STROOMLIJN_SITE_HOST:app.stroomlijn.ai} {
+	encode zstd gzip
+
+	# HSTS. Zet dit pas aan als u zeker weet dat het domein voorgoed op https
+	# blijft: een browser die dit heeft gezien, weigert een jaar lang http.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	# Alles wat de API is, gaat naar het Control Plane. De rest is het
+	# dashboard. /internal blijft er bewust buiten: dat is de servicetoken-route
+	# voor de afgeschermde motor en heeft op internet niets te zoeken.
+	handle /api/* {
+		reverse_proxy control-plane:4000
+	}
+
+	handle {
+		reverse_proxy dashboard:8080
+	}
+}

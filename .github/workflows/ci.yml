@@ -149,3 +149,71 @@ jobs:
           path: stroomlijn-platform/apps/web/dist
           retention-days: 7
           if-no-files-found: error
+
+  images:
+    name: Docker-images bouwen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Pas bouwen als de types kloppen en de tests groen zijn; een image van code
+    # die niet compileert, hoeft niemand te hebben.
+    needs: build-test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Bewust alleen bouwen, niet pushen. Waar de images heen gaan — GHCR, een
+      # eigen registry, of helemaal nergens omdat de server ze zelf bouwt — is
+      # een keuze van de eigenaar, en die keuze hoort niet stilzwijgend in een
+      # CI-bestand te sluipen. Wat hier bewezen wordt is dat ze bouwen.
+      - name: Control Plane
+        uses: docker/build-push-action@v6
+        with:
+          context: stroomlijn-platform
+          file: stroomlijn-platform/Dockerfile.server
+          push: false
+          load: true
+          tags: stroomlijn/control-plane:ci
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+
+      - name: Dashboard
+        uses: docker/build-push-action@v6
+        with:
+          context: stroomlijn-platform
+          file: stroomlijn-platform/Dockerfile.web
+          push: false
+          load: true
+          tags: stroomlijn/dashboard:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      # Een image dat bouwt maar niet start, is nog steeds kapot. Dit is de
+      # goedkoopste controle die dát uitsluit: het proces moet ver genoeg komen
+      # om zijn configuratie te lezen en te klagen over wat er ontbreekt.
+      - name: Control Plane start op en leest zijn configuratie
+        run: |
+          set +e
+          output="$(docker run --rm -e NODE_ENV=production stroomlijn/control-plane:ci 2>&1)"
+          echo "$output"
+          if echo "$output" | grep -qE "Omgevingsvariabele STROOMLIJN_[A-Z_]+ is verplicht"; then
+            echo "✓ het image draait en meldt welke configuratie ontbreekt"
+            exit 0
+          fi
+          echo "::error::Het image kwam niet tot de configuratiecontrole."
+          exit 1
+
+      - name: Dashboard serveert de gebouwde bestanden
+        run: |
+          docker run -d --name dashboard-ci -p 8080:8080 stroomlijn/dashboard:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/ >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/ | grep -q "<div id=\"root\"" \
+            && echo "✓ nginx serveert het dashboard"
+          # De SPA-fallback: een diep adres moet index.html teruggeven en geen 404.
+          curl -fsS http://127.0.0.1:8080/facturatie >/dev/null \
+            && echo "✓ de SPA-fallback werkt"
+          docker rm -f dashboard-ci

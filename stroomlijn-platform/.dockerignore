@@ -1,0 +1,30 @@
+# Wat niet in de build-context hoort.
+#
+# De eerste regel is de belangrijkste: een .env in de context betekent geheimen
+# in een image-laag, en die blijven daar staan ook als een latere laag het
+# bestand verwijdert.
+
+**/.env
+**/.env.*
+!**/.env.example
+
+node_modules
+**/node_modules
+**/dist
+**/.vite
+
+# Andermans code onder de Sustainable Use License; hoort niet in ons image.
+vendor
+
+.git
+.github
+backups
+wal-archive
+*.log
+
+# Documentatie en tests dragen niets bij aan een draaiend image.
+docs
+**/test
+MIGRATION_REPORT.md
+README.md
+NAAR_PRODUCTIE.md

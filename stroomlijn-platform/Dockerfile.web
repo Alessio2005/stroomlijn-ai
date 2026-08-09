@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+#
+# Het dashboard.
+#
+# Vite's `preview` is uitdrukkelijk niet bedoeld voor productie — het is een
+# ontwikkelserver die toevallig een build serveert. Hier bouwt Vite de statische
+# bestanden en serveert nginx ze: caching op de gehashte assets, geen caching op
+# index.html, en een SPA-fallback zodat /workflows/<id> bij een harde herlaadbeurt
+# ook echt op dat scherm uitkomt.
+#
+# Er zit hier geen /api-proxy in. Het routeren tussen dashboard en Control Plane
+# doet de reverse proxy ervoor (zie infra/deploy/Caddyfile); dat is één plek waar
+# staat wat waar naartoe gaat in plaats van twee.
+
+FROM node:22-alpine AS build
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY packages/engine/package.json packages/engine/
+COPY packages/connectors/package.json packages/connectors/
+RUN npm ci
+
+COPY tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/web ./apps/web
+RUN npm run build -w @stroomlijn/web
+
+# -----------------------------------------------------------------------------
+
+FROM nginx:1.27-alpine AS runtime
+
+COPY infra/deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+
+# nginx:alpine draait sinds 1.25 als niet-root wanneer je de meegeleverde
+# `nginx`-gebruiker aanzet; de poort moet dan wel boven 1024 liggen.
+RUN touch /var/run/nginx.pid \
+ && chown -R nginx:nginx /var/run/nginx.pid /var/cache/nginx /usr/share/nginx/html
+USER nginx
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1
