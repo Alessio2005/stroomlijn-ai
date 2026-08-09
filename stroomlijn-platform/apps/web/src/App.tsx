@@ -15,8 +15,10 @@ import { EXTERNAL_LINK, SITE } from './site.js';
 import { AcceptInvitation, ForgotPassword, ResetPassword, VerifyEmail } from './views/AccountFlows.js';
 import { Login } from './views/Login.js';
 import { Register } from './views/Register.js';
+import { Activity } from './views/Activity.js';
 import { Billing } from './views/Billing.js';
 import { Security } from './views/Security.js';
+import { Settings } from './views/Settings.js';
 import { Team } from './views/Team.js';
 import { Templates } from './views/Templates.js';
 import { Overview } from './views/Overview.js';
@@ -49,6 +51,8 @@ export type ViewId =
   | 'templates'
   | 'team'
   | 'facturatie'
+  | 'activiteit'
+  | 'instellingen'
   | 'beveiliging'
   | 'systeem';
 
@@ -119,7 +123,22 @@ const VIEWS: readonly ViewDefinition[] = [
     // vragen aan de serverkant zelf om de admin-rol.
     roles: ['owner', 'admin'],
   },
+  {
+    id: 'activiteit',
+    path: '/activiteit',
+    label: 'Activiteit',
+    title: 'Wie deed wat',
+    icon: <IconList />,
+    scope: 'audit:read',
+  },
   { id: 'beveiliging', path: '/beveiliging', label: 'Beveiliging', title: 'Beveiliging van uw account', icon: <IconShield /> },
+  {
+    id: 'instellingen',
+    path: '/instellingen',
+    label: 'Instellingen',
+    title: 'Instellingen van uw omgeving',
+    icon: <IconGear />,
+  },
   { id: 'systeem', path: '/systeem', label: 'Systeemstatus', title: 'Systeemstatus', icon: <IconHeart /> },
 ];
 
@@ -380,6 +399,8 @@ export function App(): JSX.Element {
                 )}
                 {active?.id === 'team' && <Team />}
                 {active?.id === 'facturatie' && <Billing />}
+                {active?.id === 'activiteit' && <Activity />}
+                {active?.id === 'instellingen' && <Settings onNavigate={(path) => navigate(path)} />}
                 {active?.id === 'beveiliging' && <Security />}
                 {active?.id === 'systeem' && <SystemStatus />}
               </>
@@ -486,6 +507,31 @@ function IconTeam(): JSX.Element {
       <circle cx="6" cy="5.4" r="2.4" stroke="currentColor" strokeWidth="1.3" />
       <path d="M1.9 13.2c0-2.3 1.8-3.8 4.1-3.8s4.1 1.5 4.1 3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
       <path d="M11 3.4a2.2 2.2 0 0 1 0 4M12.2 9.7c1.3.4 2.2 1.5 2.2 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconList(): JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M5.5 4h9M5.5 8h9M5.5 12h9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <circle cx="2.4" cy="4" r="1" fill="currentColor" />
+      <circle cx="2.4" cy="8" r="1" fill="currentColor" />
+      <circle cx="2.4" cy="12" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconGear(): JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.3" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M8 1.7v1.6M8 12.7v1.6M14.3 8h-1.6M3.3 8H1.7M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1M12.5 12.5l-1.1-1.1M4.6 4.6 3.5 3.5"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

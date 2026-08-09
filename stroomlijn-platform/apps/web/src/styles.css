@@ -454,6 +454,12 @@ button.link:hover { color: #fff; text-decoration-color: currentColor; }
 
 .sync-line { padding: 10px 18px; border-bottom: 1px solid var(--line-2); }
 
+/* ---------------------------------------------------------- instellingen */
+.settings-links { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 13px; }
+.settings-links li { display: flex; flex-direction: column; gap: 2px; }
+.settings-links span { font-size: 12px; color: var(--muted-2); }
+.settings-links .link { align-self: flex-start; font-size: 13px; }
+
 /* ---------------------------------------------------------- facturatie */
 .plan-features {
   margin: 0; padding-left: 18px; flex: 1;

@@ -355,16 +355,74 @@ export interface AuditRow {
   id: string;
   actor_type: string;
   actor_id: string | null;
+  /** E-mailadres van de gebruiker, als de handeling van een gebruiker kwam. */
+  actor_email: string | null;
+  actor_name: string | null;
   action: string;
   subject: string | null;
   metadata: Record<string, unknown>;
   created_at: Date;
 }
 
-export async function listAudit(tx: Tx, limit: number): Promise<readonly AuditRow[]> {
+/**
+ * Het logboek, met de actor erbij.
+ *
+ * De join is er omdat een uuid geen antwoord is op "wie heeft dit gedaan".
+ * Hij staat binnen dezelfde tenant-context, dus row level security geldt voor
+ * beide tabellen; een verwijderde gebruiker levert gewoon `null` op in plaats
+ * van de regel te laten verdwijnen.
+ */
+export async function listAudit(
+  tx: Tx,
+  options: { limit: number; action?: string; actorId?: string; since?: string },
+): Promise<readonly AuditRow[]> {
+  const conditions: string[] = [];
+  const parameters: unknown[] = [];
+
+  if (options.action !== undefined) {
+    parameters.push(options.action);
+    conditions.push(`a.action = $${parameters.length}`);
+  }
+  if (options.actorId !== undefined) {
+    parameters.push(options.actorId);
+    conditions.push(`a.actor_id = $${parameters.length}`);
+  }
+  if (options.since !== undefined) {
+    parameters.push(options.since);
+    conditions.push(`a.created_at >= $${parameters.length}`);
+  }
+  parameters.push(options.limit);
+
   return tx.query<AuditRow>(
-    `SELECT id::text AS id, actor_type, actor_id, action, subject, metadata, created_at
-       FROM audit_log ORDER BY created_at DESC LIMIT $1`,
-    [limit],
+    `SELECT a.id::text AS id, a.actor_type, a.actor_id, a.action, a.subject, a.metadata, a.created_at,
+            u.email AS actor_email, u.display_name AS actor_name
+       FROM audit_log a
+       LEFT JOIN users u ON u.id::text = a.actor_id AND a.actor_type = 'user'
+      ${conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`}
+      ORDER BY a.created_at DESC
+      LIMIT $${parameters.length}`,
+    parameters,
+  );
+}
+
+/** De verschillende soorten handelingen die in het logboek voorkomen. */
+export async function listAuditActions(tx: Tx): Promise<readonly string[]> {
+  const rows = await tx.query<{ action: string }>(
+    'SELECT DISTINCT action FROM audit_log ORDER BY action ASC LIMIT 200',
+  );
+  return rows.map((row) => row.action);
+}
+
+/**
+ * Wijzigt de naam van de omgeving.
+ *
+ * De slug blijft ongemoeid: die zit in adressen en verwijzingen, en hem laten
+ * meebewegen met een naamswijziging breekt links die klanten al hebben.
+ */
+export async function updateTenantName(tx: Tx, tenantId: string, name: string): Promise<TenantRow | undefined> {
+  return tx.queryOne<TenantRow>(
+    `UPDATE tenants SET name = $2, updated_at = now() WHERE id = $1
+     RETURNING id, slug, name, status, created_at`,
+    [tenantId, name],
   );
 }

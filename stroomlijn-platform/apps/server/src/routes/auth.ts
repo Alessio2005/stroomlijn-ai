@@ -42,6 +42,7 @@ import {
   revokeSession,
   rotateSession,
   slugInUse,
+  updateTenantName,
   writeAudit,
 } from '../repositories/identity.js';
 import type { Services } from '../services.js';
@@ -548,6 +549,38 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
           tenant: tenant === undefined ? null : { id: tenant.id, slug: tenant.slug, name: tenant.name },
         };
       });
+    },
+  });
+
+  /**
+   * De naam van de omgeving wijzigen.
+   *
+   * Alleen de naam: de slug staat in adressen en in verwijzingen die klanten al
+   * hebben, en die mee laten bewegen met een naamswijziging breekt links zonder
+   * dat iemand het merkt.
+   */
+  app.patch('/api/auth/tenant', {
+    preHandler: requireRole(authenticator, 'admin'),
+    handler: async (request) => {
+      const auth = authOf(request);
+      const name = requireString(asObject(request.body), 'name', { maxLength: 120 });
+
+      const tenant = await database.withTenant(auth.tenantId, async (tx) => {
+        const updated = await updateTenantName(tx, auth.tenantId, name);
+        if (updated === undefined) return undefined;
+        await writeAudit(tx, {
+          tenantId: auth.tenantId,
+          actorType: auth.actorType,
+          actorId: auth.actorId,
+          action: 'tenant.rename',
+          subject: auth.tenantId,
+          metadata: { name },
+        });
+        return updated;
+      });
+      if (tenant === undefined) throw ApiError.notFound('Omgeving bestaat niet');
+
+      return { id: tenant.id, slug: tenant.slug, name: tenant.name };
     },
   });
 

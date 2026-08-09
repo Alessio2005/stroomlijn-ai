@@ -352,6 +352,43 @@ export async function deployTemplate(
   return api(`/api/templates/${encodeURIComponent(slug)}/deploy`, { method: 'POST', body: input });
 }
 
+/* -------------------------- Activiteit en instellingen --------------------- */
+
+export interface AuditEntry {
+  readonly id: string;
+  readonly actorType: string;
+  readonly actorId: string | null;
+  readonly actorEmail: string | null;
+  readonly actorName: string | null;
+  readonly action: string;
+  readonly subject: string | null;
+  readonly metadata: Record<string, unknown>;
+  readonly createdAt: string;
+}
+
+export interface AuditPage {
+  /** De handelingen die in dit logboek daadwerkelijk voorkomen. */
+  readonly actions: readonly string[];
+  readonly entries: readonly AuditEntry[];
+}
+
+export async function fetchAudit(filters: {
+  action?: string;
+  actorId?: string;
+  since?: string;
+  limit?: number;
+}): Promise<AuditPage> {
+  const params = new URLSearchParams({ limit: String(filters.limit ?? 200) });
+  if (filters.action !== undefined && filters.action !== '') params.set('action', filters.action);
+  if (filters.actorId !== undefined && filters.actorId !== '') params.set('actorId', filters.actorId);
+  if (filters.since !== undefined && filters.since !== '') params.set('since', filters.since);
+  return api(`/api/audit?${params.toString()}`);
+}
+
+export async function renameTenant(name: string): Promise<SessionTenant> {
+  return api('/api/auth/tenant', { method: 'PATCH', body: { name } });
+}
+
 /* ------------------------------- Facturatie -------------------------------- */
 
 export interface BillingPlan {

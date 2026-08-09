@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../http/errors.js';
 import { asObject, optionalString, parseLimit, requireOneOf, requireString, requireUuid } from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
-import { listAudit, writeAudit } from '../repositories/identity.js';
+import { listAudit, listAuditActions, writeAudit } from '../repositories/identity.js';
 import {
   decideApproval,
   getApproval,
@@ -141,21 +141,54 @@ export function registerCollaborationRoutes(app: FastifyInstance, services: Serv
     },
   });
 
+  /**
+   * Het logboek.
+   *
+   * Alleen-lezen, en daarom niet achter de admin-rol maar achter `audit:read`.
+   * Filteren gebeurt in de query en niet in het dashboard: met alleen de laatste
+   * paar honderd regels in de browser zou "alles van vorige week" een antwoord
+   * geven dat er betrouwbaar uitziet maar het niet is.
+   */
   app.get('/api/audit', {
     preHandler: requireAuth(authenticator, 'audit:read'),
     handler: async (request) => {
       const auth = authOf(request);
-      const limit = parseLimit((request.query as { limit?: unknown }).limit, 100, 500);
-      const rows = await database.withTenant(auth.tenantId, (tx) => listAudit(tx, limit));
-      return rows.map((row) => ({
-        id: row.id,
-        actorType: row.actor_type,
-        actorId: row.actor_id,
-        action: row.action,
-        subject: row.subject,
-        metadata: row.metadata,
-        createdAt: row.created_at,
+      const query = request.query as { limit?: unknown; action?: unknown; actorId?: unknown; since?: unknown };
+      const limit = parseLimit(query.limit, 100, 500);
+      const action = typeof query.action === 'string' && query.action !== '' ? query.action : undefined;
+      const actorId = query.actorId === undefined || query.actorId === '' ? undefined : requireUuid(query.actorId, 'actorId');
+      const since = typeof query.since === 'string' && query.since !== '' ? query.since : undefined;
+      if (since !== undefined && Number.isNaN(Date.parse(since))) {
+        throw ApiError.badRequest('"since" moet een datum zijn (ISO-8601)');
+      }
+
+      const { rows, actions } = await database.withTenant(auth.tenantId, async (tx) => ({
+        rows: await listAudit(tx, {
+          limit,
+          ...(action === undefined ? {} : { action }),
+          ...(actorId === undefined ? {} : { actorId }),
+          ...(since === undefined ? {} : { since }),
+        }),
+        actions: await listAuditActions(tx),
       }));
+
+      return {
+        // De lijst met soorten handelingen komt mee zodat het filter kan tonen
+        // wat er écht in dit logboek staat, in plaats van een vaste lijst die
+        // bij elke nieuwe route achterloopt.
+        actions,
+        entries: rows.map((row) => ({
+          id: row.id,
+          actorType: row.actor_type,
+          actorId: row.actor_id,
+          actorEmail: row.actor_email,
+          actorName: row.actor_name,
+          action: row.action,
+          subject: row.subject,
+          metadata: row.metadata,
+          createdAt: row.created_at,
+        })),
+      };
     },
   });
 
