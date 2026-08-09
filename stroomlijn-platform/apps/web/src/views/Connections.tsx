@@ -27,6 +27,47 @@ import { Card, Empty, Spinner, StatusBadge, formatDateTime } from '../components
  * uitsluitend metadata terug. Vandaar dat er nergens een "tonen"-knop staat.
  */
 
+/**
+ * Wat vragen we per connector, en waar haalt de klant het vandaan?
+ *
+ * Deze drie werken alle drie met "een geheim in een veld", maar het heet bij
+ * elke leverancier iets anders en staat op een andere plek. "API-sleutel"
+ * vragen aan iemand die in zijn SnelStart-scherm naar een *koppelsleutel* zit
+ * te kijken, kost een supportgesprek.
+ */
+const SECRET_FORM: Readonly<Record<string, { label: string; short: string; placeholder: string; where: string }>> = {
+  mollie: {
+    label: 'API-sleutel',
+    short: 'Sleutel',
+    placeholder: 'live_…',
+    where: 'Mollie-dashboard → Ontwikkelaars → API-sleutels.',
+  },
+  eboekhouden: {
+    label: 'API-token',
+    short: 'Token',
+    placeholder: 'Het token uit uw e-Boekhouden-account',
+    where: 'e-Boekhouden → Beheer → Instellingen → Koppelingen → API/SOAP. Kies daar "API-token toevoegen".',
+  },
+  snelstart: {
+    label: 'Koppelsleutel',
+    short: 'Koppelsleutel',
+    placeholder: 'De koppelsleutel uit uw SnelStart-abonnement',
+    where:
+      'SnelStart → Extra → Koppelingen → Koppelsleutel. Het abonnement op de SnelStart-API zelf regelt Stroomlijn; u hoeft alleen deze sleutel te leveren.',
+  },
+};
+
+function secretForm(id: string): { label: string; short: string; placeholder: string; where: string } {
+  return (
+    SECRET_FORM[id] ?? {
+      label: 'API-sleutel',
+      short: 'Sleutel',
+      placeholder: '',
+      where: 'Zie de instellingen van uw account bij deze leverancier.',
+    }
+  );
+}
+
 export function Connections(): JSX.Element {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -457,8 +498,17 @@ function ConnectorTile(props: {
         )}
 
         {connector.kind === 'api_key' && (
-          <button type="button" className="btn small primary" onClick={props.onEnterKey}>
-            {props.keyFormOpen ? 'Sluiten' : connector.hasCredential ? 'Sleutel vervangen' : 'Sleutel invoeren'}
+          <button
+            type="button"
+            className="btn small primary"
+            disabled={!connector.available}
+            onClick={props.onEnterKey}
+          >
+            {props.keyFormOpen
+              ? 'Sluiten'
+              : connector.hasCredential
+                ? `${secretForm(connector.id).short} vervangen`
+                : `${secretForm(connector.id).short} invoeren`}
           </button>
         )}
 
@@ -478,22 +528,24 @@ function ApiKeyForm(props: {
 }): JSX.Element {
   const [value, setValue] = useState('');
   const [description, setDescription] = useState('');
+  const form = secretForm(props.connector.id);
 
   return (
     <Card
-      title={`Sleutel voor ${props.connector.label}`}
+      title={`${form.short} voor ${props.connector.label}`}
       subtitle="Eén keer invoeren; daarna is de waarde ook voor ons niet meer leesbaar"
     >
       <div className="field">
-        <label htmlFor="secret-value">API-sleutel</label>
+        <label htmlFor="secret-value">{form.label}</label>
         <input
           id="secret-value"
           type="password"
           autoComplete="off"
           value={value}
-          placeholder="live_…"
+          placeholder={form.placeholder}
           onChange={(event) => setValue(event.target.value)}
         />
+        <p className="field-hint">Waar u die vindt: {form.where}</p>
       </div>
       <div className="field">
         <label htmlFor="secret-description">Waar wordt dit voor gebruikt? (optioneel)</label>

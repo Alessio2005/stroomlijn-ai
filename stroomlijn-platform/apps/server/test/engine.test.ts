@@ -441,6 +441,71 @@ suite('Eigen motor in het Control Plane', () => {
       expect(context.upstream.calls.slice(before).some((call) => call.url.includes('sales_invoices'))).toBe(false);
     });
 
+    /**
+     * Hetzelfde bewijs, maar dan voor het andere pad.
+     *
+     * e-Boekhouden en SnelStart hebben geen koppeling-uuid; een graaf verwijst
+     * ernaar met `credential:<provider>`. Dat id is dus voor iedereen gelijk —
+     * de isolatie kan hier niet uit het id komen, maar moet uit row level
+     * security komen. Deze test toont dat aan: dezelfde graaf, twee tenants,
+     * en alleen de tenant met een eigen token krijgt verbinding.
+     */
+    it('gebruikt bij een credential-koppeling het geheim van de eigen tenant', async () => {
+      context.upstream.respond('/v1/session', () => jsonResponse({ token: 'sessie-van-A', expiresIn: 3600 }));
+      context.upstream.respond('/v1/relation', () => jsonResponse({ items: [], count: 0 }));
+
+      await context.app.inject({
+        method: 'PUT',
+        url: '/api/credentials/eboekhouden-api-token',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { value: 'token-van-tenant-A', kind: 'api_key' },
+      });
+
+      const graph = {
+        version: 1,
+        nodes: [
+          { id: 'start', type: 'trigger.webhook', name: 'Webhook', parameters: {} },
+          {
+            id: 'lezen',
+            type: 'connector.request',
+            name: 'Relaties ophalen',
+            parameters: { connectionId: 'credential:eboekhouden', method: 'GET', path: 'relation' },
+          },
+        ],
+        edges: [{ from: 'start', to: 'lezen' }],
+      };
+
+      const mine = await createWorkflow('Eigen e-Boekhouden', graph);
+      const slug = await createEndpoint(mine);
+      const before = context.upstream.calls.length;
+      await context.app.inject({ method: 'POST', url: `/api/webhooks/${slug}`, payload: {} });
+      await waitForStatus(mine, 'success');
+
+      const session = context.upstream.calls.slice(before).find((call) => call.url.includes('/v1/session'));
+      expect(JSON.parse(session?.body?.toString('utf8') ?? '{}').accessToken).toBe('token-van-tenant-A');
+
+      // Dezelfde graaf bij een tenant zónder token: geen sessie, geen call.
+      const other = await context.createTenant();
+      const otherToken = await context.login(other);
+      const theirs = await createWorkflow('Andermans e-Boekhouden', graph, otherToken);
+      const endpoint = await context.app.inject({
+        method: 'POST',
+        url: '/api/webhook-endpoints',
+        headers: { authorization: `Bearer ${otherToken}` },
+        payload: { source: 'generic', workflowId: theirs, requireSignature: false },
+      });
+      const theirSlug = (JSON.parse(endpoint.body) as { slug: string }).slug;
+
+      const beforeTheirs = context.upstream.calls.length;
+      await context.app.inject({ method: 'POST', url: `/api/webhooks/${theirSlug}`, payload: {} });
+      await waitForStatus(theirs, 'error', other.id);
+
+      const afterwards = context.upstream.calls.slice(beforeTheirs);
+      expect(afterwards.some((call) => call.url.includes('/v1/session'))).toBe(false);
+      expect(afterwards.some((call) => call.url.includes('/v1/relation'))).toBe(false);
+      expect((await executionOf(theirs, other.id)).errorMessage).toContain('nog geen e-Boekhouden-token');
+    });
+
     it('toont de graaf van de ene klant niet aan de andere', async () => {
       const workflowId = await createWorkflow('Geheim recept', {
         version: 1,

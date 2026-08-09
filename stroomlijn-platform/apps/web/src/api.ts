@@ -644,7 +644,7 @@ export interface Credential {
   readonly updatedAt: string;
 }
 
-export type ConnectorId = 'moneybird' | 'exactonline' | 'mollie' | 'kvk' | 'vies';
+export type ConnectorId = 'moneybird' | 'exactonline' | 'eboekhouden' | 'snelstart' | 'mollie' | 'kvk' | 'vies';
 
 export interface Connector {
   readonly id: ConnectorId;

@@ -106,6 +106,10 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     STROOMLIJN_OAUTH_EXACTONLINE_CLIENT_ID: 'eo-client-id',
     STROOMLIJN_OAUTH_EXACTONLINE_CLIENT_SECRET: 'eo-client-secret',
     STROOMLIJN_KVK_API_KEY: 'kvk-test-key',
+    // SnelStart heeft náást de sleutel van de klant onze eigen subscription key
+    // nodig; zonder die waarde staat de connector terecht op "nog niet
+    // beschikbaar" en valt er niets te testen.
+    STROOMLIJN_SNELSTART_SUBSCRIPTION_KEY: 'ss-subscription-key',
     // De limiet zelf wordt apart getest; hier zou hij alleen de andere tests
     // in de weg zitten.
     STROOMLIJN_AUTH_RATE_LIMIT: '5000',

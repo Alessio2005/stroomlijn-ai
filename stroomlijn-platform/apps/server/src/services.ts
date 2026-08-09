@@ -98,6 +98,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       config,
       database,
       oauth,
+      vault,
       fetch: fetchImpl,
       ...(overrides.engineLogger === undefined ? {} : { logger: overrides.engineLogger }),
     }),

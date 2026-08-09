@@ -21,7 +21,8 @@ import type { Database } from '../db/pool.js';
 import { redactHeaders } from '../http/rawBody.js';
 import { executionSteps, executions } from '../observability/metrics.js';
 import type { OAuthManager } from '../oauth/manager.js';
-import { assertConnectionBelongsTo, resolveConnectorTarget } from '../oauth/outbound.js';
+import type { CredentialVault } from '../security/vault.js';
+import { resolveRequestTarget } from '../oauth/outbound.js';
 import {
   appendExecutionSteps,
   countExecutionSteps,
@@ -65,6 +66,8 @@ export interface StroomlijnEngineDependencies {
   readonly config: Config;
   readonly database: Database;
   readonly oauth: OAuthManager;
+  /** Voor koppelingen zonder OAuth2 — e-Boekhouden en SnelStart. */
+  readonly vault: CredentialVault;
   readonly fetch: (input: string, init: RequestInit) => Promise<Response>;
   readonly registry?: NodeRegistry;
   readonly logger?: EngineLogger;
@@ -314,14 +317,20 @@ export class StroomlijnEngine implements WorkflowEngine {
 
   /** De buitenwereld zoals één specifieke run hem mag zien. */
   private servicesFor(tenantId: string, workflow: WorkflowRow, executionId: string): NodeServices {
-    const { config, database, oauth, fetch: httpFetch } = this.dependencies;
+    const { config, database, oauth, vault, fetch: httpFetch } = this.dependencies;
     const logger = this.logger;
 
     return {
       connectorRequest: async ({ connectionId, method, path, query, body }) => {
-        const target = await resolveConnectorTarget({ config, database, oauth, fetch: httpFetch }, connectionId);
-        // Een graaf van klant A mag niet met de koppeling van klant B praten.
-        assertConnectionBelongsTo(target, tenantId);
+        // Twee paden, één beslisser. Een uuid is een OAuth2-koppeling en gaat
+        // door de token-injectie (inclusief de controle dat hij van déze tenant
+        // is); `credential:<provider>` gaat door de kluis, waar RLS die controle
+        // al doet. Zie `resolveRequestTarget`.
+        const target = await resolveRequestTarget(
+          { config, database, oauth, vault, fetch: httpFetch },
+          tenantId,
+          connectionId,
+        );
 
         const url = new URL(`${target.baseUrl}/${path.replace(/^\/+/, '')}`);
         for (const [key, value] of Object.entries(query ?? {})) {
@@ -335,6 +344,7 @@ export class StroomlijnEngine implements WorkflowEngine {
           headers: {
             authorization: target.authorization,
             accept: 'application/json',
+            ...(target.headers ?? {}),
             ...(hasBody ? { 'content-type': 'application/json' } : {}),
           },
           ...(hasBody ? { body: JSON.stringify(body) } : {}),

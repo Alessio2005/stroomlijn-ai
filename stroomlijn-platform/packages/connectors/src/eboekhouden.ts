@@ -130,10 +130,100 @@ export interface EBoekhoudenOptions {
   readonly timeoutMs?: number;
 }
 
-interface Session {
+export interface EBoekhoudenSession {
   readonly token: string;
   /** Wanneer we hem als verlopen beschouwen; met marge. */
   readonly expiresAt: number;
+}
+
+type Session = EBoekhoudenSession;
+
+/** `source` mag hoogstens 10 tekens; langer geeft `API_SESSION_002`. */
+function assertSource(source: string): void {
+  if (source.length > 10 || !/^[\w_ ]{1,10}$/.test(source)) {
+    throw new ConnectorError(
+      CONNECTOR,
+      'configuration',
+      `"source" mag hoogstens 10 tekens zijn en alleen letters, cijfers, _ en spaties bevatten (kreeg "${source}")`,
+    );
+  }
+}
+
+/**
+ * Wisselt het API-token in voor een sessietoken.
+ *
+ * Staat los van de connectorklasse omdat er twee aanroepers zijn: de typed
+ * connector hierboven, en de motor die via `connector.request` een kale call
+ * doet. Twee implementaties van dezelfde inwisseling zouden na de eerste
+ * wijziging aan e-Boekhouden's kant uit elkaar lopen.
+ */
+export async function openEBoekhoudenSession(options: {
+  readonly accessToken: string;
+  readonly baseUrl?: string;
+  readonly source?: string;
+  readonly fetch?: FetchLike;
+  readonly timeoutMs?: number;
+}): Promise<EBoekhoudenSession> {
+  const source = options.source ?? 'Stroomlijn';
+  assertSource(source);
+
+  const base = `${(options.baseUrl ?? EBOEKHOUDEN_BASE_URL_NL).replace(/\/$/, '')}/v1`;
+  const fetchImpl = options.fetch ?? ((input: string, init: RequestInit) => globalThis.fetch(input, init));
+
+  let response: Response;
+  try {
+    response = await fetchImpl(`${base}/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ accessToken: options.accessToken, source }),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 20_000),
+    });
+  } catch (error) {
+    throw new ConnectorError(CONNECTOR, 'network', `Sessie openen mislukte: ${(error as Error).message}`, {
+      retryable: true,
+    });
+  }
+
+  const text = await response.text();
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    /* geen JSON; de fout hieronder is duidelijker */
+  }
+
+  if (!response.ok) {
+    const code = optionalString(payload, 'code') ?? '';
+    const title = optionalString(payload, 'title') ?? text.slice(0, 200);
+    // Niet opnieuw proberen bij een afgewezen login: e-Boekhouden zet er
+    // een lockout op, en een retry-lus maakt het alleen erger.
+    throw new ConnectorError(CONNECTOR, 'auth', `Sessie openen geweigerd (${code}): ${title}`, {
+      retryable: false,
+      status: response.status,
+    });
+  }
+
+  const token = optionalString(payload, 'token');
+  if (token === undefined || token === '') {
+    throw new ConnectorError(CONNECTOR, 'validation', 'Sessie-respons bevat geen token');
+  }
+
+  // `expiresIn` staat niet in de spec gedocumenteerd; uitlezen dus, en niet
+  // hardcoden. Een minuut marge zodat een lopende call niet halverwege
+  // ongeldig wordt.
+  const expiresIn = optionalNumber(payload, 'expiresIn') ?? 3600;
+  return { token, expiresAt: Date.now() + Math.max(30, expiresIn - 60) * 1000 };
+}
+
+/**
+ * De autorisatieheader zoals e-Boekhouden hem verwacht.
+ *
+ * Zie de kop van dit bestand: de Quick Start zegt het sessietoken kaal, het
+ * securityScheme-blok zegt `Bearer`. Eén plek waar die keuze staat, zodat er
+ * één regel hoeft te veranderen als er ooit uitsluitsel komt.
+ */
+export function eboekhoudenAuthorization(token: string, scheme: 'raw' | 'bearer' = 'raw'): string {
+  return scheme === 'bearer' ? `Bearer ${token}` : token;
 }
 
 function parseRelation(payload: unknown): EBoekhoudenRelation {
@@ -195,8 +285,7 @@ export class EBoekhoudenConnector {
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
       authorize: async () => {
         const session = await this.ensureSession();
-        const value = this.options.authScheme === 'bearer' ? `Bearer ${session.token}` : session.token;
-        return { authorization: value };
+        return { authorization: eboekhoudenAuthorization(session.token, this.options.authScheme ?? 'raw') };
       },
       onUnauthorized: async () => {
         // De sessie is verlopen of ingetrokken. Weggooien en één keer opnieuw;
@@ -220,62 +309,14 @@ export class EBoekhoudenConnector {
     if (current !== undefined && current.expiresAt > Date.now()) return current;
     if (this.pending !== undefined) return this.pending;
 
-    const source = this.options.source ?? 'Stroomlijn';
-    if (source.length > 10 || !/^[\w_ ]{1,10}$/.test(source)) {
-      throw new ConnectorError(
-        CONNECTOR,
-        'configuration',
-        `"source" mag hoogstens 10 tekens zijn en alleen letters, cijfers, _ en spaties bevatten (kreeg "${source}")`,
-      );
-    }
-
     this.pending = (async () => {
-      const base = `${(this.options.baseUrl ?? EBOEKHOUDEN_BASE_URL_NL).replace(/\/$/, '')}/v1`;
-      const fetchImpl = this.options.fetch ?? ((input: string, init: RequestInit) => globalThis.fetch(input, init));
-
-      let response: Response;
-      try {
-        response = await fetchImpl(`${base}/session`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify({ accessToken: this.options.accessToken, source }),
-          signal: AbortSignal.timeout(this.options.timeoutMs ?? 20_000),
-        });
-      } catch (error) {
-        throw new ConnectorError(CONNECTOR, 'network', `Sessie openen mislukte: ${(error as Error).message}`, {
-          retryable: true,
-        });
-      }
-
-      const text = await response.text();
-      let payload: Record<string, unknown> = {};
-      try {
-        payload = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        /* geen JSON; de fout hieronder is duidelijker */
-      }
-
-      if (!response.ok) {
-        const code = optionalString(payload, 'code') ?? '';
-        const title = optionalString(payload, 'title') ?? text.slice(0, 200);
-        // Niet opnieuw proberen bij een afgewezen login: e-Boekhouden zet er
-        // een lockout op, en een retry-lus maakt het alleen erger.
-        throw new ConnectorError(CONNECTOR, 'auth', `Sessie openen geweigerd (${code}): ${title}`, {
-          retryable: false,
-          status: response.status,
-        });
-      }
-
-      const token = optionalString(payload, 'token');
-      if (token === undefined || token === '') {
-        throw new ConnectorError(CONNECTOR, 'validation', 'Sessie-respons bevat geen token');
-      }
-
-      // `expiresIn` staat niet in de spec gedocumenteerd; uitlezen dus, en niet
-      // hardcoden. Een minuut marge zodat een lopende call niet halverwege
-      // ongeldig wordt.
-      const expiresIn = optionalNumber(payload, 'expiresIn') ?? 3600;
-      const session: Session = { token, expiresAt: Date.now() + Math.max(30, expiresIn - 60) * 1000 };
+      const session = await openEBoekhoudenSession({
+        accessToken: this.options.accessToken,
+        ...(this.options.baseUrl === undefined ? {} : { baseUrl: this.options.baseUrl }),
+        ...(this.options.source === undefined ? {} : { source: this.options.source }),
+        ...(this.options.fetch === undefined ? {} : { fetch: this.options.fetch }),
+        ...(this.options.timeoutMs === undefined ? {} : { timeoutMs: this.options.timeoutMs }),
+      });
       this.session = session;
       return session;
     })();

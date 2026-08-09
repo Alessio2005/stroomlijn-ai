@@ -1,8 +1,10 @@
 import {
+  EBoekhoudenConnector,
   ExactOnlineConnector,
   KvkConnector,
   MollieConnector,
   MoneybirdConnector,
+  SnelStartConnector,
   ViesConnector,
   isConnectorError,
 } from '@stroomlijn/connectors';
@@ -29,9 +31,17 @@ import type { Services } from '../services.js';
  * ingetrokken sleutel ziet er in de database precies zo uit als een geldige.
  */
 
-export type ConnectorId = 'moneybird' | 'exactonline' | 'mollie' | 'kvk' | 'vies';
+export type ConnectorId = 'moneybird' | 'exactonline' | 'eboekhouden' | 'snelstart' | 'mollie' | 'kvk' | 'vies';
 
-export const CONNECTOR_IDS = ['moneybird', 'exactonline', 'mollie', 'kvk', 'vies'] as const;
+export const CONNECTOR_IDS = [
+  'moneybird',
+  'exactonline',
+  'eboekhouden',
+  'snelstart',
+  'mollie',
+  'kvk',
+  'vies',
+] as const;
 
 /**
  * `oauth2` — de klant autoriseert Stroomlijn bij de leverancier.
@@ -64,6 +74,24 @@ const CATALOG: readonly CatalogEntry[] = [
     category: 'Boekhouding',
     kind: 'oauth2',
     description: 'Verkoopfacturen en relaties, met OData-paginering over grote administraties.',
+  },
+  {
+    id: 'eboekhouden',
+    label: 'e-Boekhouden.nl',
+    category: 'Boekhouding',
+    kind: 'api_key',
+    credentialName: 'eboekhouden-api-token',
+    description:
+      'Relaties, grootboek en mutaties. U maakt zelf een API-token aan in uw e-Boekhouden-account; wij wisselen dat per run in voor een sessie.',
+  },
+  {
+    id: 'snelstart',
+    label: 'SnelStart',
+    category: 'Boekhouding',
+    kind: 'api_key',
+    credentialName: 'snelstart-client-key',
+    description:
+      'Relaties, grootboek en verkoopboekingen. U levert de koppelsleutel uit uw SnelStart-abonnement; het abonnement op de API zelf regelt Stroomlijn.',
   },
   {
     id: 'mollie',
@@ -103,7 +131,11 @@ export function registerConnectorRoutes(app: FastifyInstance, services: Services
       case 'platform':
         return entry.id === 'vies' || config.kvkApiKey !== undefined;
       default:
-        return true;
+        // SnelStart heeft naast de sleutel van de klant ook ónze subscription
+        // key nodig. Zonder die key geeft de gateway een 401 die niet van een
+        // afgewezen koppelsleutel te onderscheiden is — de klant zou dan zijn
+        // eigen, correcte sleutel gaan zitten controleren.
+        return entry.id !== 'snelstart' || config.snelstartSubscriptionKey !== undefined;
     }
   }
 
@@ -238,6 +270,10 @@ export function registerConnectorRoutes(app: FastifyInstance, services: Services
         return testMoneybird(tenantId);
       case 'exactonline':
         return testExactOnline(tenantId);
+      case 'eboekhouden':
+        return testEBoekhouden(tenantId);
+      case 'snelstart':
+        return testSnelStart(tenantId);
       case 'mollie':
         return testMollie(tenantId);
       case 'kvk':
@@ -291,6 +327,64 @@ export function registerConnectorRoutes(app: FastifyInstance, services: Services
     return {
       message: 'Exact Online antwoordt en herkent de koppeling.',
       detail: `Aangemeld als ${me.fullName ?? me.email ?? me.userId} · divisie ${me.currentDivision}`,
+    };
+  }
+
+  /** Leest het opgeslagen geheim van deze tenant, of legt uit wat er ontbreekt. */
+  async function readSecret(tenantId: string, name: string, missing: string): Promise<string> {
+    const stored = await database.withTenant(tenantId, (tx) => getCredential(tx, name));
+    if (stored === undefined) throw ApiError.conflict(missing);
+    return vault.decrypt(stored.secret_box, vaultAad(tenantId, 'credential', name));
+  }
+
+  /**
+   * e-Boekhouden: één lichte leescall.
+   *
+   * `listLedgers` is de goedkoopste bevestiging dat het token echt bij een
+   * administratie hoort — een sessie openen lukt namelijk ook met een token dat
+   * verder nergens rechten op heeft.
+   */
+  async function testEBoekhouden(tenantId: string): Promise<{ message: string; detail: string | null }> {
+    const token = await readSecret(
+      tenantId,
+      'eboekhouden-api-token',
+      'Er is nog geen e-Boekhouden-token opgeslagen.',
+    );
+    const connector = new EBoekhoudenConnector({
+      accessToken: token,
+      ...(config.eboekhoudenBaseUrl === undefined ? {} : { baseUrl: config.eboekhoudenBaseUrl }),
+      fetch: httpFetch,
+    });
+    const ledgers = await connector.listLedgers({ limit: 5 });
+    return {
+      message: 'e-Boekhouden accepteert het token.',
+      detail:
+        ledgers.count === 0
+          ? 'De administratie heeft nog geen grootboekrekeningen.'
+          : `${ledgers.count} grootboekrekening(en) gevonden, bijvoorbeeld "${ledgers.items[0]?.description}".`,
+    };
+  }
+
+  async function testSnelStart(tenantId: string): Promise<{ message: string; detail: string | null }> {
+    const clientKey = await readSecret(
+      tenantId,
+      'snelstart-client-key',
+      'Er is nog geen SnelStart-koppelsleutel opgeslagen.',
+    );
+    const connector = new SnelStartConnector({
+      clientKey,
+      subscriptionKey: config.snelstartSubscriptionKey as string,
+      ...(config.snelstartBaseUrl === undefined ? {} : { baseUrl: config.snelstartBaseUrl }),
+      ...(config.snelstartTokenUrl === undefined ? {} : { tokenUrl: config.snelstartTokenUrl }),
+      fetch: httpFetch,
+    });
+    const ledgers = await connector.listLedgers();
+    return {
+      message: 'SnelStart accepteert de koppelsleutel.',
+      detail:
+        ledgers.length === 0
+          ? 'De administratie heeft nog geen grootboekrekeningen.'
+          : `${ledgers.length} grootboekrekening(en) gevonden, bijvoorbeeld "${ledgers[0]?.omschrijving}".`,
     };
   }
 

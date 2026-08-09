@@ -134,6 +134,23 @@ export interface Config {
   readonly oauthClients: Readonly<Record<string, OAuthClientConfig>>;
   readonly kvkApiKey: string | undefined;
   readonly kvkBaseUrl: string | undefined;
+
+  /**
+   * e-Boekhouden en SnelStart draaien niet op OAuth2 en staan daarom niet in
+   * `oauthClients`. De klant levert zelf een token of koppelsleutel (die gaat
+   * de kluis in); wat hier staat, is wat Stroomlijn moet aanleveren.
+   */
+  /** `https://api.e-boekhouden.be` voor Belgische administraties. */
+  readonly eboekhoudenBaseUrl: string | undefined;
+  /**
+   * Onze subscription key van het SnelStart-developerportaal. Zonder deze
+   * sleutel geeft de Azure-gateway een 401 die op een auth-fout van de klant
+   * lijkt — vandaar dat de connector zonder deze waarde "nog niet beschikbaar"
+   * blijft in plaats van te laten proberen.
+   */
+  readonly snelstartSubscriptionKey: string | undefined;
+  readonly snelstartBaseUrl: string | undefined;
+  readonly snelstartTokenUrl: string | undefined;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -365,5 +382,9 @@ export function loadConfig(env: Env = process.env): Config {
     oauthClients: parseOAuthClients(env),
     kvkApiKey: optional(env, 'STROOMLIJN_KVK_API_KEY'),
     kvkBaseUrl: optional(env, 'STROOMLIJN_KVK_BASE_URL'),
+    eboekhoudenBaseUrl: optional(env, 'STROOMLIJN_EBOEKHOUDEN_BASE_URL'),
+    snelstartSubscriptionKey: optional(env, 'STROOMLIJN_SNELSTART_SUBSCRIPTION_KEY'),
+    snelstartBaseUrl: optional(env, 'STROOMLIJN_SNELSTART_BASE_URL'),
+    snelstartTokenUrl: optional(env, 'STROOMLIJN_SNELSTART_TOKEN_URL'),
   };
 }

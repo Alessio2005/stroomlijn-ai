@@ -34,6 +34,8 @@ export {
   EBOEKHOUDEN_BASE_URL_NL,
   EBOEKHOUDEN_MUTATION_TYPES,
   EBoekhoudenConnector,
+  eboekhoudenAuthorization,
+  openEBoekhoudenSession,
   type EBoekhoudenLedger,
   type EBoekhoudenMutationInput,
   type EBoekhoudenMutationRow,
@@ -42,6 +44,7 @@ export {
   type EBoekhoudenPage,
   type EBoekhoudenRelation,
   type EBoekhoudenRelationInput,
+  type EBoekhoudenSession,
 } from './eboekhouden.js';
 
 export {
@@ -49,9 +52,11 @@ export {
   SNELSTART_MAX_PAGE_SIZE,
   SNELSTART_TOKEN_URL,
   SnelStartConnector,
+  fetchSnelStartToken,
   readSnelStartError,
   type SnelStartLedger,
   type SnelStartOptions,
+  type SnelStartToken,
   type SnelStartRelation,
   type SnelStartRelationInput,
 } from './snelstart.js';

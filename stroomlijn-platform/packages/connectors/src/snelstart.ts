@@ -80,9 +80,67 @@ export interface SnelStartOptions {
   readonly timeoutMs?: number;
 }
 
-interface Token {
+export interface SnelStartToken {
   readonly value: string;
   readonly expiresAt: number;
+}
+
+type Token = SnelStartToken;
+
+/**
+ * Wisselt de koppelsleutel in voor een bearer token.
+ *
+ * Staat los van de connectorklasse omdat er twee aanroepers zijn: de typed
+ * connector hieronder, en de motor die via `connector.request` een kale call
+ * doet. Eén implementatie, zodat het grant type en de foutafhandeling op één
+ * plek staan.
+ */
+export async function fetchSnelStartToken(options: {
+  readonly clientKey: string;
+  readonly tokenUrl?: string;
+  readonly fetch?: FetchLike;
+  readonly timeoutMs?: number;
+}): Promise<SnelStartToken> {
+  const fetchImpl = options.fetch ?? ((input: string, init: RequestInit) => globalThis.fetch(input, init));
+  const body = new URLSearchParams({ grant_type: 'clientkey', clientkey: options.clientKey });
+
+  let response: Response;
+  try {
+    response = await fetchImpl(options.tokenUrl ?? SNELSTART_TOKEN_URL, {
+      method: 'POST',
+      // De docs benadrukken: credentials in de body, niet in headers of query.
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: body.toString(),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 20_000),
+    });
+  } catch (error) {
+    throw new ConnectorError(CONNECTOR, 'network', `Token ophalen mislukte: ${(error as Error).message}`, {
+      retryable: true,
+    });
+  }
+
+  const text = await response.text();
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    /* geen JSON; de fout hieronder is duidelijker */
+  }
+
+  if (!response.ok) {
+    const error = optionalString(payload, 'error') ?? text.slice(0, 200);
+    throw new ConnectorError(CONNECTOR, 'auth', `Token geweigerd: ${error}`, {
+      retryable: false,
+      status: response.status,
+    });
+  }
+
+  const accessToken = optionalString(payload, 'access_token');
+  if (accessToken === undefined || accessToken === '') {
+    throw new ConnectorError(CONNECTOR, 'validation', 'Token-respons bevat geen access_token');
+  }
+  const expiresIn = optionalNumber(payload, 'expires_in') ?? 3599;
+  return { value: accessToken, expiresAt: Date.now() + Math.max(30, expiresIn - 60) * 1000 };
 }
 
 function parseRelation(payload: unknown): SnelStartRelation {
@@ -177,46 +235,12 @@ export class SnelStartConnector {
     if (this.pending !== undefined) return this.pending;
 
     this.pending = (async () => {
-      const fetchImpl = this.options.fetch ?? ((input: string, init: RequestInit) => globalThis.fetch(input, init));
-      const body = new URLSearchParams({ grant_type: 'clientkey', clientkey: this.options.clientKey });
-
-      let response: Response;
-      try {
-        response = await fetchImpl(this.options.tokenUrl ?? SNELSTART_TOKEN_URL, {
-          method: 'POST',
-          // De docs benadrukken: credentials in de body, niet in headers of query.
-          headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-          body: body.toString(),
-          signal: AbortSignal.timeout(this.options.timeoutMs ?? 20_000),
-        });
-      } catch (error) {
-        throw new ConnectorError(CONNECTOR, 'network', `Token ophalen mislukte: ${(error as Error).message}`, {
-          retryable: true,
-        });
-      }
-
-      const text = await response.text();
-      let payload: Record<string, unknown> = {};
-      try {
-        payload = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        /* geen JSON; de fout hieronder is duidelijker */
-      }
-
-      if (!response.ok) {
-        const error = optionalString(payload, 'error') ?? text.slice(0, 200);
-        throw new ConnectorError(CONNECTOR, 'auth', `Token geweigerd: ${error}`, {
-          retryable: false,
-          status: response.status,
-        });
-      }
-
-      const accessToken = optionalString(payload, 'access_token');
-      if (accessToken === undefined || accessToken === '') {
-        throw new ConnectorError(CONNECTOR, 'validation', 'Token-respons bevat geen access_token');
-      }
-      const expiresIn = optionalNumber(payload, 'expires_in') ?? 3599;
-      const token: Token = { value: accessToken, expiresAt: Date.now() + Math.max(30, expiresIn - 60) * 1000 };
+      const token = await fetchSnelStartToken({
+        clientKey: this.options.clientKey,
+        ...(this.options.tokenUrl === undefined ? {} : { tokenUrl: this.options.tokenUrl }),
+        ...(this.options.fetch === undefined ? {} : { fetch: this.options.fetch }),
+        ...(this.options.timeoutMs === undefined ? {} : { timeoutMs: this.options.timeoutMs }),
+      });
       this.token = token;
       return token;
     })();

@@ -16,6 +16,8 @@ import { Card, Spinner, StatusBadge } from './ui.js';
 export const CONNECTOR_MARK: Readonly<Record<ConnectorId, string>> = {
   moneybird: 'MB',
   exactonline: 'EO',
+  eboekhouden: 'eB',
+  snelstart: 'SS',
   mollie: 'Mo',
   kvk: 'KVK',
   vies: 'EU',
@@ -31,6 +33,8 @@ export const CONNECTOR_MARK: Readonly<Record<ConnectorId, string>> = {
 const PURPOSE: Readonly<Record<ConnectorId, string>> = {
   moneybird: 'Facturen en contacten',
   exactonline: 'Boekhouding en grootboek',
+  eboekhouden: 'Relaties en mutaties',
+  snelstart: 'Relaties en boekingen',
   mollie: 'Betalingen en incasso',
   kvk: 'Bedrijfsgegevens opzoeken',
   vies: 'Btw-nummers valideren',

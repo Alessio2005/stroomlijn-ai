@@ -111,3 +111,61 @@ kale array, bekende tegenover onbekende rate limits. De bestaande declaratieve
 OAuth2-structuur dekt wél beide token-flows, mits die twee niet-standaard grant
 types van SnelStart erin passen. Bouw per pakket een eigen connector op de
 gedeelde `HttpClient` (retry, backoff, throttling) en deel niets op queryniveau.
+
+## Stand na het inbouwen (augustus 2026)
+
+Beide koppelingen zitten nu in het platform. Wat daarbij is vastgesteld — en
+wat er nog steeds open staat:
+
+### Wat de bouw heeft beslist
+
+- **Ze passen niet in `OAuth2ProviderDefinition`, en dat is definitief.** De
+  vorige alinea hield nog de mogelijkheid open dat de OAuth2-structuur beide
+  token-flows dekt. Dat doet hij niet: die structuur beschrijft de
+  authorization-code-flow met een browser-redirect, en die bestaat bij geen van
+  beide. e-Boekhouden heeft een los token, SnelStart een koppelsleutel met een
+  eigen grant type. Beide zitten daarom in de **credential-kluis**
+  (`PUT /api/credentials/:name`), net als Mollie — niet in `oauth_connections`.
+- **Namen van de geheimen:** `eboekhouden-api-token` en `snelstart-client-key`.
+- **Verwijzing vanuit een workflow:** `connectionId: "credential:eboekhouden"`
+  of `"credential:snelstart"`. Een uuid betekent OAuth2, het voorvoegsel
+  `credential:` betekent kluis. Die splitsing zit op één plek
+  (`resolveRequestTarget` in `apps/server/src/oauth/outbound.ts`); een tweede
+  plek die dit afleidt is een plek waar een klant bij de verkeerde API uitkomt.
+- **Isolatie loopt bij credentials via RLS, niet via het id.** Het id
+  `credential:eboekhouden` is voor elke klant hetzelfde. De opzoekactie draait
+  binnen `withTenant`, dus een graaf van klant A ziet de rij van klant B
+  domweg niet. Er is een test die dat aantoont (`engine.test.ts`).
+- **Sessietokens worden per proces gecachet** op `tenant:provider` tot even
+  voor hun vervaldatum. Niet uit zuinigheid: e-Boekhouden kent een lockout op
+  herhaalde loginpogingen, en een workflow die per stap een sessie opent, loopt
+  daar vanzelf tegenaan.
+- **SnelStart is "nog niet beschikbaar" zonder onze subscription key**
+  (`STROOMLIJN_SNELSTART_SUBSCRIPTION_KEY`). Zonder die key antwoordt de
+  Azure-gateway met een 401 die niet te onderscheiden is van een afgewezen
+  koppelsleutel — de klant zou dan zijn eigen, juiste sleutel gaan zitten
+  controleren.
+- **België:** `STROOMLIJN_EBOEKHOUDEN_BASE_URL=https://api.e-boekhouden.be`.
+  Dit staat per omgeving, niet per klant. Bedien je beide landen, dan is dit het
+  eerste dat verbouwd moet worden.
+
+### Wat nog steeds open staat
+
+Punt 1 en 2 uit de lijst hierboven zijn **niet** opgelost, en dat kon ook niet:
+daarvoor is een echt sandbox-account nodig.
+
+1. **e-Boekhouden, kaal token of `Bearer`.** De implementatie stuurt het
+   sessietoken **kaal** mee (de Quick Start), met `authScheme: 'bearer'` als
+   omschakelaar in `EBoekhoudenConnector` en in
+   `eboekhoudenAuthorization()`. **Wat u moet doen:** zet één echt API-token in
+   het dashboard onder Koppelingen en druk op "Verbinding testen". Slaagt hij,
+   dan klopt de kale vorm. Faalt hij met een 401 terwijl het token vers is,
+   verander dan de standaard in `eboekhoudenAuthorization()` naar `'bearer'` —
+   dat is één regel, en beide aanroepers volgen mee.
+2. **e-Boekhouden, rate limits.** Nog steeds niet gepubliceerd. Vraag ze
+   schriftelijk op vóór u volume gaat draaien; de motor heeft nu geen throttle
+   op dit pad.
+3. **SnelStart, verkoopfactuur.** De connector schrijft naar
+   `verkoopboekingen`. Neemt een klant de facturatiemodule af en wil hij een
+   verstuurbare factuur, dan is `verkooporders` de juiste resource. Dat is een
+   uitbreiding, geen correctie.

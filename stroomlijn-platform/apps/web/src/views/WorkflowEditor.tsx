@@ -66,6 +66,9 @@ import {
 
 const NODE_TYPES: NodeTypes = { stroomlijn: FlowNode as unknown as NodeTypes[string] };
 
+/** Koppelingen die de motor via de credential-kluis benadert in plaats van OAuth2. */
+const CREDENTIAL_CONNECTORS = new Set<string>(['eboekhouden', 'snelstart']);
+
 /** Waar een node landt als hij nog geen positie heeft. */
 function fallbackPosition(index: number): { x: number; y: number } {
   return { x: 60 + (index % 3) * 260, y: 60 + Math.floor(index / 3) * 150 };
@@ -355,12 +358,18 @@ export function WorkflowEditor(props: {
   }
 
   const selectedNode = graph.nodes.find((node) => node.id === selected);
-  const connectionOptions = (connectors.data ?? []).flatMap((connector) =>
-    connector.connections.map((connection) => ({
+  const connectionOptions = (connectors.data ?? []).flatMap((connector) => {
+    // Twee koppelingen lopen niet via OAuth2 maar via de credential-kluis;
+    // die hebben geen koppeling-uuid. De graaf verwijst er daarom naar met
+    // `credential:<provider>` — zie `resolveRequestTarget` op de server.
+    if (CREDENTIAL_CONNECTORS.has(connector.id)) {
+      return connector.hasCredential ? [{ id: `credential:${connector.id}`, label: connector.label }] : [];
+    }
+    return connector.connections.map((connection) => ({
       id: connection.id,
       label: `${connector.label} — ${connection.label}`,
-    })),
-  );
+    }));
+  });
   const hasWebhookTrigger = graph.nodes.some((node) => node.type === 'trigger.webhook');
 
   return (
