@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { api, type Approval, type Execution, type MeResponse, type RoiSummary } from '../api.js';
+import { api, fetchSubscription, type Approval, type Execution, type MeResponse, type RoiSummary } from '../api.js';
 import { IntegrationStatus } from '../components/integrations.js';
 import {
   Card,
@@ -21,7 +21,7 @@ import {
  */
 export function Overview(props: {
   onSessionLoaded: (session: MeResponse) => void;
-  onNavigate: (view: 'executies' | 'goedkeuringen' | 'koppelingen') => void;
+  onNavigate: (view: 'executies' | 'goedkeuringen' | 'koppelingen' | 'facturatie') => void;
 }): JSX.Element {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<MeResponse>('/api/auth/me') });
   const roi = useQuery({ queryKey: ['roi', 30], queryFn: () => api<RoiSummary>('/api/roi?days=30') });
@@ -35,6 +35,12 @@ export function Overview(props: {
     queryFn: () => api<Approval[]>('/api/approvals?status=pending&limit=5'),
     refetchInterval: 30_000,
   });
+  /**
+   * Wie zich net heeft aangemeld, heeft nog geen pakket. De site verwijst hem
+   * hierheen; zonder deze stap eindigt de aanmelding in een dashboard zonder
+   * vervolgstap, en weet niemand dat er nog iets gekozen moet worden.
+   */
+  const subscription = useQuery({ queryKey: ['billing-subscription'], queryFn: fetchSubscription, retry: false });
 
   const session = me.data;
   useEffect(() => {
@@ -61,8 +67,24 @@ export function Overview(props: {
   // waar hij toch niets aan kan veranderen.
   const maySeeConnections = (session?.scopes ?? []).includes('credentials:read');
 
+  const role = session?.role ?? '';
+  const needsPlan =
+    (role === 'owner' || role === 'admin') &&
+    subscription.isSuccess &&
+    subscription.data.subscription === null;
+
   return (
     <>
+      {needsPlan && (
+        <div className="alert info" role="status">
+          <strong>Kies nog een pakket.</strong> U kunt alles al gebruiken; zodra u een pakket kiest gaat het verbruik
+          van deze maand mee in de eerste factuur.{' '}
+          <button type="button" className="btn small" onClick={() => props.onNavigate('facturatie')}>
+            Pakketten bekijken
+          </button>
+        </div>
+      )}
+
       {failures > 0 && (
         <div className="alert" role="status">
           {failures === 1
