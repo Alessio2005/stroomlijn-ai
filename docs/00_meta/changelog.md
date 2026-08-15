@@ -1,0 +1,143 @@
+---
+title: Documentation Changelog
+status: active
+owner: documentation
+last_updated: 2026-08-11
+---
+
+# Changelog
+
+## 2026-08-12 — Phase 3.4–3.18: the reconciliation core exists
+
+**Added** `packages/finance/` — the domain core that CRIT-01 said was missing.
+Six modules, dependent on nothing: `money` (integer minor units + ISO-4217),
+`canonical` (channel-agnostic model), `matching` (named rules, **no confidence
+score**), `exceptions` (21 coded types), `policy` (defaults to *require approval*),
+`execution` (policy → revalidate → idempotency → write → audit).
+
+**Added** migration 006 (11 financial tables, RLS + FORCE on all) and 007
+(hardening). **Added** `docs/04_technical/reconciliation_engine.md`,
+`phase3_gap_analysis.md` and `phase3_final_report.md`.
+
+**Tests: 452 → 581, all passing, no regressions.** Verified against PostgreSQL 18.4:
+migrations from empty, typecheck clean across 5 workspaces, cross-tenant isolation on
+every financial table, dashboard builds.
+
+**Fixed MED-03** — `audit_log` now has a 24-month `retain_until` plus
+`purge_expired_audit_log()`. **Fixed MED-04** — `expire_stale_approvals()` actually
+expires approvals; `expires_at` had existed with nothing acting on it.
+
+**Fixed HIGH-02** — removed or qualified across 7 website pages: "90%+ minder fouten",
+"5–20 uur/wk", "AVG & EU AI Act: geregeld", "AVG-proof", and the outdated "gefaseerde
+invoering (2025–2027)" (Article 50 has applied since 2026-08-02; Annex III deferred to
+2027-12-02, Annex I to 2028-08-02 — SRC-008).
+
+**Fixed a decision-register collision.** `pricing_decisions.md` had assigned new
+decisions to `DEC-006`, `DEC-007` and `DEC-008`, IDs already taken in `decisions.md`.
+`DEC-006` meant three different things across four documents marked
+`source_of_truth: true`, and `DEC-008` was both an OPEN question and a DECIDED
+positioning. Renumbered to **DEC-013** (pricing), **DEC-014** (wedge), **DEC-015**
+(positioning), with a collision table in `decisions.md`.
+
+**Founder decision — DEC-014.** Payment chain first; the sales channel is a pluggable
+dimension. The founder confirmed planned expansion to **Amazon and bol.com**, which
+makes channel-agnosticism a requirement rather than a preference: no provider name
+appears in the canonical core, and an `Order` is optional throughout.
+
+**Two bugs found by the new tests:**
+- `CHECK (array_length(rules,1) >= 1)` constrained nothing — `array_length` returns
+  NULL on an empty array and a CHECK only fails on FALSE. A match with no stated
+  reason was insertable. Now `cardinality(rules) >= 1`.
+- Blanket `FORCE ROW LEVEL SECURITY` dropped 49 tests, and the tests were right:
+  every inbound webhook is cross-tenant at arrival, so the tenant must be looked up
+  before a context can exist. FORCE applies to the financial tables only; the reason
+  is recorded in migration 007 rather than left to be rediscovered.
+
+**Deliberately not done:** the prices in `004_billing.sql` and on the website still
+say €750/€1,500/€2,500. Changing them before the G0 pricing test would swap one
+untested guess for another.
+
+**Phase 3 is not marked DONE.** See `phase3_final_report.md` §5.
+
+## 2026-08-12 — Phase 3.1/3.2: claims re-executed against the code
+
+**Added:** `00_meta/phase3_gap_analysis.md` — gap analysis and architecture
+health report, built by running the build rather than reading about it.
+
+**Verified by execution** (clean Linux tree, `npm ci`, PostgreSQL 18.4):
+typecheck clean across 4 workspaces · **452/452 tests pass**, 0 skipped ·
+5 migrations apply from empty · RLS enabled with ≥1 policy on **21/21**
+tenant-owned tables · 10/10 cross-tenant isolation tests · dashboard builds.
+Every executable technical claim in `current_state.md` held.
+
+**Corrected three stale numbers** that nobody had re-measured: test count was
+documented as 436 (`current_state.md`) and 235 (`ci.yml`) — both are **452**;
+LOC was documented as ~57,000 — measured **38,451**.
+
+**New finding — the shipped prices are the retired ones.** DEC-002 was retired
+in favour of DEC-006 (€99/€199/€399 per *order*), but `004_billing.sql` still
+seeds €750/€1.500/€2.500 billed per *execution*, and all seven website pages
+still quote the old figures. HIGH-01's conclusion ("the shipped prices are
+canonical") is superseded and has been marked as such.
+
+**Confirmed CRIT-01 in code, not just in prose:** zero files match `shopify`,
+`reconcil`, `canonical`, `payout`, `settlement`, `minor_unit`; zero occurrences
+of `PolicyEngine`, `ActionValidator`, `ExecutionEngine`, `IdempotencyGuard`.
+
+**New observation:** `FORCE ROW LEVEL SECURITY` is not set on any table.
+Isolation currently rests on the non-owner application role plus the boot-time
+`assertRowLevelSecurity()` check — sound, verified working, but one migration
+would move the guarantee from runtime into the schema.
+
+**Recorded a false alarm:** typechecking the Windows-mounted working copy
+directly fails with ~30 `TS2307` errors because the npm workspace symlinks are
+unreadable across the mount. Not a code defect.
+
+**Not done, deliberately:** Phase 3.4–3.18. Seven of eight remaining blockers are
+founder decisions or founder admin, and Phase 3.5 (Shopify) is blocked on the
+still-pending DEC-007. Raised rather than assumed — gap analysis §6.
+
+## 2026-08-11 — Knowledge base rebuilt from scratch
+
+**Rebuilt.** Nine documents and three PDFs replaced by a canonical structure of
+domain-scoped documents with one source of truth per topic.
+
+**Added:** `00_meta` (inventory, sources, assumptions, open questions, decisions,
+audit, glossary, current state, changelog, audit report); `01_company` …
+`11_roadmap`; `/AGENTS.md` at the repository root.
+
+**Deleted** (recoverable at `git show b798708:<path>`): `Bedrijfsplan_Stroomlijn_AI.pdf`,
+`GO_TO_MARKET_AUDIT.md`, `Stroomlijn-platform-strategisch-advies.md`,
+`MIGRATION_REPORT.md`, `NAAR_PRODUCTIE.md`, `CONNECTOREN_ONDERZOEK.md`,
+`WORKFLOW_ENGINE.md`, `docs/README.md`, `stroomlijn-ai-enterprise-architecture.pdf`.
+
+**Preserved in `99_archive/`** because they were never committed to git and
+deletion would be irreversible: `Managementsamenvatting.pdf`,
+`stroomlijn_ai_production_ready_agent_roadmap.md`.
+
+**Decisions recorded:** DEC-001 … DEC-007; DEC-008 … DEC-012 opened.
+
+**Findings:** 4 CRITICAL, 6 HIGH, 8 MEDIUM, 5 LOW — see `audit.md`.
+
+**Research:** 14 sources registered; 6 previously-cited claims could not be
+verified and are marked as such, including the "€230bn" and
+"digital transformation market" figures.
+
+**Corrections to previously documented facts:**
+- EU AI Act timeline was outdated — Annex III high-risk deferred to 2027-12-02; Article 50 in force since 2026-08-02.
+- No Dutch B2B e-invoicing mandate exists; ViDA cross-border reporting starts 2030-07-01.
+- NL business counts in both business plans conflict with each other and with CBS.
+- Every gap listed as blocking in the 2026-08-06 go-to-market audit (email, 2FA, CI, backups, scheduler, team UI, templates) has since been shipped.
+
+---
+
+## How to update this knowledge base
+
+1. Find the canonical document for the topic. If two documents cover it, one of them is wrong — fix that first.
+2. Check whether the change contradicts a `DEC-`. If so, add a superseding decision; never edit the old one.
+3. Update the canonical document and its `last_updated`.
+4. Update `assumptions.md` if evidence changed a confidence level.
+5. Update `open_questions.md` if a question was answered.
+6. Update `current_state.md` if the phase, priorities or blockers moved.
+7. Add a line here.
+8. Mark anything that is no longer true as `DEPRECATED` rather than deleting it silently.

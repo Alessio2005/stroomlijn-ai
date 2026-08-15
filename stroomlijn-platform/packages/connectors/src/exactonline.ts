@@ -122,6 +122,150 @@ function parseAccount(payload: unknown): ExactOnlineAccount {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Openstaande posten en bankboekingen                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Een openstaande debiteurenpost.
+ *
+ * `amount` is wat er nog openstaat — niet het oorspronkelijke factuurbedrag.
+ * Exact noemt dat veld verwarrend genoeg gewoon `Amount` op deze resource.
+ */
+export interface ExactOnlineReceivable {
+  readonly id: string;
+  readonly invoiceNumber: string | undefined;
+  readonly entryNumber: string | undefined;
+  readonly accountId: string | undefined;
+  readonly accountCode: string | undefined;
+  readonly accountName: string | undefined;
+  /** Openstaand bedrag in de valuta van de administratie. */
+  readonly amount: number | undefined;
+  /** Bedrag dat onderweg is (bijv. een incasso in behandeling). */
+  readonly amountInTransit: number | undefined;
+  readonly currency: string | undefined;
+  readonly description: string | undefined;
+  /** Het referentieveld dat de klant meegaf. Vaak het enige aanknopingspunt. */
+  readonly yourRef: string | undefined;
+  readonly invoiceDate: string | undefined;
+  readonly dueDate: string | undefined;
+  readonly journalCode: string | undefined;
+}
+
+export interface ExactOnlineBankEntryLineInput {
+  /** Grootboekrekening; verplicht wanneer er geen relatie aan hangt. */
+  readonly glAccount?: string;
+  /** De relatie (debiteur) waar deze regel bij hoort. */
+  readonly account?: string;
+  /**
+   * Bedrag in de valuta van de administratie. Positief = bij, negatief = af.
+   *
+   * Let op: dit is een `number` omdat Exact's JSON het zo verlangt. Het is de
+   * **enige** plek in de keten waar een bedrag geen `Money` is, en de omzetting
+   * gebeurt vlak vóór verzending in de ingestielaag — nooit in domeinlogica.
+   */
+  readonly amountDC: number;
+  readonly description: string;
+  readonly date: string;
+  /** Documentnummer waar deze regel naar verwijst, wanneer bekend. */
+  readonly document?: string;
+}
+
+export interface ExactOnlineBankEntryInput {
+  /** Het dagboek van de bankrekening. */
+  readonly journalCode: string;
+  readonly bankEntryLines: readonly ExactOnlineBankEntryLineInput[];
+  readonly reportingYear?: number;
+  readonly reportingPeriod?: number;
+}
+
+export interface ExactOnlineBankEntry {
+  readonly entryId: string;
+  readonly entryNumber: number | undefined;
+  readonly journalCode: string | undefined;
+  readonly financialYear: number | undefined;
+  readonly financialPeriod: number | undefined;
+  readonly status: number | undefined;
+}
+
+export interface ExactOnlineBankEntryLine {
+  readonly id: string;
+  readonly entryId: string | undefined;
+  readonly description: string | undefined;
+  readonly amountDC: number | undefined;
+  readonly amountFC: number | undefined;
+  readonly currency: string | undefined;
+  readonly date: string | undefined;
+  readonly document: string | undefined;
+}
+
+function parseReceivable(payload: unknown): ExactOnlineReceivable {
+  const row = expectObject(CONNECTOR, payload, '$.receivable');
+  const invoiceNumber = optionalNumber(row, 'InvoiceNumber');
+  return {
+    id: optionalString(row, 'Id') ?? optionalString(row, 'HID') ?? '',
+    invoiceNumber: invoiceNumber === undefined ? optionalString(row, 'InvoiceNumber') : String(invoiceNumber),
+    entryNumber: optionalString(row, 'EntryNumber') ?? optionalNumber(row, 'EntryNumber')?.toString(),
+    accountId: optionalString(row, 'AccountId'),
+    accountCode: optionalString(row, 'AccountCode')?.trim(),
+    accountName: optionalString(row, 'AccountName'),
+    amount: optionalNumber(row, 'Amount'),
+    amountInTransit: optionalNumber(row, 'AmountInTransit'),
+    currency: optionalString(row, 'CurrencyCode'),
+    description: optionalString(row, 'Description'),
+    yourRef: optionalString(row, 'YourRef'),
+    invoiceDate: optionalString(row, 'InvoiceDate'),
+    dueDate: optionalString(row, 'DueDate'),
+    journalCode: optionalString(row, 'JournalCode')?.trim(),
+  };
+}
+
+function parseBankEntry(row: JsonObject): ExactOnlineBankEntry {
+  return {
+    entryId: optionalString(row, 'EntryID') ?? '',
+    entryNumber: optionalNumber(row, 'EntryNumber'),
+    journalCode: optionalString(row, 'JournalCode')?.trim() ?? optionalString(row, 'Journal')?.trim(),
+    financialYear: optionalNumber(row, 'FinancialYear'),
+    financialPeriod: optionalNumber(row, 'FinancialPeriod'),
+    status: optionalNumber(row, 'Status'),
+  };
+}
+
+function parseBankEntryLine(row: JsonObject): ExactOnlineBankEntryLine {
+  return {
+    id: optionalString(row, 'ID') ?? '',
+    entryId: optionalString(row, 'EntryID'),
+    description: optionalString(row, 'Description'),
+    amountDC: optionalNumber(row, 'AmountDC'),
+    amountFC: optionalNumber(row, 'AmountFC'),
+    currency: optionalString(row, 'Currency')?.trim(),
+    date: optionalString(row, 'Date'),
+    document: optionalString(row, 'Document'),
+  };
+}
+
+/**
+ * Zet onze invoer om naar Exact's verwachte vorm.
+ *
+ * Exact wil geneste regels onder `BankEntryLines` en verlangt bij een POST dat
+ * de regels als array meekomen — niet als OData-deferred verwijzing.
+ */
+function toBankEntryPayload(entry: ExactOnlineBankEntryInput): Record<string, unknown> {
+  return {
+    JournalCode: entry.journalCode,
+    ...(entry.reportingYear === undefined ? {} : { ReportingYear: entry.reportingYear }),
+    ...(entry.reportingPeriod === undefined ? {} : { ReportingPeriod: entry.reportingPeriod }),
+    BankEntryLines: entry.bankEntryLines.map((line) => ({
+      ...(line.glAccount === undefined ? {} : { GLAccount: line.glAccount }),
+      ...(line.account === undefined ? {} : { Account: line.account }),
+      ...(line.document === undefined ? {} : { Document: line.document }),
+      AmountDC: line.amountDC,
+      Description: line.description,
+      Date: line.date,
+    })),
+  };
+}
+
 function parseDivision(payload: unknown): ExactOnlineDivision {
   const row = expectObject(CONNECTOR, payload, '$.division');
   const code = optionalNumber(row, 'Code');
@@ -266,6 +410,155 @@ export class ExactOnlineConnector {
         parse,
       }),
     );
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /*  Openstaande posten                                                       */
+  /* ------------------------------------------------------------------------ */
+
+  /**
+   * Openstaande debiteurenposten uit `read/financial/ReceivablesList`.
+   *
+   * Waarom dit endpoint en niet de facturen zelf: **de betaalstatus staat niet
+   * op het factuurobject.** Een factuur ophalen vertelt je wel het bedrag, maar
+   * niet wat er nog van openstaat, en dat laatste is precies waarop
+   * gereconcilieerd wordt — bij een deels betaalde factuur hoort een betaling
+   * bij het restant en niet bij het oorspronkelijke bedrag.
+   *
+   * `AmountDC` is het bedrag in de valuta van de administratie, `AmountFC` in de
+   * valuta van de factuur. Wij lezen beide: een post in een vreemde valuta die
+   * we als euro's zouden boeken is een fout die pas bij de jaarrekening opvalt.
+   */
+  async listReceivables(options: ExactOnlineQueryOptions = {}): Promise<ExactOnlineReceivable[]> {
+    const rows = await this.query('read/financial/ReceivablesList', {
+      select: options.select ?? [
+        'HID',
+        'InvoiceNumber',
+        'AccountCode',
+        'AccountName',
+        'AccountId',
+        'Amount',
+        'AmountInTransit',
+        'CurrencyCode',
+        'Description',
+        'DueDate',
+        'EntryNumber',
+        'InvoiceDate',
+        'Id',
+        'Journal',
+        'JournalCode',
+        'YourRef',
+      ],
+      ...options,
+    });
+    return rows.map(parseReceivable);
+  }
+
+  /** Eén openstaande post op factuurnummer. Voor hervalidatie vlak vóór boeken. */
+  async findReceivableByInvoiceNumber(invoiceNumber: string): Promise<ExactOnlineReceivable | undefined> {
+    const numeric = Number(invoiceNumber);
+    // `InvoiceNumber` is numeriek in Exact; een niet-numerieke invoer zou een
+    // OData-fout geven en niet "niet gevonden". Dat onderscheid is belangrijk:
+    // "niet gevonden" betekent hervalidatie faalt, een fout betekent opnieuw
+    // proberen. Ze door elkaar halen boekt op een verkeerd moment.
+    if (!Number.isInteger(numeric)) {
+      throw new ConnectorError(
+        CONNECTOR,
+        'validation',
+        `Factuurnummer "${invoiceNumber}" is niet numeriek; ReceivablesList filtert op een numeriek InvoiceNumber.`,
+      );
+    }
+    const rows = await this.listReceivables({
+      filter: `InvoiceNumber eq ${numeric}`,
+      top: 2,
+      maxPages: 1,
+    });
+    // Twee posten met hetzelfde factuurnummer is geen "pak de eerste": het is
+    // een situatie die een mens moet zien.
+    if (rows.length > 1) {
+      throw new ConnectorError(
+        CONNECTOR,
+        'validation',
+        `Factuurnummer ${numeric} levert ${rows.length} openstaande posten op. ` +
+          `Kiezen zou raden zijn met echt geld.`,
+      );
+    }
+    return rows[0];
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /*  Bankboekingen — de eerste schrijfactie                                   */
+  /* ------------------------------------------------------------------------ */
+
+  /**
+   * Maakt een bankboeking aan (`financialtransaction/BankEntries`).
+   *
+   * Waarom dit de eerste schrijfactie is en niet het afletteren zelf: de REST-API
+   * van Exact kent **geen endpoint om een betaling tegen een openstaande post af
+   * te letteren**. Dat kan alleen via de oudere XML-API met `MatchSets`. Zie
+   * ADR-P4-002 — dat is een bewuste beperking van deze fase en geen omissie.
+   *
+   * Wat hier wél gebeurt is de boeking die de boekhouder anders met de hand
+   * intikt: de uitbetaling van de PSP als bankregel, gesplitst over de posten
+   * waar hij uit bestaat.
+   *
+   * De `Idempotency-Key`-header wordt meegestuurd, maar Exact belooft er niets
+   * over. De echte bescherming tegen een dubbele boeking is daarom het
+   * teruglezen via `findBankEntryByReference` vóórdat er opnieuw geprobeerd
+   * wordt — nooit blind herhalen.
+   */
+  async createBankEntry(
+    entry: ExactOnlineBankEntryInput,
+    idempotencyKey?: string,
+  ): Promise<ExactOnlineBankEntry> {
+    if (entry.bankEntryLines.length === 0) {
+      throw new ConnectorError(CONNECTOR, 'validation', 'Een bankboeking zonder regels heeft geen betekenis.');
+    }
+    const parse = (payload: unknown): ExactOnlineBankEntry =>
+      parseBankEntry(expectObject(CONNECTOR, unwrap(payload), '$.d'));
+
+    return withIdempotency(this.idempotency, 'exactonline.bank_entry', idempotencyKey, parse, () =>
+      this.client.request({
+        method: 'POST',
+        path: `/api/v1/${this.division}/financialtransaction/BankEntries`,
+        headers: { accept: 'application/json' },
+        body: { kind: 'json', value: toBankEntryPayload(entry) },
+        ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+        acceptedStatus: [200, 201],
+        parse,
+      }),
+    );
+  }
+
+  /** Eén bankboeking op id. */
+  async getBankEntry(id: string): Promise<ExactOnlineBankEntry | undefined> {
+    const rows = await this.query('financialtransaction/BankEntries', {
+      select: ['EntryID', 'EntryNumber', 'Journal', 'JournalCode', 'FinancialYear', 'FinancialPeriod', 'Status'],
+      filter: `EntryID eq guid'${id.replace(/'/g, "''")}'`,
+      top: 1,
+      maxPages: 1,
+    });
+    const row = rows[0];
+    return row === undefined ? undefined : parseBankEntry(expectObject(CONNECTOR, row, '$.bankEntry'));
+  }
+
+  /**
+   * Zoekt een bankboeking op de omschrijving die wij meegaven.
+   *
+   * Dit is het terugleespad na een `indeterminate` uitkomst: we weten niet of de
+   * boeking is aangekomen, dus we kíjken in plaats van te gokken. De omschrijving
+   * draagt daarom onze idempotentiesleutel — dat is het enige kenmerk dat wij
+   * bepalen en dat Exact ongewijzigd bewaart.
+   */
+  async findBankEntryLinesByDescription(description: string): Promise<readonly ExactOnlineBankEntryLine[]> {
+    const escaped = description.replace(/'/g, "''");
+    const rows = await this.query('financialtransaction/BankEntryLines', {
+      select: ['ID', 'EntryID', 'Description', 'AmountDC', 'AmountFC', 'Currency', 'Date', 'Document'],
+      filter: `Description eq '${escaped}'`,
+      top: 10,
+      maxPages: 1,
+    });
+    return rows.map((row) => parseBankEntryLine(expectObject(CONNECTOR, row, '$.bankEntryLine')));
   }
 
   /** Exact levert `__next` als absolute URL; wij hebben een pad nodig. */

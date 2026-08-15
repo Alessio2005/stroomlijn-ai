@@ -28,13 +28,15 @@
     "build:web": "npm run build -w @stroomlijn/web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "finance:preflight": "tsx apps/server/src/finance/preflight.ts"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.3",
     "@types/node": "^22.10.2",
+    "embedded-postgres": "18.4.0-beta.17",
     "jsdom": "^26.1.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

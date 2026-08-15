@@ -6,8 +6,8 @@
 #   docker compose run --rm control-plane npm run db:prepare
 #   docker compose up -d
 #
-# Zie NAAR_PRODUCTIE.md voor de volledige volgorde, inclusief de stappen die u
-# zelf bij DNS en Stripe moet zetten.
+# Zie docs/08_operations/implementation.md voor de volledige volgorde, inclusief
+# de stappen die u zelf bij DNS en Stripe moet zetten.
 #
 # Let op de rolscheiding bij PostgreSQL: de applicatie verbindt als
 # `stroomlijn_cp`, een rol zónder BYPASSRLS die de tabellen niet bezit. Dat is
@@ -18,7 +18,7 @@ name: stroomlijn
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres

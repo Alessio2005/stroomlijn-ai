@@ -98,6 +98,45 @@ export class Database {
   }
 
   /**
+   * Draait `fn` met de bevoegdheid om de wachtrij tenant-overstijgend te lezen.
+   *
+   * Dit is de enige manier om aan `job_queue` en `sync_schedule` te komen zonder
+   * tenant-context, en het bestaat omdat een worker per definitie niet weet
+   * welke tenant werk heeft.
+   *
+   * Waarom niet gewoon `withSystem`: op deze twee tabellen staat
+   * `FORCE ROW LEVEL SECURITY`, en FORCE bindt óók de eigenaar aan de policies.
+   * Zonder tenant-context leverde dat nul rijen op — de worker kon dus nooit
+   * iets claimen. Dat is niet theoretisch: een integratietest tegen een echte
+   * PostgreSQL ving het, nadat het met nagebootste opslag onzichtbaar was
+   * gebleven. Zie migratie 009.
+   *
+   * De vlag is transaction-local (`set_config(..., true)`), dus hij verdwijnt
+   * bij commit of rollback en reist nooit mee met een hergebruikte
+   * poolverbinding. Er wordt bewust géén tenant gezet: dat is precies het
+   * verschil met `withTenant`, en het maakt in een policy zichtbaar welke van de
+   * twee je bent.
+   *
+   * **Gebruik dit alleen voor het claimen en afronden van werk.** Alles wat
+   * daarna met de gegevens van één tenant gebeurt, hoort binnen `withTenant`.
+   */
+  async withQueueWorker<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    const client = await this.appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT set_config($1, $2, true)', ['app.queue_worker', 'on']);
+      const result = await fn(wrap(client));
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
    * Tenant-overstijgende operatie als eigenaar. Gebruik dit uitsluitend voor
    * inloggen (e-mail → tenant) en tenant-provisioning.
    */

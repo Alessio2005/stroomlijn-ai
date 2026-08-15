@@ -43,11 +43,21 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  // Niet ingericht is geen storing en zeker geen reden om te stoppen: het
+  // platform draait dan op zijn eigen motor. Het hoort alleen zichtbaar te zijn.
   const engine = await services.n8n.health();
-  if (engine.ok) {
-    app.log.info({ engine: config.n8nBaseUrl }, 'executiemotor bereikbaar');
+  if (!engine.configured) {
+    app.log.info(
+      { engine: 'n8n', status: 'not_configured' },
+      'executiemotor n8n niet ingericht — zet STROOMLIJN_N8N_API_KEY om hem te gebruiken (npm run n8n:apikey)',
+    );
+  } else if (engine.ok) {
+    app.log.info({ engine: config.n8nBaseUrl, status: 'ok' }, 'executiemotor bereikbaar');
   } else {
-    app.log.warn({ engine: config.n8nBaseUrl, detail: engine.detail }, 'executiemotor nu niet bereikbaar');
+    app.log.warn(
+      { engine: config.n8nBaseUrl, status: 'failing', detail: engine.detail },
+      'executiemotor nu niet bereikbaar',
+    );
   }
 
   if (config.schedulerEnabled) {
@@ -62,9 +72,26 @@ async function main(): Promise<void> {
     app.log.warn('scheduler staat uit; verbruik wordt niet geteld (STROOMLIJN_SCHEDULER_ENABLED)');
   }
 
+  // De financiële keten draait mee met dezelfde schakelaar. Bewust samen: een
+  // worker zonder scheduler doet niets, en een scheduler zonder worker vult
+  // alleen de wachtrij.
+  if (config.schedulerEnabled) {
+    services.syncScheduler.start();
+    services.worker.start();
+    app.log.info('reconciliatie actief — synchronisatie ingepland en de worker draait');
+  } else {
+    app.log.warn('reconciliatie staat uit; er wordt niets gesynchroniseerd of geboekt');
+  }
+
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'afsluiten');
     services.scheduler.stop();
+    services.syncScheduler.stop();
+    // Wachten tot de lopende job klaar is. Een worker die middenin een boeking
+    // wordt afgekapt laat een onbekende toestand achter bij de leverancier —
+    // precies wat `indeterminate` moet voorkomen, dus dat wil je niet zelf
+    // veroorzaken bij een herstart.
+    await services.worker.stop();
     await app.close();
     await services.database.close();
     // Meldingen die nog in de wachtrij staan alsnog versturen; juist de fout

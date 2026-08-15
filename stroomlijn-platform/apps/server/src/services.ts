@@ -9,6 +9,10 @@ import { N8nClient } from './n8n/client.js';
 import { OAuthManager } from './oauth/manager.js';
 import { Authenticator } from './auth/context.js';
 import { CredentialVault } from './security/vault.js';
+import { DatabaseConnectorFactory } from './finance/connectorFactory.js';
+import { SyncScheduler } from './finance/scheduler.js';
+import { Worker } from './finance/worker.js';
+import { financeHandlers } from './finance/jobs.js';
 
 /**
  * De onderdelen waar de routes op leunen, één keer opgebouwd en doorgegeven.
@@ -33,6 +37,12 @@ export interface Services {
   readonly stripe: StripeClient | undefined;
   /** Telt verbruik en meldt het; zie `billing/scheduler.ts`. */
   readonly scheduler: BillingScheduler;
+  /** Bouwt connectoren uit opgeslagen, versleutelde koppelingsgegevens. */
+  readonly connectors: DatabaseConnectorFactory;
+  /** Zet periodiek synchronisatiewerk klaar; zie `finance/scheduler.ts`. */
+  readonly syncScheduler: SyncScheduler;
+  /** Voert het financiële werk uit. Het enige pad dat naar buiten schrijft. */
+  readonly worker: Worker;
   readonly oauth: OAuthManager;
   readonly authenticator: Authenticator;
   /**
@@ -119,5 +129,31 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     meterEventName: config.stripe?.meterEventName ?? 'stroomlijn_executies',
   });
 
-  return { config, database, vault, n8n, engines, mail, stripe, scheduler, oauth, authenticator, fetch: fetchImpl };
+  // De financiële keten. Deze drie horen bij elkaar en worden hier één keer
+  // opgebouwd: de fabriek maakt adapters uit databasegegevens, de scheduler zet
+  // werk klaar en de worker voert het uit. Zonder alle drie gebeurt er niets —
+  // dat was tot nu toe precies het gat tussen "getest" en "draaiend".
+  const connectors = new DatabaseConnectorFactory({ database, vault, oauth, fetch: fetchImpl });
+  const syncScheduler = new SyncScheduler({ database });
+  const worker = new Worker({
+    db: database,
+    handlers: financeHandlers({ db: database, connectors }),
+  });
+
+  return {
+    config,
+    database,
+    vault,
+    n8n,
+    engines,
+    mail,
+    stripe,
+    scheduler,
+    connectors,
+    syncScheduler,
+    worker,
+    oauth,
+    authenticator,
+    fetch: fetchImpl,
+  };
 }

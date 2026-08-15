@@ -17,6 +17,7 @@
     "@sentry/node": "^10.69.0",
     "@stroomlijn/connectors": "*",
     "@stroomlijn/engine": "*",
+    "@stroomlijn/finance": "*",
     "fastify": "^5.2.0",
     "pg": "^8.13.1",
     "prom-client": "^15.1.3",

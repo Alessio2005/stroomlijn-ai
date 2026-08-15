@@ -58,9 +58,18 @@ export interface N8nWebhookForwardResult {
 export interface N8nClientOptions {
   readonly baseUrl: string;
   readonly webhookBaseUrl: string;
-  readonly apiKey: string;
+  /** `undefined` = niet ingericht; de cliënt weigert dan te praten in plaats van te raden. */
+  readonly apiKey: string | undefined;
   readonly timeoutMs: number;
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
+}
+
+/** Uitkomst van een gezondheidscontrole op de motor. */
+export interface N8nHealth {
+  readonly ok: boolean;
+  readonly detail: string;
+  /** Staat de sleutel ingesteld? Zo niet, dan is `ok` betekenisloos. */
+  readonly configured: boolean;
 }
 
 /** Headers die nooit doorgegeven mogen worden aan de motor. */
@@ -116,7 +125,7 @@ function parseExecution(payload: unknown): N8nExecutionSummary {
 export class N8nClient {
   private readonly baseUrl: string;
   private readonly webhookBaseUrl: string;
-  private readonly apiKey: string;
+  private readonly apiKey: string | undefined;
   private readonly timeoutMs: number;
   private readonly fetchImpl: (input: string, init: RequestInit) => Promise<Response>;
 
@@ -128,15 +137,26 @@ export class N8nClient {
     this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   }
 
-  async health(): Promise<{ readonly ok: boolean; readonly detail: string }> {
+  /** Is er een sleutel? Zonder sleutel is de motor niet ingericht, niet stuk. */
+  get configured(): boolean {
+    return this.apiKey !== undefined;
+  }
+
+  async health(): Promise<N8nHealth> {
+    // Zonder sleutel is er niets om te bereiken. Een netwerkpoging zou hier een
+    // storing melden die er geen is: de motor is niet ingericht.
+    if (this.apiKey === undefined) {
+      return { ok: false, detail: 'niet ingericht — geen STROOMLIJN_N8N_API_KEY', configured: false };
+    }
+
     try {
       const response = await this.fetchImpl(`${this.baseUrl}/healthz`, {
         method: 'GET',
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      return { ok: response.ok, detail: `HTTP ${response.status}` };
+      return { ok: response.ok, detail: `HTTP ${response.status}`, configured: true };
     } catch (error) {
-      return { ok: false, detail: (error as Error).message };
+      return { ok: false, detail: (error as Error).message, configured: true };
     }
   }
 
@@ -268,6 +288,18 @@ export class N8nClient {
     query?: Readonly<Record<string, string | number | boolean | undefined>>,
     body?: unknown,
   ): Promise<unknown> {
+    // Liever hier stoppen dan een header met "undefined" versturen: n8n zou dan
+    // 401 teruggeven en de fout zou lijken op een verkeerde sleutel in plaats
+    // van een ontbrekende.
+    if (this.apiKey === undefined) {
+      throw new N8nError(
+        'De executiemotor is niet ingericht: STROOMLIJN_N8N_API_KEY ontbreekt. ' +
+          'Maak een sleutel aan met `npm run n8n:apikey`.',
+        503,
+        '',
+      );
+    }
+
     const url = new URL(`${this.baseUrl}/api/v1${path}`);
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value === undefined) continue;

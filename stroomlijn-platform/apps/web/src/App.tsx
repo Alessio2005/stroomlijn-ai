@@ -26,6 +26,8 @@ import { Workflows } from './views/Workflows.js';
 import { WorkflowEditor } from './views/WorkflowEditor.js';
 import { Executions } from './views/Executions.js';
 import { Approvals } from './views/Approvals.js';
+import { Exceptions } from './views/Exceptions.js';
+import { ReconciliationSetup } from './views/ReconciliationSetup.js';
 import { Connections } from './views/Connections.js';
 import { SystemStatus } from './views/SystemStatus.js';
 import { Spinner } from './components/ui.js';
@@ -46,6 +48,8 @@ export type ViewId =
   | 'overzicht'
   | 'workflows'
   | 'executies'
+  | 'uitzonderingen'
+  | 'reconciliatie-setup'
   | 'goedkeuringen'
   | 'koppelingen'
   | 'templates'
@@ -89,6 +93,24 @@ const VIEWS: readonly ViewDefinition[] = [
     scope: 'workflows:read',
   },
   { id: 'executies', path: '/executies', label: 'Executies', title: 'Executies', icon: <IconPulse />, scope: 'executions:read' },
+  {
+    // Staat bewust vóór 'Goedkeuringen': volgens DEC-015 is dit het product en
+    // niet een bijlage bij de reconciliatie.
+    id: 'uitzonderingen',
+    path: '/uitzonderingen',
+    label: 'Uitzonderingen',
+    title: 'Uitzonderingen',
+    icon: <IconCheck />,
+    scope: 'approvals:read',
+  },
+  {
+    id: 'reconciliatie-setup',
+    path: '/reconciliatie',
+    label: 'Reconciliatie instellen',
+    title: 'Reconciliatie instellen',
+    icon: <IconLink />,
+    scope: 'credentials:read',
+  },
   {
     id: 'goedkeuringen',
     path: '/goedkeuringen',
@@ -389,6 +411,8 @@ export function App(): JSX.Element {
                   <Workflows onOpenEditor={(id) => navigate(`/workflows/${id ?? 'nieuw'}`)} />
                 )}
                 {active?.id === 'executies' && <Executions />}
+                {active?.id === 'uitzonderingen' && <Exceptions />}
+                {active?.id === 'reconciliatie-setup' && <ReconciliationSetup />}
                 {active?.id === 'goedkeuringen' && <Approvals />}
                 {active?.id === 'koppelingen' && <Connections />}
                 {active?.id === 'templates' && (

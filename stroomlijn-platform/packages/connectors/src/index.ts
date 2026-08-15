@@ -126,10 +126,15 @@ export {
   isExactOnlineRow,
   readExactRateLimit,
   type ExactOnlineAccount,
+  type ExactOnlineBankEntry,
+  type ExactOnlineBankEntryInput,
+  type ExactOnlineBankEntryLine,
+  type ExactOnlineBankEntryLineInput,
   type ExactOnlineConnectorOptions,
   type ExactOnlineDivision,
   type ExactOnlineMe,
   type ExactOnlineQueryOptions,
+  type ExactOnlineReceivable,
 } from './exactonline.js';
 
 export {
@@ -146,6 +151,26 @@ export {
   type MolliePaymentLinkInput,
   type MollieWebhookBody,
 } from './mollie.js';
+
+export {
+  MollieSettlementsConnector,
+  MollieThrottle,
+  classifyMollieFailure,
+  parseMollieRateLimit,
+  parseMollieSettlement,
+  type MollieAmountDto,
+  type MollieFailure,
+  type MollieFailureClass,
+  type MolliePage,
+  type MollieRateLimit,
+  type MollieSettlement,
+  type MollieSettlementChargeback,
+  type MollieSettlementPayment,
+  type MollieSettlementRefund,
+  type MollieSettlementStatus,
+  type MollieSettlementsOptions,
+  type MollieThrottleOptions,
+} from './mollieSettlements.js';
 
 export {
   KVK_API_BASE_URL,

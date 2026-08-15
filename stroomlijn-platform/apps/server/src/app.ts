@@ -13,6 +13,8 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerBillingRoutes } from './routes/billing.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerCollaborationRoutes } from './routes/approvals.js';
+import { registerReconciliationRoutes } from './routes/reconciliation.js';
+import { registerReconciliationSetupRoutes } from './routes/reconciliationSetup.js';
 import { registerConnectorRoutes } from './routes/connectors.js';
 import { registerInternalRoutes } from './routes/internal.js';
 import { registerSecretRoutes } from './routes/secrets.js';
@@ -191,6 +193,8 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
   registerConnectorRoutes(app, services);
   registerWebhookRoutes(app, services);
   registerCollaborationRoutes(app, services);
+  registerReconciliationRoutes(app, services);
+  registerReconciliationSetupRoutes(app, services);
   registerInternalRoutes(app, services);
 
   await app.ready();

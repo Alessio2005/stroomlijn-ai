@@ -13,7 +13,7 @@
 #     runtime-afhankelijkheden van apps/server, niet bij de dev-tools.
 #  2. **De migraties gaan mee.** Zonder infra/db/migrations kan het draaiende
 #     image zijn eigen database niet klaarzetten, en dat is precies wat je bij
-#     een deploy wil kunnen doen (zie NAAR_PRODUCTIE.md).
+#     een deploy wil kunnen doen (zie docs/08_operations/implementation.md).
 
 FROM node:22-alpine AS deps
 WORKDIR /app
@@ -25,6 +25,11 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/engine/package.json packages/engine/
 COPY packages/connectors/package.json packages/connectors/
+# Ook al hangt @stroomlijn/finance bewust van niets af: het manifest hoort in
+# deze laag te zitten. Zonder dat bestand komt een toekomstige runtime-afhankelijkheid
+# er niet in, terwijl de cachesleutel van deze laag ongewijzigd blijft — dan
+# breekt het image pas bij het starten, niet bij het bouwen.
+COPY packages/finance/package.json packages/finance/
 
 # --omit=dev laat vite, vitest en de typescript-compiler buiten het image.
 # Wél mét installatiescripts: `tsx` draait op esbuild, en dat pakket zet zijn

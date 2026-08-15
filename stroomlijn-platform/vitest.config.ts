@@ -8,8 +8,11 @@ import { defineConfig } from 'vitest/config';
  * Node; het dashboard heeft een DOM nodig. Dat verschil is een `environment`,
  * geen tweede runner — `npm test` blijft dus alles draaien.
  *
- * Integratietests die een echte PostgreSQL nodig hebben, slaan zichzelf over
- * wanneer `STROOMLIJN_DATABASE_URL` niet is gezet (zie apps/server/test/setup.ts).
+ * Integratietests hebben een echte PostgreSQL nodig. Staat er geen database in
+ * de omgeving, dan start `apps/server/test/global-postgres.ts` er zelf een —
+ * dezelfde versie als in productie, met meegeleverde binaries. Een verse clone
+ * kan daardoor meteen `npm test` draaien, en de integratietests slaan zichzelf
+ * niet langer stilletjes over.
  */
 export default defineConfig({
   test: {
@@ -20,8 +23,10 @@ export default defineConfig({
           name: 'server',
           include: ['packages/*/test/**/*.test.ts', 'apps/server/test/**/*.test.ts'],
           environment: 'node',
+          globalSetup: ['apps/server/test/global-postgres.ts'],
           testTimeout: 30_000,
-          hookTimeout: 60_000,
+          // Ruim: de allereerste run moet een cluster initialiseren en migreren.
+          hookTimeout: 120_000,
           // Eén proces: de integratietests delen één database en zouden elkaar
           // parallel in de weg zitten.
           pool: 'forks',

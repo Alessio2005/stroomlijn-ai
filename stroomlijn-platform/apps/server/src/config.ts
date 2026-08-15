@@ -70,7 +70,18 @@ export interface Config {
     | undefined;
 
   readonly n8nBaseUrl: string;
-  readonly n8nApiKey: string;
+  /**
+   * `undefined` betekent: de n8n-motor is niet ingericht.
+   *
+   * Dat is een geldige stand. Het platform heeft een eigen executiemotor, en
+   * n8n is de tweede — een deployment die alleen de eigen motor gebruikt hoort
+   * gewoon te kunnen starten. De sleutel is bovendien het enige geheim dat
+   * niemand kan verzinnen: hij wordt ín n8n aangemaakt, dus hem verplicht
+   * stellen bij het opstarten maakt van de eerste deploy een kip-en-ei-vraag.
+   * Zonder sleutel meldt de diepe gezondheidscontrole `not_configured` en telt
+   * de motor niet mee in het eindoordeel.
+   */
+  readonly n8nApiKey: string | undefined;
   readonly n8nWebhookBaseUrl: string;
   readonly n8nRequestTimeoutMs: number;
   /** Gedeeld geheim waarmee n8n-workflows bij het Control Plane aankloppen. */
@@ -357,7 +368,7 @@ export function loadConfig(env: Env = process.env): Config {
     postmark: parsePostmark(env),
 
     n8nBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_BASE_URL', 'http://127.0.0.1:5678'),
-    n8nApiKey: required(env, 'STROOMLIJN_N8N_API_KEY'),
+    n8nApiKey: optional(env, 'STROOMLIJN_N8N_API_KEY'),
     n8nWebhookBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_WEBHOOK_BASE_URL', 'http://127.0.0.1:5678'),
     n8nRequestTimeoutMs: integer(env, 'STROOMLIJN_N8N_TIMEOUT_MS', 20_000, 1000, 120_000),
     internalToken,

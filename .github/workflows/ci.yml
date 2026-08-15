@@ -1,9 +1,26 @@
 name: CI
 
 # De build moet dezelfde dingen bewijzen als een lokale oplevering:
-# types kloppen, de 235 tests draaien tegen een échte PostgreSQL (want row level
-# security bestaat alleen daar), en het dashboard bouwt. Een groene CI zonder
-# database zou precies het onderdeel overslaan dat de tenant-isolatie draagt.
+# types kloppen, de 716 servertests + 17 webtests draaien tegen een échte
+# PostgreSQL (want row level security bestaat alleen daar), en het dashboard
+# bouwt. Een groene CI zonder database zou precies het onderdeel overslaan dat de
+# tenant-isolatie draagt.
+#
+# Het aantal hierboven is geen decoratie: het is op 2026-08-15 opnieuw gemeten
+# (733 passed, 0 skipped, 45 bestanden: 716 server in 40 bestanden, 17 web in 5)
+# en stond eerder drie keer verkeerd in de documentatie (235 hier, 436 en 452 in
+# current_state.md). Verander het mee als je tests toevoegt.
+#
+# De applicatie verbindt hier bewust als niet-superuser rol. Een eerdere poging
+# met een WASM-PostgreSQL was groen terwijl elke RLS-assertie werd overgeslagen:
+# die engine verbindt altijd als `postgres`, met rolsuper en rolbypassrls op
+# true. Een groene suite op de verkeerde engine is erger dan een rode.
+#
+# Deze workflow zet de database zelf klaar met een service-container. Dat blijft
+# zo, ook nu een verse clone zijn eigen PostgreSQL kan starten via
+# `embedded-postgres` (zie apps/server/test/global-postgres.ts): staan de
+# STROOMLIJN_*_DATABASE_URL's in de omgeving, dan doet die opstelling niets.
+# Zo dekken de twee wegen elkaar af in plaats van dat er één ongetest blijft.
 
 on:
   push:
@@ -67,7 +84,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

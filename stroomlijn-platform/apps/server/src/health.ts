@@ -21,14 +21,30 @@ import type { Services } from './services.js';
 
 export type ComponentId = 'database' | 'rls' | 'engine' | 'queue';
 
+/**
+ * `not_configured` is bewust geen storing.
+ *
+ * Er is verschil tussen "dit onderdeel is stuk" en "dit onderdeel is er niet".
+ * Alleen het eerste vraagt om actie; het tweede is een keuze die iemand gemaakt
+ * heeft. `ok` alleen kan dat verschil niet dragen, vandaar dit veld ernaast.
+ */
+export type ComponentStatus = 'ok' | 'failing' | 'not_configured';
+
 export interface ComponentHealth {
   readonly id: ComponentId;
   readonly label: string;
   readonly ok: boolean;
+  readonly status: ComponentStatus;
   readonly detail: string;
   readonly latencyMs: number | null;
   /** Een onderdeel dat niet is ingericht telt niet mee in het eindoordeel. */
   readonly required: boolean;
+}
+
+/** `ok` en `required` samengevat tot één woord, zodat de UI niet hoeft te rekenen. */
+function statusOf(configured: boolean, ok: boolean): ComponentStatus {
+  if (!configured) return 'not_configured';
+  return ok ? 'ok' : 'failing';
 }
 
 export interface HealthReport {
@@ -37,7 +53,7 @@ export interface HealthReport {
   readonly components: readonly ComponentHealth[];
   /** Platte velden voor bestaande gebruikers van deze route. */
   readonly database: { ok: boolean; detail: string };
-  readonly engine: { ok: boolean; detail: string };
+  readonly engine: { ok: boolean; detail: string; engine: 'n8n'; status: ComponentStatus };
   readonly queue: { ok: boolean; detail: string };
 }
 
@@ -109,10 +125,19 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
     }
   });
 
-  const engineCheck = await timed(async () => {
-    const result = await n8n.health();
-    return { ok: result.ok, detail: result.detail };
-  });
+  // Geen sleutel = geen motor om te bevragen. Dat is dezelfde afweging als bij
+  // Redis hieronder: niet ingericht telt niet mee in het eindoordeel.
+  const engineConfigured = config.n8nApiKey !== undefined;
+  const engineCheck = engineConfigured
+    ? await timed(async () => {
+        const result = await n8n.health();
+        return { ok: result.ok, detail: result.detail };
+      })
+    : // `ok: true` net als bij een niet-ingerichte wachtrij hieronder: een
+      // onderdeel dat er bewust niet is, is geen storing. Het verschil tussen
+      // "in orde" en "niet ingericht" staat in `status`, zodat een monitor die
+      // alleen `ok` leest hier geen loos alarm op geeft.
+      { value: { ok: true, detail: 'niet ingericht — geen STROOMLIJN_N8N_API_KEY' }, ms: 0 };
 
   const queueCheck =
     config.redisUrl === undefined
@@ -124,6 +149,7 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
       id: 'database',
       label: 'PostgreSQL',
       ok: databaseCheck.value.ok,
+      status: statusOf(true, databaseCheck.value.ok),
       detail: databaseCheck.value.detail,
       latencyMs: databaseCheck.ms,
       required: true,
@@ -132,6 +158,7 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
       id: 'rls',
       label: 'Tenant-isolatie',
       ok: rlsCheck.value.ok,
+      status: statusOf(true, rlsCheck.value.ok),
       detail: rlsCheck.value.detail,
       latencyMs: rlsCheck.ms,
       required: true,
@@ -140,14 +167,16 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
       id: 'engine',
       label: 'Executiemotor',
       ok: engineCheck.value.ok,
+      status: statusOf(engineConfigured, engineCheck.value.ok),
       detail: engineCheck.value.detail,
-      latencyMs: engineCheck.ms,
-      required: true,
+      latencyMs: engineConfigured ? engineCheck.ms : null,
+      required: engineConfigured,
     },
     {
       id: 'queue',
       label: 'Redis wachtrij',
       ok: queueCheck.value.ok,
+      status: statusOf(config.redisUrl !== undefined, queueCheck.value.ok),
       detail: queueCheck.value.detail,
       latencyMs: config.redisUrl === undefined ? null : queueCheck.ms,
       required: config.redisUrl !== undefined,
@@ -161,7 +190,12 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
     // De diepe check heette ooit alleen deze twee velden; bestaande scripts en
     // monitors blijven daarop werken.
     database: { ok: rlsCheck.value.ok, detail: rlsCheck.value.detail },
-    engine: { ok: engineCheck.value.ok, detail: engineCheck.value.detail },
+    engine: {
+      ok: engineCheck.value.ok,
+      detail: engineCheck.value.detail,
+      engine: 'n8n',
+      status: statusOf(engineConfigured, engineCheck.value.ok),
+    },
     queue: { ok: queueCheck.value.ok, detail: queueCheck.value.detail },
   };
 }

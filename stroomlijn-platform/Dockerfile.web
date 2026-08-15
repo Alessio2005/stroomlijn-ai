@@ -20,6 +20,13 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/engine/package.json packages/engine/
 COPY packages/connectors/package.json packages/connectors/
+COPY packages/finance/package.json packages/finance/
+
+# Let op: dit is de volledige installatie, inclusief dev-afhankelijkheden, want
+# Vite en TypeScript zitten daar. Daar hangt sinds kort ook `embedded-postgres`
+# in (≈60 MB aan PostgreSQL-binaries voor de tests). Dat kost bouwtijd in deze
+# stap, maar niets in het eindresultaat: het uiteindelijke image is nginx plus
+# de inhoud van `dist`, en deze laag gaat in zijn geheel niet mee.
 RUN npm ci
 
 COPY tsconfig.base.json ./
