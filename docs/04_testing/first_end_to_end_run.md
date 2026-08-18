@@ -1,13 +1,22 @@
 ---
 title: First end-to-end run
-status: BLOCKED on credentials only — the chain is complete and tested end to end
+status: active
 owner: engineering
-last_updated: 2026-08-13
+last_updated: 2026-08-18
+blocked_on: credentials for Mollie and Exact Online
 ---
 
 # First end-to-end run
 
 > **Status: the live run has NOT happened.**
+>
+> *(Front-matter note, 2026-08-18: this document's `status` field used to read
+> "BLOCKED on credentials only — the chain is complete and tested end to end".
+> That is not a status, and worse, it was rendered verbatim into the generated
+> `document_inventory.md`, where a reader saw "complete and tested end to end"
+> with none of the qualification below it. The phrase "tested end to end" is
+> true only of fixtures and a real database schema — never of a real
+> transaction. The claim now lives in the body, where its caveats live too.)*
 >
 > This document exists because Phase 4 requires it, and it records the truth:
 > the chain is built and tested against recorded fixtures and a real database

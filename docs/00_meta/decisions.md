@@ -273,6 +273,43 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
 
 ---
 
+## DEC-018 — Only an exact match is acted on without a human {#dec-018}
+- **Date:** 2026-08-18 · **Status:** DECIDED · **Decided by:** engineering, recorded retroactively
+- **Context:** This rule has governed every automated booking since Phase 3 and
+  was never written down. The Phase 7 audit found it as an *implicit* decision:
+  it lives in `matching.ts:tierFromRules` and `reconcile.ts`, and is discoverable
+  only by reading both. It decides when the product moves money without asking,
+  which makes it the most consequential rule in the system.
+- **The rule:** a match reaches `exact` only with a hard reference **and** an
+  equal amount. Anything else — `high`, `low`, `none` — either raises an
+  exception or produces a proposal that waits for a person. A `high` match with
+  a non-zero difference is recorded as *evidence* of the difference, never as a
+  settlement.
+- **Options considered:**
+  1. Act on `high` as well, since a matching reference is strong evidence.
+  2. Act on `exact` only.
+  3. Make the threshold configurable per tenant.
+- **Chosen:** Option 2.
+- **Why:** `high` means "we found the counterpart", not "this is settled". A
+  reference can match while the amount differs by a cent — the ordinary result of
+  VAT rounded per line — and acting on that silently writes off the difference.
+  Option 3 sounds accommodating and is worse: it makes the most dangerous setting
+  in the product a checkbox, and the customer who most wants to relax it is the
+  one least able to judge the consequence.
+- **Evidence this matters:** the Phase 6 corpus report initially counted `high`
+  as reconciled and reported 34 automated payments where the engine actually
+  automates 21. The *report* was wrong, not the engine — but it took a
+  discrepancy in a summary table to notice that the rule was undocumented.
+- **Trade-offs:** a lower automation rate than a looser rule would show. That is
+  the intended trade: DEC-015 says we sell exception *resolution*, so an
+  exception the customer resolves in ten seconds is the product working, not
+  failing.
+- **Revisit if:** a customer's data shows a category of `high` matches that is
+  provably safe. That is an argument for a new named match rule that reaches
+  `exact`, not for lowering the bar on `high`.
+
+---
+
 ## Decisions still OPEN
 
 | ID | Question | Blocks | Owner |

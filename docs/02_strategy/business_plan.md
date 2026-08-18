@@ -27,7 +27,7 @@ ledger under policy control with a full audit trail. Sold as a subscription from
 | What we sell and to whom | [icp.md](icp.md), [positioning.md](positioning.md) |
 | Market size and its uncertainty | [market_analysis.md](market_analysis.md) |
 | Who else does this | [competitive_analysis.md](competitive_analysis.md) |
-| Prices | [pricing.md](pricing.md) |
+| Prices | [pricing_strategy.md](pricing_strategy.md) |
 | How we reach customers | [go_to_market.md](go_to_market.md) |
 | Numbers | [09_finance/financial_model.md](../09_finance/financial_model.md) |
 | What we build, in what order | [11_roadmap/master_roadmap.md](../11_roadmap/master_roadmap.md) |

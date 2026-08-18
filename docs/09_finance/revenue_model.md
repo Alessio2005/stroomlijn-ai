@@ -8,7 +8,7 @@ source_of_truth: true
 
 # Revenue Model
 
-Prices: [pricing.md](../02_strategy/pricing.md). Projections:
+Prices: [pricing_strategy.md](../02_strategy/pricing_strategy.md). Projections:
 [financial_model.md](financial_model.md).
 
 ## Streams

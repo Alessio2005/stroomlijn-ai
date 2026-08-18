@@ -134,6 +134,17 @@ const HISTORISCH = new Set([
 
 const VERPLICHTE_FRONTMATTER = ['title', 'status', 'owner', 'last_updated'];
 
+/**
+ * De toegestane statussen. Bewust een gesloten verzameling.
+ *
+ * Een status hoort in één oogopslag te zeggen of een document nog geldt. Zodra
+ * er vrije tekst in mag, wordt het een samenvatting — en dan reist die
+ * samenvatting mee naar `document_inventory.md`, waar hij zonder context staat.
+ */
+const STATUSSEN = new Set(['active', 'draft', 'research', 'superseded', 'archived', 'generated']);
+
+const VANDAAG = new Date().toISOString().slice(0, 10);
+
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -143,7 +154,9 @@ const VERPLICHTE_FRONTMATTER = ['title', 'status', 'owner', 'last_updated'];
  * moest worden, niet hoe het platform in elkaar zit. Het langs deze controles
  * halen levert meldingen op over de opdracht in plaats van over het product.
  */
-const GEEN_DOCUMENTATIE = new Set(['docs/00_meta/MASTER_PROMPT_PHASE_6.md']);
+const GEEN_DOCUMENTATIE = new Set(
+  ['docs/00_meta/MASTER_PROMPT_PHASE_6.md', 'docs/00_meta/MASTER_PROMPT_PHASE_7.md'],
+);
 
 function alleDocumenten(map = DOCS) {
   const gevonden = [];
@@ -184,7 +197,11 @@ function gemetenTestaantal() {
   const rapport = join(ROOT, '.vitest-count.json');
   if (!existsSync(rapport)) return null;
   try {
-    const { tests, files } = JSON.parse(readFileSync(rapport, 'utf8'));
+    const { tests, files, full } = JSON.parse(readFileSync(rapport, 'utf8'));
+    // Alleen een volledige run telt. Een gefilterde run schrijft een deelaantal
+    // weg, en daarop afgaan zou elk document als onwaar bestempelen omdat
+    // iemand toevallig één testbestand draaide.
+    if (full !== true) return null;
     return typeof tests === 'number' ? { tests, files } : null;
   } catch {
     return null;
@@ -198,6 +215,13 @@ function main() {
   const waarschuwingen = [];
 
   const gemeten = gemetenTestaantal();
+
+  // Status per document, vooraf ingelezen: de linkcontrole hieronder moet weten
+  // of het doel zichzelf superseded noemt, en dat staat in het andere bestand.
+  const statusVan = new Map();
+  for (const pad of documenten) {
+    statusVan.set(relatief(pad), frontMatter(readFileSync(pad, 'utf8'))?.['status'] ?? '');
+  }
 
   for (const pad of documenten) {
     const naam = relatief(pad);
@@ -214,6 +238,27 @@ function main() {
       // geldig. Alleen de documentenlijst raadplegen markeerde die ten onrechte.
       if (!bekend.has(opgelost) && !existsSync(absoluut)) {
         fouten.push(`${naam}: link naar een bestand dat niet bestaat -> ${doel}`);
+        continue;
+      }
+
+      // Een link naar een document dat zichzelf superseded noemt.
+      //
+      // Mechanisch klopt zo'n link: het bestand bestaat. Voor de lezer is hij
+      // een doodlopend spoor -- hij komt aan bij een document dat begint met
+      // "gebruik mij niet". AGENTS.md-regel 3 wees tot 2026-08-18 naar
+      // pricing.md, dat sinds DEC-013 superseded is; elke "link naar
+      // pricing.md" stuurde iemand dus naar de teruggetrokken tarieven.
+      //
+      // Het historische register mag er wel naar wijzen: dat is precies waar
+      // een superseded document thuishoort.
+      if (bekend.has(opgelost) && !HISTORISCH.has(naam) && !MOTOR_TOEGESTAAN.has(naam)) {
+        const status = (statusVan.get(opgelost) ?? '').toLowerCase();
+        if (status === 'superseded') {
+          fouten.push(
+            `${naam}: verwijst naar ${doel}, dat superseded is. Wijs naar de opvolger, ` +
+              'of zeg er in de zin bij dat dit historie is.',
+          );
+        }
       }
     }
 
@@ -227,6 +272,18 @@ function main() {
         // Alleen klagen over getallen in de buurt van een testaantal; een
         // jaartal of een bedrag is iets anders.
         if (genoemd < 100 || genoemd > 5000) continue;
+
+        // Een deelaantal is geen bewering over het totaal. "344 tests in
+        // packages/finance" is waar naast "985 tests" — en iemand dwingen die
+        // zin te vermijden maakt de documentatie armer, niet juister.
+        //
+        // Bewust een venster en niet de regel: markdown breekt een zin af waar
+        // de kolombreedte op is, dus "344 tests in" en `packages/finance`
+        // belanden geregeld op twee regels. Een regelgebaseerde controle mist
+        // die en meldt dan een deelaantal als onwaarheid.
+        const positie = match.index ?? 0;
+        const venster = inhoud.slice(Math.max(0, positie - 120), positie + 120);
+        if (/packages\/|apps\/|\.test\.|`[a-z@][\w/@-]+`/.test(venster)) continue;
         if (genoemd !== gemeten.tests) {
           fouten.push(
             `${naam}: noemt ${genoemd} tests, gemeten zijn er ${gemeten.tests}. ` +
@@ -274,6 +331,16 @@ function main() {
     }
 
     /* --- 5. Front-matter ------------------------------------------------- */
+    //
+    // Aanwezig zijn is niet genoeg; de velden moeten ook iets betekenen.
+    //
+    // De aanleiding is concreet. `first_end_to_end_run.md` had als status
+    // "BLOCKED on credentials only -- the chain is complete and tested end to
+    // end". Dat is geen status maar een zin, en `document_inventory.md` zette
+    // hem woordelijk in een tabel. Wie de index las, zag "complete and tested
+    // end to end" zonder één van de voorbehouden die in het document zelf
+    // staan -- terwijl de eerste regel daarvan luidt dat de live run níet heeft
+    // plaatsgevonden. Een vrij tekstveld in een kop is een claim die reist.
     const velden = frontMatter(inhoud);
     if (velden === null) {
       fouten.push(`${naam}: geen front-matter`);
@@ -281,6 +348,118 @@ function main() {
       const ontbreekt = VERPLICHTE_FRONTMATTER.filter((veld) => (velden[veld] ?? '') === '');
       if (ontbreekt.length > 0) {
         fouten.push(`${naam}: front-matter mist ${ontbreekt.join(', ')}`);
+      }
+
+      const status = (velden['status'] ?? '').toLowerCase();
+      if (status !== '' && !STATUSSEN.has(status)) {
+        fouten.push(
+          `${naam}: status "${velden['status']}" hoort niet bij een gesloten verzameling ` +
+            `(${[...STATUSSEN].join(', ')}). Een vrije tekst is geen status, en hij belandt ` +
+            'woordelijk in document_inventory.md.',
+        );
+      }
+
+      // `superseded` zonder wijzer is een doodlopend spoor: de lezer weet dat
+      // dit niet meer geldt en niet wat er wél geldt.
+      if (status === 'superseded') {
+        const wijzer = velden['superseded_by'] ?? '';
+        if (wijzer === '') {
+          fouten.push(`${naam}: status is superseded maar er is geen superseded_by`);
+        } else if (!existsSync(resolve(dirname(pad), wijzer)) && !bekend.has(`docs/00_meta/${wijzer}`)) {
+          fouten.push(`${naam}: superseded_by wijst naar ${wijzer}, dat niet bestaat`);
+        }
+      }
+
+      const datum = velden['last_updated'] ?? '';
+      if (datum !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(datum)) {
+        fouten.push(`${naam}: last_updated "${datum}" is geen ISO-datum (jjjj-mm-dd)`);
+      } else if (datum > VANDAAG) {
+        // Een datum in de toekomst betekent een typefout of een document dat
+        // beweert bijgewerkt te zijn op een dag die nog moet komen.
+        fouten.push(`${naam}: last_updated ${datum} ligt in de toekomst`);
+      }
+    }
+  }
+
+  /* --- 6. Bronnen: geciteerd maar niet bestaand, of andersom -------------- */
+  //
+  // AGENTS.md-regel 4: een claim over een externe API, een wet of een
+  // marktcijfer heeft een `SRC-` nodig. Twee manieren waarop dat stukgaat en
+  // allebei zijn ze stil:
+  //
+  //  - Een document citeert SRC-042 en die staat niet in sources.md. Dan ziet
+  //    de claim er onderbouwd uit en is hij dat niet -- erger dan geen bron,
+  //    want het vinkje is er wel.
+  //  - Een bron staat in sources.md en niemand citeert hem. Meestal dood
+  //    gewicht; soms een claim die stilletjes zijn onderbouwing kwijtraakte
+  //    toen de zin eromheen werd herschreven.
+  {
+    const bronnenPad = join(DOCS, '00_meta', 'sources.md');
+    if (existsSync(bronnenPad)) {
+      const bronnen = readFileSync(bronnenPad, 'utf8');
+      const gedefinieerd = new Set(
+        [...bronnen.matchAll(/^###\s+(SRC-\d+)/gm)].map((m) => m[1] ?? ''),
+      );
+
+      const geciteerd = new Map();
+      for (const pad of documenten) {
+        const naam = relatief(pad);
+        if (naam === 'docs/00_meta/sources.md') continue;
+        // Alleen inline code weghalen, niet de blokken.
+        //
+        // Een `SRC-` tussen backticks midden in een zin is een vóórbeeld: een
+        // document dat deze controle beschrijft, noemt een niet-bestaand id om
+        // te laten zien wat er dan gebeurt. Dat als ontbrekende bron melden is
+        // de controle die over zichzelf valt.
+        //
+        // Codeblokken juist wél meenemen: `pricing_research.md` zet zijn
+        // bronvermeldingen in een uitgelijnde tabel binnen een blok, en die
+        // overslaan maakte twee echte citaten onzichtbaar — waarna de bronnen
+        // ten onrechte als ongebruikt werden gemeld.
+        const zonderInlineCode = readFileSync(pad, 'utf8').replace(/`[^`\n]*`/g, '');
+        for (const match of zonderInlineCode.matchAll(/\bSRC-\d+/g)) {
+          if (!geciteerd.has(match[0])) geciteerd.set(match[0], []);
+          const waar = geciteerd.get(match[0]);
+          if (!waar.includes(naam)) waar.push(naam);
+        }
+      }
+
+      for (const [id, waar] of [...geciteerd.entries()].sort()) {
+        if (!gedefinieerd.has(id)) {
+          fouten.push(
+            `${id} wordt geciteerd in ${waar.join(', ')} maar staat niet in sources.md. ` +
+              'Een claim met een bronverwijzing die nergens heen wijst, ziet er onderbouwd uit zonder het te zijn.',
+          );
+        }
+      }
+      for (const id of [...gedefinieerd].sort()) {
+        if (!geciteerd.has(id)) {
+          waarschuwingen.push(`${id} staat in sources.md maar wordt nergens geciteerd`);
+        }
+      }
+    }
+  }
+
+  /* --- 7. Besluiten: open in het ene document, gesloten in het andere ------ */
+  //
+  // `decisions.md` is volgens AGENTS.md de waarheid over intentie. Staat een
+  // DEC daar als DECIDED en noemt een ander document hem open, dan handelt
+  // iemand naar een vraag die al beantwoord is -- of erger, andersom.
+  {
+    const besluitenPad = join(DOCS, '00_meta', 'decisions.md');
+    if (existsSync(besluitenPad)) {
+      const besluiten = readFileSync(besluitenPad, 'utf8');
+      const openLijst = besluiten.slice(besluiten.indexOf('## Decisions still OPEN'));
+      const nogOpen = new Set([...openLijst.matchAll(/\bDEC-\d+/g)].map((m) => m[0]));
+      const beslist = new Set([...besluiten.matchAll(/^##\s+(DEC-\d+)\s+—/gm)].map((m) => m[1] ?? ''));
+
+      for (const id of beslist) {
+        if (nogOpen.has(id)) {
+          fouten.push(
+            `${id} staat in decisions.md zowel als eigen besluit áls in de lijst "still OPEN". ` +
+              'Een van de twee is fout.',
+          );
+        }
       }
     }
   }

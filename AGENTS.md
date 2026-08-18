@@ -66,7 +66,10 @@ optional throughout.
 2. **`decisions.md` is truth about intent.** Never silently contradict a `DEC-`.
    Add a superseding decision instead.
 3. **One canonical document per topic.** Prices live only in
-   `/docs/02_strategy/pricing.md`. Never restate a price elsewhere — link to it.
+   `/docs/02_strategy/pricing_strategy.md`. Never restate a price elsewhere —
+   link to it. (`pricing.md` is **superseded**; it named the retired DEC-002
+   tiers. This rule pointed at it until 2026-08-18, which sent every reader to
+   a document that opens by saying it should not be used.)
 4. **`sources.md` is truth about the outside world.** A claim about an external
    API, a law or a market figure needs an `SRC-` reference or an explicit
    "unverified" label.

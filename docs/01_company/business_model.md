@@ -8,7 +8,7 @@ source_of_truth: true
 
 # Business Model
 
-Canonical prices live in [pricing.md](../02_strategy/pricing.md). This document
+Canonical prices live in [pricing_strategy.md](../02_strategy/pricing_strategy.md). This document
 explains the *shape* of the model, not the numbers.
 
 ## How money is made

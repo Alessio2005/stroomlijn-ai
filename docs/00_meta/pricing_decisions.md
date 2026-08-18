@@ -1,6 +1,6 @@
 ---
 title: Pricing Decision Memo
-status: ACTIVE
+status: active
 owner: founder
 last_updated: 2026-08-12
 source_of_truth: true

@@ -1,6 +1,6 @@
 ---
 title: Research Plan and Findings
-status: ACTIVE
+status: active
 owner: research
 last_updated: 2026-08-12
 source_of_truth: true

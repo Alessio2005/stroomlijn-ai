@@ -138,6 +138,14 @@ export function extractReference(text: string | null, pattern: RegExp | null): s
 /*  Betaling ↔ order                                                           */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * De drempel waarboven het platform zonder mens handelt.
+ *
+ * Vastgelegd als DEC-018 (docs/00_meta/decisions.md). Alleen `exact` wordt
+ * uitgevoerd; al het andere gaat langs een mens. Dit stond tot 2026-08-18
+ * nergens opgeschreven, terwijl het de meest ingrijpende regel van het systeem
+ * is -- hij bepaalt wanneer er geld beweegt zonder dat iemand het heeft gezien.
+ */
 function tierFromRules(rules: readonly MatchRule[]): MatchTier {
   const has = (rule: MatchRule): boolean => rules.includes(rule);
 

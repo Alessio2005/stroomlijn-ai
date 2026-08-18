@@ -30,6 +30,7 @@
     "licence:audit": "node scripts/licence-audit.mjs",
     "docs:check": "node scripts/docs-check.mjs",
     "docs:inventory": "node scripts/docs-inventory.mjs",
+    "docs:claims": "node scripts/docs-claims.mjs",
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "finance:preflight": "tsx apps/server/src/finance/preflight.ts"

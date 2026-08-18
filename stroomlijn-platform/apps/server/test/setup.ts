@@ -95,6 +95,18 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     ...process.env,
     NODE_ENV: 'test',
     STROOMLIJN_LOG_LEVEL: 'silent',
+    /**
+     * De worker en planner staan uit, ongeacht wat er in de lokale `.env` staat.
+     *
+     * Zonder deze regel erft de suite de instelling van de ontwikkelaar. Sinds
+     * env-doctor `STROOMLIJN_SCHEDULER_ENABLED=true` in een verse `.env` zet --
+     * terecht, want anders draait het product lokaal niet -- viel de suite
+     * daardoor om: drie tests gingen ervan uit dat de worker stilstond. Een
+     * testuitslag die afhangt van een bestand dat niet in versiebeheer staat, is
+     * geen testuitslag. Tests die de motor wél willen zien draaien, zetten hem
+     * zelf aan via `createTestContext({ schedulerEnabled: true })`.
+     */
+    STROOMLIJN_SCHEDULER_ENABLED: 'false',
     STROOMLIJN_CORS_ORIGINS: 'https://app.stroomlijn.test,http://localhost:5173',
     STROOMLIJN_PUBLIC_BASE_URL: 'https://app.stroomlijn.test',
     STROOMLIJN_JWT_SECRET: process.env['STROOMLIJN_JWT_SECRET'] ?? randomBytes(32).toString('hex'),

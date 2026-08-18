@@ -7,6 +7,50 @@ last_updated: 2026-08-11
 
 # Changelog
 
+## 2026-08-18 — Phase 7: the documentation truth pass
+
+Phase 6 made the documentation mechanically consistent. This phase asked whether
+it was **true**, and found three statements that were not.
+
+**A claim smuggled into a status field.** `first_end_to_end_run.md` had
+`status: BLOCKED on credentials only — the chain is complete and tested end to
+end`, while its own first line reads "the live run has NOT happened". Because
+`document_inventory.md` renders the status verbatim, anyone scanning the index
+read "complete and tested end to end" with none of the qualification. A closed
+status set now makes free text impossible.
+
+**AGENTS.md rule 3 pointed at a superseded document.** It named `pricing.md` as
+the canonical price location; that file is superseded by `pricing_strategy.md`,
+so every reader following the rule arrived at retired tiers. Nine documents
+linked there — four added during Phase 6 while believing the rule was being
+followed. The link resolves, so Phase 6's checks passed it: the clearest example
+of the gap between consistent and true.
+
+**A missing section and a stale table.** `reconciliation_engine.md` never got the
+corpus section Phase 6 required and still showed 581 tests. It now documents the
+corpus, why a Mollie sandbox cannot substitute (SRC-034), the nine scenarios, the
+money invariant, and what the corpus does not prove.
+
+**New:** [failure_modes.md](../08_operations/failure_modes.md) — eight failure
+modes of the reconciliation chain, separating what is implemented (five, mostly
+undocumented until now) from what is not. [DEC-018](decisions.md#dec-018) records
+the rule that only an exact match is acted on without a human; it had governed
+every automated booking since Phase 3 and lived in two files.
+
+**Checks added**, each proven to fail on a deliberate violation: closed status
+set, ISO dates not in the future, `superseded_by` must resolve, **links into
+superseded documents**, `SRC-` cited but missing, `SRC-` orphaned, and `DEC-`
+both decided and open. Three of them were wrong first — the count check trusted
+partial test runs, the `SRC-` check flagged its own documentation, and neither
+could tell a subset count from a total.
+
+**Fixed a determinism bug introduced here:** enabling the scheduler for local
+development made the suite inherit it from a developer's `.env`. Tests now pin it
+off.
+
+**985 tests, 52 files, 0 skipped.** Full account, including what was *not* done:
+[phase7_final_report.md](phase7_final_report.md) §7.
+
 ## 2026-08-18 — Phase 6B–E: corpus, production hardening, product clarity
 
 **Validation corpus.** Mollie's Settlements API has no test mode (SRC-034,

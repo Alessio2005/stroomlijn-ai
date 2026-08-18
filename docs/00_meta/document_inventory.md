@@ -14,7 +14,7 @@ last_updated: 2026-08-18
 > have to remember to update, so it ends up pointing at documents that no longer
 > exist while new ones are missing. This one is derived from what is actually there.
 
-**111 documents**, generated on 2026-08-18.
+**115 documents**, generated on 2026-08-18.
 
 ## 00_meta
 
@@ -27,22 +27,25 @@ last_updated: 2026-08-18
 | [`audit_2026_08_13_readiness.md`](../00_meta/audit_2026_08_13_readiness.md) | Repository audit and readiness sign-off — 2026-08-13 | active | engineering | 2026-08-13 |
 | [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-08-11 |
 | [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-11 |
-| [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | ACTIVE | founder | 2026-08-12 |
+| [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | active | founder | 2026-08-12 |
 | [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-11 |
 | [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-11 |
 | [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-08-18 |
 | [`documentation_audit_report.md`](../00_meta/documentation_audit_report.md) | Documentation Audit Report | active | founder | 2026-08-11 |
 | [`glossary.md`](../00_meta/glossary.md) | Glossary | active | documentation | 2026-08-11 |
 | [`MASTER_PROMPT_PHASE_6.md`](../00_meta/MASTER_PROMPT_PHASE_6.md) | 00_meta/MASTER_PROMPT_PHASE_6.md | — | — | — |
+| [`MASTER_PROMPT_PHASE_7.md`](../00_meta/MASTER_PROMPT_PHASE_7.md) | 00_meta/MASTER_PROMPT_PHASE_7.md | — | — | — |
 | [`open_questions.md`](../00_meta/open_questions.md) | Open Questions | active | founder | 2026-08-11 |
 | [`phase3_final_report.md`](../00_meta/phase3_final_report.md) | Phase 3 — Final Report | active | founder | 2026-08-12 |
 | [`phase3_gap_analysis.md`](../00_meta/phase3_gap_analysis.md) | Phase 3 — Gap Analysis & Architecture Health Report | active | founder | 2026-08-12 |
 | [`phase4_final_report.md`](../00_meta/phase4_final_report.md) | Phase 4 Final Report | active | engineering | 2026-08-12 |
 | [`phase5_final_report.md`](../00_meta/phase5_final_report.md) | Phase 5 Final Report | active | engineering | 2026-08-13 |
 | [`phase6_final_report.md`](../00_meta/phase6_final_report.md) | Phase 6 Final Report | active | founder | 2026-08-18 |
-| [`pricing_decisions.md`](../00_meta/pricing_decisions.md) | Pricing Decision Memo | ACTIVE | founder | 2026-08-12 |
-| [`research_plan.md`](../00_meta/research_plan.md) | Research Plan and Findings | ACTIVE | research | 2026-08-12 |
-| [`risk_register.md`](../00_meta/risk_register.md) | Risk Register | ACTIVE | founder | 2026-08-12 |
+| [`phase7_document_audit.md`](../00_meta/phase7_document_audit.md) | Phase 7 Document Audit | active | documentation | 2026-08-18 |
+| [`phase7_final_report.md`](../00_meta/phase7_final_report.md) | Phase 7 Final Report | active | founder | 2026-08-18 |
+| [`pricing_decisions.md`](../00_meta/pricing_decisions.md) | Pricing Decision Memo | active | founder | 2026-08-12 |
+| [`research_plan.md`](../00_meta/research_plan.md) | Research Plan and Findings | active | research | 2026-08-12 |
+| [`risk_register.md`](../00_meta/risk_register.md) | Risk Register | active | founder | 2026-08-12 |
 | [`sources.md`](../00_meta/sources.md) | Source Register | active | research | 2026-08-11 |
 
 ## 01_company
@@ -60,16 +63,16 @@ last_updated: 2026-08-18
 |---|---|---|---|---|
 | [`business_plan.md`](../02_strategy/business_plan.md) | Business Plan — summary | active | founder | 2026-08-11 |
 | [`competitive_analysis.md`](../02_strategy/competitive_analysis.md) | Competitive Analysis | research | founder | 2026-08-11 |
-| [`competitive_pricing.md`](../02_strategy/competitive_pricing.md) | Competitive Price Ladder and Feature Matrix | ACTIVE | founder | 2026-08-12 |
-| [`differentiation.md`](../02_strategy/differentiation.md) | Differentiation and Moat | ACTIVE | founder | 2026-08-12 |
+| [`competitive_pricing.md`](../02_strategy/competitive_pricing.md) | Competitive Price Ladder and Feature Matrix | active | founder | 2026-08-12 |
+| [`differentiation.md`](../02_strategy/differentiation.md) | Differentiation and Moat | active | founder | 2026-08-12 |
 | [`go_to_market.md`](../02_strategy/go_to_market.md) | Go-to-Market | draft | founder | 2026-08-11 |
 | [`growth_strategy.md`](../02_strategy/growth_strategy.md) | Growth Strategy & Founder Capacity | draft | founder | 2026-08-11 |
 | [`icp.md`](../02_strategy/icp.md) | Ideal Customer Profile | active | founder | 2026-08-11 |
 | [`market_analysis.md`](../02_strategy/market_analysis.md) | Market Analysis | research | founder | 2026-08-11 |
 | [`positioning.md`](../02_strategy/positioning.md) | Positioning | draft | founder | 2026-08-11 |
-| [`pricing_research.md`](../02_strategy/pricing_research.md) | Pricing Research — raw competitor evidence | ACTIVE | research | 2026-08-12 |
-| [`pricing_strategy.md`](../02_strategy/pricing_strategy.md) | Pricing Strategy | ACTIVE | founder | 2026-08-12 |
-| [`pricing.md`](../02_strategy/pricing.md) | Pricing (SUPERSEDED) | SUPERSEDED | founder | 2026-08-12 |
+| [`pricing_research.md`](../02_strategy/pricing_research.md) | Pricing Research — raw competitor evidence | active | research | 2026-08-12 |
+| [`pricing_strategy.md`](../02_strategy/pricing_strategy.md) | Pricing Strategy | active | founder | 2026-08-12 |
+| [`pricing.md`](../02_strategy/pricing.md) | Pricing (SUPERSEDED) | superseded | founder | 2026-08-12 |
 
 ## 03_product
 
@@ -107,7 +110,7 @@ last_updated: 2026-08-18
 
 | Document | Title | Status | Owner | Last updated |
 |---|---|---|---|---|
-| [`first_end_to_end_run.md`](../04_testing/first_end_to_end_run.md) | First end-to-end run | BLOCKED on credentials only — the chain is complete and tested end to end | engineering | 2026-08-13 |
+| [`first_end_to_end_run.md`](../04_testing/first_end_to_end_run.md) | First end-to-end run | active | engineering | 2026-08-18 |
 
 ## 05_integrations
 
@@ -151,6 +154,7 @@ last_updated: 2026-08-18
 |---|---|---|---|---|
 | [`connector_failures.md`](../08_operations/connector_failures.md) | Runbook — connector failures and stuck financial work | active | engineering | 2026-08-12 |
 | [`customer_onboarding.md`](../08_operations/customer_onboarding.md) | Customer Onboarding | draft | founder | 2026-08-11 |
+| [`failure_modes.md`](../08_operations/failure_modes.md) | Failure Modes of the Reconciliation Chain | active | engineering | 2026-08-18 |
 | [`implementation.md`](../08_operations/implementation.md) | Implementation / Deployment Runbook | active | engineering | 2026-08-11 |
 | [`incident_management.md`](../08_operations/incident_management.md) | Incident Management (operational) | draft | founder | 2026-08-11 |
 | [`monitoring.md`](../08_operations/monitoring.md) | Monitoring (operational) | draft | engineering | 2026-08-11 |
@@ -167,7 +171,7 @@ last_updated: 2026-08-18
 | [`funding.md`](../09_finance/funding.md) | Funding | draft | founder | 2026-08-11 |
 | [`revenue_model.md`](../09_finance/revenue_model.md) | Revenue Model | active | founder | 2026-08-11 |
 | [`scenarios.md`](../09_finance/scenarios.md) | Scenarios | draft | founder | 2026-08-11 |
-| [`solo_founder_model.md`](../09_finance/solo_founder_model.md) | Solo Founder Model and Unit Economics | ACTIVE | founder | 2026-08-12 |
+| [`solo_founder_model.md`](../09_finance/solo_founder_model.md) | Solo Founder Model and Unit Economics | active | founder | 2026-08-12 |
 | [`unit_economics.md`](../09_finance/unit_economics.md) | Unit Economics | draft | founder | 2026-08-11 |
 
 ## 10_sales_marketing

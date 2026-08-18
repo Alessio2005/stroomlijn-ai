@@ -1,6 +1,6 @@
 ---
 title: Pricing (SUPERSEDED)
-status: SUPERSEDED
+status: superseded
 owner: founder
 last_updated: 2026-08-12
 source_of_truth: false

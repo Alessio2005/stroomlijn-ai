@@ -109,7 +109,7 @@ wins; that is the more deliberate choice of the two.
 Billing without Stripe is manual, not impossible: export `usage_daily` per tenant
 per month and invoice from your own accounting package. For a handful of
 customers that is a spreadsheet, not a project. Prices live only in
-[pricing.md](../02_strategy/pricing.md).
+[pricing_strategy.md](../02_strategy/pricing_strategy.md).
 
 There is no free self-hosted replacement for card payments; that is a payment
 processor's job, not something to self-host. What matters is that the absence of

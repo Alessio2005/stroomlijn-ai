@@ -60,7 +60,7 @@ point).
 | Objection | Answer |
 |---|---|
 | "There's an app for that in the Exact store for €100" | "There is, and for the orders that match cleanly it works. Ask it what happens to a payout with a refund from a previous period in it. That's what we do." |
-| "That is a lot" | "It is. It's worth it if reconciliation costs you more than a day a month, or if you've ever found an error at year-end. If neither is true, don't buy it." (For the current figure, see [pricing.md](../02_strategy/pricing.md) — the €750 tier this line was written against is **retired**, DEC-002.) |
+| "That is a lot" | "It is. It's worth it if reconciliation costs you more than a day a month, or if you've ever found an error at year-end. If neither is true, don't buy it." (For the current figure, see [pricing_strategy.md](../02_strategy/pricing_strategy.md) — the €750 tier this line was written against is **retired**, DEC-002.) |
 | "Can I trust it with my books?" | "Nothing is booked without a rule passing or you approving it. Everything is logged. Your accountant gets read access." |
 | "What if you disappear?" | Fair, and currently unanswerable. Data is exportable; the connections are the customer's own. **Do not oversell here.** |
 | "Is my data safe?" | EU hosting, encrypted credentials, database-level isolation, 2FA. Then show the security page. |

@@ -61,7 +61,7 @@ approximately nothing — the work is a database write and an HTTP call.
 **The real constraint is not cost, it is rate limits.** Exact allows 5,000 calls
 per administration per day (SRC-007). That is a hard ceiling on volume per
 customer regardless of what they pay, and pricing does not currently reflect it
-([pricing.md](../02_strategy/pricing.md) — a customer with three administrations
+([pricing_strategy.md](../02_strategy/pricing_strategy.md) — a customer with three administrations
 costs three times as much to serve and pays the same).
 
 ## CAC

@@ -10,7 +10,7 @@ source_of_truth: true
 
 > **Prices in this model are the RETIRED DEC-002 tiers (EUR 750 / 1,500 / 2,500).**
 > They are kept so the model's arithmetic stays readable, not because they are
-> current. The live figures are in [pricing.md](../02_strategy/pricing.md); every
+> current. The live figures are in [pricing_strategy.md](../02_strategy/pricing_strategy.md); every
 > revenue line below is wrong by that difference until this model is rebuilt.
 
 > **Zero customers. Zero revenue.** Every figure below is a *model*, not a

@@ -194,17 +194,113 @@ verified by tests against a real PostgreSQL, not by use.
 
 ---
 
-## 8. Verification
+## 8. The validation corpus — and why it had to be invented
 
-Re-run: `npm run db:prepare && npm test`
+Until Phase 6 this engine was tested against fixtures written by the same person
+who wrote the engine. That proves internal consistency, not correctness: a rule
+the author misunderstood is misunderstood identically in both, and they agree.
 
-| Check | Result (2026-08-12) |
-|---|---|
-| `packages/finance` unit + golden tests | 113 passed |
-| `apps/server/test/reconciliation.test.ts` (real PostgreSQL) | 16 passed |
-| Cross-tenant isolation on all financial tables | passed — release gate |
-| `FORCE ROW LEVEL SECURITY` on all 11 financial tables | passed |
-| Whole monorepo | **581 passed / 581**, typecheck clean |
+The obvious remedy — rehearse against a Mollie sandbox — **does not exist.**
+Mollie's own documentation states it plainly (SRC-034):
+
+> Please note that all API endpoints which are related to business operations, do
+> not support test mode.
+
+Settlements is such an endpoint. There is no sandbox in which the reconciliation
+unit of this product can be exercised end to end. Not partially, not with reduced
+fidelity.
+
+### What replaces it
+
+`packages/finance/test/corpus/generator.ts` generates settlements in the
+**documented Mollie shape** (SRC-035), from a seed. No `Math.random`, no
+`Date.now`, no `randomUUID` — a failing case is reproducible from its seed alone.
+
+Two properties of that shape matter and were both got wrong first:
+
+- **Mollie amounts are string decimals**, `{"currency":"EUR","value":"39.75"}`,
+  not integer minor units. §2 of this document governs *our* model; the
+  conversion happens at the boundary in `finance/adapters/mollie.ts`. A corpus
+  using minor units on the wire would test a schema Mollie does not have and skip
+  the string→integer conversion, which is exactly where a rounding bug enters.
+- **`periods` is an object keyed by year then month**, not a list.
+
+### The nine scenarios
+
+| Scenario | Expected | Proposal? |
+|---|---|---|
+| `EXACT_MATCH` | exact match | yes |
+| `PAYMENT_WITHOUT_OPEN_ITEM` | exception | yes — book to suspense |
+| `MULTIPLE_CANDIDATES` | exception | **no** — choosing is a coin flip |
+| `PARTIAL_PAYMENT` | exception | **no** — the owner decides |
+| `OVERPAYMENT` | exception | **no** — the excess is a debt, not revenue |
+| `CURRENCY_MISMATCH` | no match | **no** — needs a rate decision |
+| `SETTLEMENT_FEES` | exact match, fee booked separately | yes |
+| `ROUNDING_TRAP` | 3 × €33,33 vs €100,00 — no silent match | exception |
+| `CENT_DIFFERENCE` | one cent short — no silent match | **no** |
+
+`CENT_DIFFERENCE` exists because of a failure the corpus itself exposed. A
+deliberate one-cent tolerance introduced into `matchPaymentToOpenItem` changed
+**no** golden file: every other scenario differed by far more than a cent. That
+is the realistic case — VAT rounded per line rather than over the total — and
+without it the corpus was blind to the most dangerous change anyone could make
+to the matching rules. With it, the same change fails five tests.
+
+### The invariant
+
+For every case and over the whole corpus:
+
+```
+matched + unmatched + fees = settlement total
+```
+
+exactly, in integer minor units, with no tolerance and no balancing entry.
+`npm run test:corpus` runs it and prints the report; **unexplained is exactly
+€0,00** and any other value fails the build. Money the engine cannot account for
+is the single most dangerous defect this product can have — more dangerous than a
+wrong match, because a wrong match eventually surfaces.
+
+### Golden files
+
+Outcomes are snapshotted per case in `__golden__/`. They are **never**
+auto-updated and CI cannot write them: changing a matching rule produces a diff
+that has to be read and committed deliberately. A rule can change behaviour on a
+hundred cases while staying entirely within its stated description, and without
+this that change is invisible.
+
+### What the corpus does not prove
+
+It proves the matching rules behave as specified on input matching Mollie's
+*documented* shape. It does **not** prove that Mollie's actual output matches
+that documentation, that a real Exact Online administration responds as expected,
+that period boundaries behave as modelled on real settlements, or that no field
+exists which Mollie sends and the documentation omits.
+
+Two further sources were recorded during this work and deliberately **not** used:
+the Dutch Payments Association CAMT.053 guideline (SRC-036) — bank statement
+parsing is not in the reconciliation path, Mollie settlements are the input — and
+the OpenPEPPOL BIS Billing examples (SRC-037), because the engine matches a
+payment against an open item and never parses UBL. Adding either would have
+produced fixtures no code path reads.
+
+All of the above requires one supervised run with real credentials. See
+[first_end_to_end_run.md](../04_testing/first_end_to_end_run.md).
+
+## 9. Verification
+
+Re-run: `npm run db:prepare && npm test && npm run test:corpus`
+
+| Check | Result (2026-08-12) | Result (2026-08-18) |
+|---|---|---|
+| `packages/finance` unit, corpus and golden tests | 113 passed | **344 passed** |
+| `apps/server/test/reconciliation.test.ts` (real PostgreSQL) | 16 passed | 16 passed |
+| Cross-tenant isolation on all financial tables | passed — release gate | passed |
+| `FORCE ROW LEVEL SECURITY` on all 11 financial tables | passed | passed |
+| Corpus: unexplained money | — | **exactly €0,00** |
+| Whole monorepo | 581 passed | **985 passed**, typecheck clean |
+
+The 2026-08-12 column is kept deliberately: a verification table with one column
+cannot show whether coverage grew or a test quietly disappeared.
 
 One schema bug was found *by* these tests and fixed: `CHECK (array_length(rules,1) >= 1)`
 does not constrain anything, because `array_length` returns NULL on an empty array and

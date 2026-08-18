@@ -203,6 +203,19 @@ jobs:
         # uit de laatste run (.vitest-count.json) en niet overgetypt.
         run: node scripts/docs-check.mjs
 
+      - name: Documentindex is bijgewerkt
+        # De index wordt gegenereerd. Loopt hij achter, dan wijst hij naar
+        # documenten die er niet meer zijn en mist hij de nieuwe -- precies wat
+        # genereren moest voorkomen.
+        run: |
+          node scripts/docs-inventory.mjs
+          if ! git diff --quiet -- ../docs/00_meta/document_inventory.md; then
+            echo "::error::document_inventory.md loopt achter. Draai: npm run docs:inventory"
+            git --no-pager diff -- ../docs/00_meta/document_inventory.md | head -40
+            exit 1
+          fi
+          echo "OK de documentindex klopt"
+
       - name: Validatiecorpus
         # Aparte stap, want hij bewaakt iets anders dan de suite: dat de
         # matchingregels nog dezelfde uitkomst geven als toen ze zijn beoordeeld,

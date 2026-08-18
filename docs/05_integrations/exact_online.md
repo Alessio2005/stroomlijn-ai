@@ -120,7 +120,7 @@ Therefore:
   (`external_account_id`). The API base is `/api/v1/{division}`.
 - A customer may have multiple administrations. Rate limits are **per
   administration**, so this affects both architecture and pricing
-  ([pricing.md](../02_strategy/pricing.md) does not yet reflect it).
+  ([pricing_strategy.md](../02_strategy/pricing_strategy.md) does not yet reflect it).
 
 ## Write discipline
 

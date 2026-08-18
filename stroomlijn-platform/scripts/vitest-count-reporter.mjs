@@ -20,6 +20,7 @@ export default class CountReporter {
   onFinished(files = []) {
     let tests = 0;
     const bestanden = new Set();
+    const projecten = new Set();
     const tel = (taken) => {
       for (const taak of taken ?? []) {
         if (taak.type === 'test' || taak.type === 'custom') tests += 1;
@@ -28,11 +29,30 @@ export default class CountReporter {
     };
     for (const bestand of files) {
       bestanden.add(bestand.filepath ?? bestand.name);
+      projecten.add(bestand.projectName ?? '');
       tel(bestand.tasks);
     }
     writeFileSync(
       join(ROOT, '.vitest-count.json'),
-      `${JSON.stringify({ tests, files: bestanden.size, measuredAt: new Date().toISOString() }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          tests,
+          files: bestanden.size,
+          /**
+           * Kwam dit uit een volledige run of uit een gefilterde?
+           *
+           * Zonder dit onderscheid schrijft `vitest run <een bestand>` een
+           * deelaantal weg, en meldt `docs-check` daarna dat elk document over
+           * zijn testaantal liegt. Een controle die afgaat op de laatste
+           * toevallige testrun is erger dan geen controle: hij heeft soms
+           * gelijk. Beide projecten aanwezig betekent: niets gefilterd.
+           */
+          full: projecten.size >= 2,
+          measuredAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      )}\n`,
       'utf8',
     );
   }
