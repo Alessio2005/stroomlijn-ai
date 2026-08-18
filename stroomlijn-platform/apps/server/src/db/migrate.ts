@@ -73,10 +73,30 @@ export async function runMigrations(
       const previous = known.get(migration.name);
       if (previous !== undefined) {
         if (previous !== migration.checksum) {
+          // De melding noemt bewust beide uitwegen. Alleen "maak een nieuwe
+          // migratie" is het juiste antwoord voor een migratie die al ergens
+          // draait, maar het is het verkeerde antwoord terwijl je er lokaal nog
+          // aan zit te schrijven — en dan blijft iemand met een stukke
+          // ontwikkelomgeving zitten zonder te weten wat hij mag doen.
           throw new Error(
-            `Migratie ${migration.name} is gewijzigd nadat hij was toegepast ` +
-              `(verwacht ${previous.slice(0, 12)}…, gevonden ${migration.checksum.slice(0, 12)}…). ` +
-              'Maak een nieuwe migratie in plaats van een bestaande aan te passen.',
+            [
+              `Migratie ${migration.name} is gewijzigd nadat hij was toegepast`,
+              `(vastgelegd ${previous.slice(0, 12)}…, bestand nu ${migration.checksum.slice(0, 12)}…).`,
+              '',
+              'Is deze migratie al uitgebracht? Pas hem dan niet aan: schrijf een nieuwe.',
+              'Een toegepaste migratie achteraf wijzigen laat omgevingen stilletjes',
+              'uiteenlopen, en dat merk je pas bij de volgende die erop voortbouwt.',
+              '',
+              'Zit u er lokaal nog aan te schrijven en is hij nergens anders toegepast?',
+              'Laat hem dan opnieuw draaien:',
+              '',
+              `  DELETE FROM schema_migrations WHERE name = '${migration.name}';`,
+              '  npm run migrate',
+              '',
+              'Dat kan alleen veilig wanneer de migratie idempotent is — draai hem',
+              'dus nooit zo op een database met klantgegevens zonder eerst een',
+              'back-up te maken.',
+            ].join('\n'),
           );
         }
         skipped.push(migration.name);

@@ -211,6 +211,25 @@ export function ensureServerEnv(options) {
     generated.push('STROOMLIJN_PUBLIC_BASE_URL');
   }
 
+  /* --- Het werk moet lokaal ook echt draaien ------------------------------
+   *
+   * `schedulerEnabled` staat standaard alleen in productie aan. Voor een
+   * ontwikkelomgeving is dat de verkeerde stand: dan draait de worker niet, zet
+   * de planner niets klaar, en gebeurt er dus niets -- terwijl juist het zien
+   * gebeuren waar een ontwikkelomgeving voor is. De gezondheidscontrole meldt
+   * de motor dan als `not_configured`, wat klopt en verwarrend is.
+   *
+   * Aanzetten is veilig: synchroniseren staat per tenant uit
+   * (`reconciliation_settings.sync_enabled` is standaard false, migratie 009),
+   * dus er gaat pas verkeer naar een leverancier zodra iemand dat bewust
+   * inschakelt.
+   */
+  if (values.get('STROOMLIJN_SCHEDULER_ENABLED') === undefined) {
+    text = setKey(text, 'STROOMLIJN_SCHEDULER_ENABLED', 'true');
+    values.set('STROOMLIJN_SCHEDULER_ENABLED', 'true');
+    generated.push('STROOMLIJN_SCHEDULER_ENABLED');
+  }
+
   if (values.get('NODE_ENV') === undefined) {
     text = setKey(text, 'NODE_ENV', 'development');
     values.set('NODE_ENV', 'development');
