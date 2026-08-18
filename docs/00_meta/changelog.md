@@ -7,6 +7,64 @@ last_updated: 2026-08-11
 
 # Changelog
 
+## 2026-08-18 — Phase 6A: licence liberation
+
+**Removed n8n entirely.** Its Sustainable Use Licence permits use only *"for your
+own internal business purposes or for non-commercial or personal use"* and
+distribution *"only if you do so free of charge for non-commercial purposes"*
+(verified in the vendor's own `LICENSE.md`). Serving paying customers is neither.
+[ADR-N8N-001](adr_n8n_retention.md) named its own expiry — *"the first paying
+customer is signed"* — and that is what fired. See
+[ADR-N8N-002](adr_n8n_removal.md), [DEC-008](decisions.md#dec-008).
+
+Deleted: the client, the adapter, `scripts/n8n-apikey.mjs`, `infra/n8n/` and the
+vendored source. Repaired every caller: config, services, startup, health,
+routes, the web dashboard and the dev/stop scripts.
+
+**Removed the message broker with it.** It was referenced in exactly one place —
+a raw ping in the health check — and existed only because n8n needed it. The
+Control Plane never spoke to it. **The `queue` health component now measures the
+PostgreSQL job queue** (migration 009): pending, leased, scheduled, dead-lettered,
+age of the oldest eligible job, last completion. It fails when the oldest eligible
+job passes 15 minutes. The old check pinged something irrelevant while the queue
+that actually carries the money went unmeasured.
+
+**Added migration 011** — `workflows.engine` reduced to one permitted value.
+Legacy rows are converted, not dropped: they get an empty-but-valid graph and are
+archived and deactivated, and `engine_workflow_id` is kept as the audit trail.
+The migration asserts its own outcome, because the first version of it searched
+for the wrong pattern, silently changed nothing and reported success.
+
+**Added a self-hosting path.** New SMTP mailer (`apps/server/src/mail/smtp.ts`,
+~200 lines, no dependency, STARTTLS and implicit TLS, refuses cleartext to
+anything but localhost) so transactional mail does not require a commercial
+account. Verified: the server boots healthy with `SENTRY_DSN`, Postmark, SMTP and
+Stripe **all unset** — `/api/health/deep` returns 200 with all four components
+`ok`. See [self_hosting.md](../08_operations/self_hosting.md).
+
+**Added two CI guards**, both proven to fail on a deliberate regression: one on
+the engine's name reappearing in application code, one on any dependency licence
+outside a permissive allowlist (`scripts/licence-audit.mjs`). Generated
+[licence_inventory.md](../07_security_compliance/licence_inventory.md): **291
+packages, all permissive, zero copyleft.**
+
+**Renamed one environment variable.** `STROOMLIJN_N8N_TIMEOUT_MS` →
+`STROOMLIJN_OUTBOUND_TIMEOUT_MS`. It governs the connector proxy, workflow resume
+and the engine's HTTP node, and had nothing to do with that engine for a long
+time. **Existing installations must copy the value across**; the old name is no
+longer read.
+
+**Two API behaviours changed.** `POST /api/workflows` with `engineWorkflowId`
+now returns `410 Gone`; a webhook endpoint without a workflow returns `410 Gone`
+after signature verification. Both were previously routes to a `500`. Creating an
+endpoint without a workflow is now rejected at creation time rather than at the
+first real payment.
+
+**New:** `infra/dev/docker-compose.yml` — the local database used to come with the
+n8n stack and now stands on its own.
+
+**Closed:** DEC-008, OQ-P0-001, risk LEG-01. **Rewrote** `AGENTS.md` rule 7.
+
 ## 2026-08-12 — Phase 3.4–3.18: the reconciliation core exists
 
 **Added** `packages/finance/` — the domain core that CRIT-01 said was missing.

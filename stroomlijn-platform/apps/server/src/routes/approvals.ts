@@ -128,7 +128,7 @@ export function registerCollaborationRoutes(app: FastifyInstance, services: Serv
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ decision, note, decidedBy: auth.actorId, approvalId: id }),
-            signal: AbortSignal.timeout(config.n8nRequestTimeoutMs),
+            signal: AbortSignal.timeout(config.outboundRequestTimeoutMs),
           });
           resumed = response.ok;
         } catch (error) {

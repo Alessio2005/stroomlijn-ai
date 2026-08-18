@@ -15,8 +15,16 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
  * oplost met een waarde die niemand kent.
  */
 
-/** Waarden die het platform niet zelf kan verzinnen. */
-const UNGUESSABLE = 'STROOMLIJN_N8N_API_KEY';
+/*
+ * Er stond hier een lijst met waarden die het platform niet zelf kan verzinnen:
+ * geheimen die in een ander systeem worden aangemaakt en dus alleen overgetypt
+ * kunnen worden. Die lijst is sinds Fase 6 leeg -- het enige lid was de
+ * API-sleutel van de externe executiemotor, en die motor is verwijderd
+ * (DEC-008). Alles wat het Control Plane nodig heeft, kan het zelf genereren.
+ *
+ * De constante is weg in plaats van leeg gelaten: een lege verzameling die
+ * nergens meer over gaat, is een vraag voor de volgende lezer.
+ */
 
 /**
  * @typedef {object} EnvReport
@@ -67,7 +75,6 @@ function setKey(text, key, value) {
  * @param {object} options
  * @param {string} options.envPath          Pad naar apps/server/.env
  * @param {string} options.examplePath      Pad naar apps/server/.env.example
- * @param {string} [options.enginePath]     Pad naar infra/n8n/.env — bron voor de databasegegevens
  * @param {readonly string[]} [options.webOrigins]  Origins die de UI gebruikt
  * @param {boolean} [options.allowGenerate] Mag er een dev-waarde gemaakt worden?
  * @returns {EnvReport}
@@ -133,25 +140,28 @@ export function ensureServerEnv(options) {
     'minstens 32 tekens',
   );
 
-  /* --- Database: overnemen uit de motorconfiguratie waar dat kan ------------ */
+  /* --- Database -------------------------------------------------------------
+   *
+   * De verbindingsgegevens kwamen tot Fase 6 uit de configuratie van de externe
+   * motor: die bracht zijn eigen PostgreSQL mee en het Control Plane leende die.
+   * Nu is de ontwikkeldatabase van onszelf (infra/dev/docker-compose.yml) en
+   * staan de waarden hier, met dezelfde poort 5433 zodat een bestaande .env
+   * blijft werken.
+   */
 
-  const engine =
-    options.enginePath !== undefined && existsSync(options.enginePath)
-      ? parseEnv(readFileSync(options.enginePath, 'utf8'))
-      : new Map();
-
-  const pgHost = engine.get('DB_POSTGRESDB_HOST') ?? '127.0.0.1';
-  const pgPort = engine.get('DB_POSTGRESDB_PORT') ?? '5433';
-  const ownerRole = engine.get('DB_POSTGRESDB_USER') ?? 'stroomlijn';
-  const ownerPassword = engine.get('DB_POSTGRESDB_PASSWORD');
-  const superPassword = engine.get('PG_SUPERPASS');
+  const pgHost = '127.0.0.1';
+  const pgPort = '5433';
+  const devPassword = process.env['STROOMLIJN_DEV_DB_PASSWORD'] ?? 'stroomlijn-lokaal';
 
   if (values.get('STROOMLIJN_DATABASE_URL') === undefined || values.get('STROOMLIJN_DATABASE_URL') === '') {
-    if (ownerPassword === undefined) {
-      warnings.push('STROOMLIJN_DATABASE_URL ontbreekt en is niet af te leiden uit infra/n8n/.env');
+    if (!allowGenerate) {
+      warnings.push('STROOMLIJN_DATABASE_URL ontbreekt -- vul die zelf in');
     } else {
-      const url = `postgresql://${ownerRole}:${ownerPassword}@${pgHost}:${pgPort}/stroomlijn_control`;
+      const ownerPassword = values.get('STROOMLIJN_DB_OWNER_PASSWORD') ?? randomBytes(18).toString('base64url');
+      const url = `postgresql://stroomlijn:${ownerPassword}@${pgHost}:${pgPort}/stroomlijn_control`;
+      text = setKey(text, 'STROOMLIJN_DB_OWNER_PASSWORD', ownerPassword);
       text = setKey(text, 'STROOMLIJN_DATABASE_URL', url);
+      values.set('STROOMLIJN_DB_OWNER_PASSWORD', ownerPassword);
       values.set('STROOMLIJN_DATABASE_URL', url);
       generated.push('STROOMLIJN_DATABASE_URL');
     }
@@ -168,14 +178,15 @@ export function ensureServerEnv(options) {
   }
 
   if (
-    superPassword !== undefined &&
-    (values.get('STROOMLIJN_ADMIN_DATABASE_URL') === undefined ||
-      values.get('STROOMLIJN_ADMIN_DATABASE_URL')?.includes('WACHTWOORD') === true)
+    values.get('STROOMLIJN_ADMIN_DATABASE_URL') === undefined ||
+    values.get('STROOMLIJN_ADMIN_DATABASE_URL') === '' ||
+    values.get('STROOMLIJN_ADMIN_DATABASE_URL')?.includes('WACHTWOORD') === true
   ) {
-    const url = `postgresql://postgres:${superPassword}@${pgHost}:${pgPort}/postgres`;
+    const url = `postgresql://postgres:${devPassword}@${pgHost}:${pgPort}/postgres`;
+    const bestond = values.get('STROOMLIJN_ADMIN_DATABASE_URL') !== undefined;
     text = setKey(text, 'STROOMLIJN_ADMIN_DATABASE_URL', url);
     values.set('STROOMLIJN_ADMIN_DATABASE_URL', url);
-    repaired.push('STROOMLIJN_ADMIN_DATABASE_URL');
+    (bestond ? repaired : generated).push('STROOMLIJN_ADMIN_DATABASE_URL');
   }
 
   /* --- Netwerk: de UI-origin moet op de allowlist staan --------------------- */
@@ -198,27 +209,6 @@ export function ensureServerEnv(options) {
     text = setKey(text, 'STROOMLIJN_PUBLIC_BASE_URL', url);
     values.set('STROOMLIJN_PUBLIC_BASE_URL', url);
     generated.push('STROOMLIJN_PUBLIC_BASE_URL');
-  }
-
-  /* --- Motor ---------------------------------------------------------------- */
-
-  if (values.get('STROOMLIJN_REDIS_URL') === undefined || values.get('STROOMLIJN_REDIS_URL') === '') {
-    const redisPort = engine.get('QUEUE_BULL_REDIS_PORT');
-    if (redisPort !== undefined) {
-      const redisHost = engine.get('QUEUE_BULL_REDIS_HOST') ?? '127.0.0.1';
-      const url = `redis://${redisHost}:${redisPort}`;
-      text = setKey(text, 'STROOMLIJN_REDIS_URL', url);
-      values.set('STROOMLIJN_REDIS_URL', url);
-      generated.push('STROOMLIJN_REDIS_URL');
-    }
-  }
-
-  const apiKey = values.get(UNGUESSABLE);
-  if (apiKey === undefined || apiKey === '') {
-    warnings.push(
-      `${UNGUESSABLE} ontbreekt. Zonder sleutel kan het Control Plane de motor niet aansturen. ` +
-        'Maak er een aan met: npm run n8n:apikey',
-    );
   }
 
   if (values.get('NODE_ENV') === undefined) {

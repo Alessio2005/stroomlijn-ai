@@ -31,23 +31,37 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
     await context.close();
   });
 
-  async function linkWorkflow(token: string, engineWorkflowId: string, name: string): Promise<string> {
-    context.upstream.respond(`/api/v1/workflows/${engineWorkflowId}`, () =>
-      jsonResponse({ id: engineWorkflowId, name, active: true, tags: [] }),
-    );
+  /**
+   * Een workflow aanmaken zoals een klant dat doet.
+   *
+   * Dit heette `linkWorkflow` en koppelde een definitie die al in een externe
+   * motor bestond. Die motor is in Fase 6 verwijderd (DEC-008) en die route
+   * geeft nu 410; de oude assertie toetste dus gedrag dat niet meer bestaat.
+   * Wat deze tests écht bewijzen — tenant-isolatie op workflows — verandert
+   * niet, alleen de manier waarop de rij ontstaat.
+   */
+  async function createWorkflow(token: string, name: string): Promise<string> {
     const response = await context.app.inject({
       method: 'POST',
       url: '/api/workflows',
       headers: { authorization: `Bearer ${token}` },
-      payload: { engineWorkflowId, description: 'Verwerkt inkomende facturen' },
+      payload: {
+        name,
+        description: 'Verwerkt inkomende facturen',
+        graph: {
+          version: 1,
+          nodes: [{ id: 'trigger', type: 'trigger.webhook', name: 'Binnenkomst', parameters: {} }],
+          edges: [],
+        },
+      },
     });
     expect(response.statusCode).toBe(201);
     return (JSON.parse(response.body) as { id: string }).id;
   }
 
   describe('Workflows', () => {
-    it('koppelt een n8n-workflow aan de tenant', async () => {
-      const id = await linkWorkflow(tokenA, 'wf-a-1', 'Factuurverwerking');
+    it('maakt een workflow aan onder de juiste tenant', async () => {
+      const id = await createWorkflow(tokenA, 'Factuurverwerking');
       const list = await context.app.inject({
         method: 'GET',
         url: '/api/workflows',
@@ -58,7 +72,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
     });
 
     it('toont de workflow van een andere tenant niet', async () => {
-      await linkWorkflow(tokenA, 'wf-a-2', 'Alleen van A');
+      await createWorkflow(tokenA, 'Alleen van A');
       const response = await context.app.inject({
         method: 'GET',
         url: '/api/workflows',
@@ -69,7 +83,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
     });
 
     it('geeft 404 wanneer een andere tenant de workflow opvraagt of wijzigt', async () => {
-      const id = await linkWorkflow(tokenA, 'wf-a-3', 'Privé van A');
+      const id = await createWorkflow(tokenA, 'Privé van A');
 
       const read = await context.app.inject({
         method: 'GET',
@@ -87,9 +101,8 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
       expect(patch.statusCode).toBe(404);
     });
 
-    it('zet de workflow in de motor aan en uit', async () => {
-      const id = await linkWorkflow(tokenA, 'wf-a-4', 'Schakelbaar');
-      context.upstream.respond('/deactivate', () => jsonResponse({ id: 'wf-a-4', name: 'Schakelbaar', active: false }));
+    it('zet de workflow aan en uit', async () => {
+      const id = await createWorkflow(tokenA, 'Schakelbaar');
 
       const response = await context.app.inject({
         method: 'PATCH',
@@ -100,7 +113,10 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
 
       expect(response.statusCode).toBe(200);
       expect((JSON.parse(response.body) as { active: boolean }).active).toBe(false);
-      expect(context.upstream.calls.some((call) => call.url.includes('/workflows/wf-a-4/deactivate'))).toBe(true);
+      // De motor draait in dit proces: aan- en uitzetten is een rij bijwerken,
+      // geen HTTP-hop. De oude assertie toetste een call naar `/deactivate` bij
+      // een externe motor, en die bestaat niet meer.
+      expect(context.upstream.calls.some((call) => call.url.includes('/deactivate'))).toBe(false);
     });
 
     it('weigert een viewer die een workflow wil wijzigen', async () => {
@@ -120,7 +136,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
       });
       const viewerToken = (JSON.parse(login.body) as { accessToken: string }).accessToken;
 
-      const id = await linkWorkflow(tokenA, 'wf-a-5', 'Niet voor kijkers');
+      const id = await createWorkflow(tokenA, 'Niet voor kijkers');
       const patch = await context.app.inject({
         method: 'PATCH',
         url: `/api/workflows/${id}`,
@@ -131,93 +147,56 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
     });
   });
 
-  describe('Executies bijwerken vanuit de motor', () => {
-    it('koppelt motor-executies aan de records die bij ontvangst zijn aangemaakt', async () => {
-      const workflowId = await linkWorkflow(tokenA, 'wf-sync-1', 'Sync-workflow');
-
-      // Twee ontvangen webhooks: vastgelegd, maar de motor had nog geen id.
-      await context.database.withTenant(tenantA.id, async (tx) => {
-        for (const marker of ['eerste', 'tweede']) {
-          await tx.execute(
-            `INSERT INTO executions (tenant_id, workflow_id, status, mode, source, started_at)
-             VALUES ($1, $2, 'accepted', 'webhook', $3, now() - make_interval(mins => $4))`,
-            [tenantA.id, workflowId, marker, marker === 'eerste' ? 10 : 5],
-          );
-        }
-      });
-
-      // Alleen déze workflow levert executies; de andere gekoppelde workflows
-      // uit eerdere tests blijven leeg, zodat de telling eenduidig is.
-      context.upstream.respond('/api/v1/executions', (call) =>
-        !call.url.includes('workflowId=wf-sync-1')
-          ? jsonResponse({ data: [], nextCursor: null })
-          : jsonResponse({
-              data: [
-                {
-                  id: '9002',
-                  workflowId: 'wf-sync-1',
-                  status: 'success',
-                  mode: 'webhook',
-                  finished: true,
-                  startedAt: '2026-08-05T10:05:00.000Z',
-                  stoppedAt: '2026-08-05T10:05:00.250Z',
-                },
-                {
-                  id: '9001',
-                  workflowId: 'wf-sync-1',
-                  status: 'error',
-                  mode: 'webhook',
-                  finished: true,
-                  startedAt: '2026-08-05T10:00:00.000Z',
-                  stoppedAt: '2026-08-05T10:00:01.500Z',
-                },
-              ],
-              nextCursor: null,
-            }),
-      );
+  /**
+   * Executies synchroniseren.
+   *
+   * Dit blok toetste dat het Control Plane executies ophaalde bij een motor die
+   * buiten dit proces draaide en zijn stand niet zelf terugmeldde. Die motor is
+   * in Fase 6 verwijderd (DEC-008). De oude asserties — `claimed: 2`,
+   * `engine_execution_id` gevuld vanuit een externe lijst — beschreven gedrag
+   * dat niet meer bestaat en niet meer kán bestaan; ze zijn niet afgezwakt maar
+   * vervangen door het contract dat er nu ligt.
+   */
+  describe('Executies synchroniseren', () => {
+    it('meldt dat er niets op te halen valt', async () => {
+      await createWorkflow(tokenA, 'Sync-workflow');
 
       const sync = await context.app.inject({
         method: 'POST',
         url: '/api/executions/sync',
         headers: { authorization: `Bearer ${tokenA}` },
       });
+
+      // Dezelfde velden als voorheen, zodat een bestaande cron niet omvalt.
       expect(sync.statusCode).toBe(200);
-      expect(JSON.parse(sync.body)).toMatchObject({ claimed: 2 });
-
-      const rows = await context.database.withTenant(tenantA.id, (tx) =>
-        tx.query<{ source: string; status: string; engine_execution_id: string; duration_ms: number }>(
-          `SELECT source, status, engine_execution_id, duration_ms FROM executions
-            WHERE workflow_id = $1 ORDER BY started_at`,
-          [workflowId],
-        ),
-      );
-
-      // Oudste record krijgt de oudste executie uit de motor.
-      expect(rows[0]?.source).toBe('eerste');
-      expect(rows[0]?.engine_execution_id).toBe('9001');
-      expect(rows[0]?.status).toBe('error');
-      // De looptijd komt van de motor, niet van de tijd tot wij het opmerkten.
-      expect(rows[0]?.duration_ms).toBe(1500);
-
-      expect(rows[1]?.source).toBe('tweede');
-      expect(rows[1]?.engine_execution_id).toBe('9002');
-      expect(rows[1]?.status).toBe('success');
-      expect(rows[1]?.duration_ms).toBe(250);
+      const body = JSON.parse(sync.body) as {
+        inspected: number;
+        updated: number;
+        claimed: number;
+        skipped: number;
+      };
+      expect(body.inspected).toBe(0);
+      expect(body.updated).toBe(0);
+      expect(body.claimed).toBe(0);
+      expect(body.skipped).toBeGreaterThan(0);
     });
 
-    it('werkt een al gekoppelde executie bij zonder opnieuw te claimen', async () => {
-      const second = await context.app.inject({
+    it('doet geen enkele uitgaande call meer', async () => {
+      const voor = context.upstream.calls.length;
+      await context.app.inject({
         method: 'POST',
         url: '/api/executions/sync',
         headers: { authorization: `Bearer ${tokenA}` },
       });
-      expect(JSON.parse(second.body)).toMatchObject({ claimed: 0, updated: 2 });
+      // Was er nog een externe motor, dan stond hier verkeer. Dat er niets is,
+      // is het bewijs dat de motor zijn stand zelf bijhoudt.
+      expect(context.upstream.calls.length).toBe(voor);
     });
   });
 
   describe('ROI', () => {
     it('rekent bespaarde minuten en euro’s uit over geslaagde runs', async () => {
-      const workflowId = await linkWorkflow(tokenA, 'wf-roi-1', 'ROI-workflow');
+      const workflowId = await createWorkflow(tokenA, 'ROI-workflow');
 
       await context.app.inject({
         method: 'PATCH',
@@ -475,8 +454,10 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
         payload: { verkeerd: true },
       });
       expect(response.statusCode).toBe(400);
-      // De melding benoemt wél het API-veld, maar nooit de techniek erachter.
-      expect(response.body).toContain('engineWorkflowId');
+      // De melding benoemt wél het API-veld dat ontbreekt, maar nooit de
+      // techniek erachter. `engineWorkflowId` stond hier tot Fase 6; dat veld
+      // bestaat niet meer, `graph` is wat een workflow nu nodig heeft.
+      expect(response.body).toContain('graph');
       expect(response.body).not.toMatch(/postgres|pg_|SELECT |at Object\.|\.ts:\d+/);
     });
   });

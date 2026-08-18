@@ -115,6 +115,11 @@ export class SyncScheduler {
     this.timer = undefined;
   }
 
+  /** Staat de timer aan? De gezondheidscontrole vraagt dit; niets anders. */
+  isRunning(): boolean {
+    return this.timer !== undefined;
+  }
+
   /**
    * Eén ronde. Losstaand zodat tests hem deterministisch kunnen aanroepen.
    *

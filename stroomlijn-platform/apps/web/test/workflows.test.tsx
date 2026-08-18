@@ -26,7 +26,9 @@ const EIGEN = {
   updatedAt: '2026-08-01T10:00:00.000Z',
 };
 
-const AFGESCHERMD = { ...EIGEN, id: 'wf-2', name: 'Oude koppeling', engine: 'n8n', editable: false };
+// Een workflow zonder bewerkbare graaf: bestaat sinds Fase 6 alleen nog als
+// gearchiveerde overblijver uit de tijd dat er een tweede motor was.
+const AFGESCHERMD = { ...EIGEN, id: 'wf-2', name: 'Oude koppeling', editable: false };
 
 describe('workflows', () => {
   it('opent de editor met een lege graaf via "Nieuwe workflow"', async () => {

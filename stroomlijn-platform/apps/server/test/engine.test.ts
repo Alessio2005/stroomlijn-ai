@@ -150,7 +150,7 @@ suite('Eigen motor in het Control Plane', () => {
         headers: { authorization: `Bearer ${token}` },
       });
       expect(JSON.parse(response.body)).toMatchObject({ engine: 'stroomlijn', editable: true });
-      // Er is geen enkele call naar n8n nodig geweest om dit aan te maken.
+      // Er is geen enkele uitgaande call nodig geweest om dit aan te maken.
       expect(context.upstream.calls.filter((call) => call.url.includes('/api/v1/workflows'))).toEqual([]);
     });
 
@@ -180,7 +180,7 @@ suite('Eigen motor in het Control Plane', () => {
       });
       const { nodes } = JSON.parse(response.body) as { nodes: readonly { type: string }[] };
       expect(nodes.map((node) => node.type)).toContain('connector.request');
-      // Geen enkele node voert code uit; dat is het hele punt tegenover n8n.
+      // Geen enkele node voert code uit; dat is het hele punt van deze motor.
       expect(nodes.map((node) => node.type)).not.toContain('code');
     });
   });

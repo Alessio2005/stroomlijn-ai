@@ -77,7 +77,6 @@ export interface OAuthConnectionRow {
   status: string;
   last_error: string | null;
   last_refreshed_at: Date | null;
-  n8n_credential_id: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -87,7 +86,7 @@ export type PublicOAuthConnection = Omit<OAuthConnectionRow, 'access_token_box' 
 export async function listOAuthConnections(tx: Tx): Promise<readonly PublicOAuthConnection[]> {
   return tx.query<PublicOAuthConnection>(
     `SELECT id, tenant_id, provider, label, external_account_id, scopes, token_type, expires_at,
-            status, last_error, last_refreshed_at, n8n_credential_id, created_at, updated_at
+            status, last_error, last_refreshed_at, created_at, updated_at
        FROM oauth_connections ORDER BY provider, label`,
   );
 }
@@ -197,13 +196,6 @@ export async function markOAuthConnectionFailed(
     'UPDATE oauth_connections SET status = $2, last_error = $3, updated_at = now() WHERE id = $1',
     [id, status, message.slice(0, 1000)],
   );
-}
-
-export async function setN8nCredentialId(tx: Tx, id: string, credentialId: string | null): Promise<void> {
-  await tx.execute('UPDATE oauth_connections SET n8n_credential_id = $2, updated_at = now() WHERE id = $1', [
-    id,
-    credentialId,
-  ]);
 }
 
 export async function deleteOAuthConnection(tx: Tx, id: string): Promise<boolean> {

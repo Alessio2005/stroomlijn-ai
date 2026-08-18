@@ -13,9 +13,6 @@ node_modules
 **/dist
 **/.vite
 
-# Andermans code onder de Sustainable Use License; hoort niet in ons image.
-vendor
-
 .git
 .github
 backups
@@ -25,6 +22,4 @@ wal-archive
 # Documentatie en tests dragen niets bij aan een draaiend image.
 docs
 **/test
-MIGRATION_REPORT.md
 README.md
-NAAR_PRODUCTIE.md

@@ -5,7 +5,7 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
  *
  * Drie dingen moeten in één oogopslag kloppen: wat doet deze stap, klopt zijn
  * instelling, en — als er een run bijgeladen is — wat deed hij tijdens die run.
- * Dat laatste is precies wat n8n ons nooit gaf: bij een overgeslagen stap staat
+ * Dat laatste is precies wat de vorige motor ons nooit gaf: bij een overgeslagen stap staat
  * er hier waarom hij is overgeslagen.
  */
 

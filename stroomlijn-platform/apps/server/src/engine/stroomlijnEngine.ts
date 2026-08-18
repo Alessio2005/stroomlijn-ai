@@ -41,8 +41,9 @@ import type {
 /**
  * De eigen motor, ingeplugd in het Control Plane.
  *
- * Het verschil met de n8n-adapter is niet alleen "andere motor". Deze draait
- * *in dit proces*, en dat haalt drie omwegen weg die er alleen waren omdat n8n
+ * Het verschil met de externe motor die hier tot Fase 6 naast stond is niet
+ * alleen "andere motor". Deze draait *in dit proces*, en dat haalt drie
+ * omwegen weg die er alleen waren omdat die motor
  * een apart programma is:
  *
  *  - geen HTTP-hop voor de webhook: de run begint hier;
@@ -348,7 +349,7 @@ export class StroomlijnEngine implements WorkflowEngine {
             ...(hasBody ? { 'content-type': 'application/json' } : {}),
           },
           ...(hasBody ? { body: JSON.stringify(body) } : {}),
-          signal: AbortSignal.timeout(config.n8nRequestTimeoutMs),
+          signal: AbortSignal.timeout(config.outboundRequestTimeoutMs),
         });
         return { status: response.status, body: await readJson(response) };
       },
@@ -370,7 +371,7 @@ export class StroomlijnEngine implements WorkflowEngine {
           method,
           headers: { ...outgoing, ...(hasBody ? { 'content-type': 'application/json' } : {}) },
           ...(hasBody ? { body: JSON.stringify(body) } : {}),
-          signal: AbortSignal.timeout(config.n8nRequestTimeoutMs),
+          signal: AbortSignal.timeout(config.outboundRequestTimeoutMs),
         });
         return { status: response.status, body: await readJson(response) };
       },

@@ -36,11 +36,11 @@ type SyncTrigger = 'handmatig' | 'automatisch';
  *
  *  - **Ophalen uit onze eigen database** gebeurt elke tien seconden. Daar staat
  *    elke executie al in vanaf het moment dat de webhook binnenkwam.
- *  - **Synchroniseren met de motor** (`/api/executions/sync`) haalt de eindstand
- *    op. n8n meldt zelf niets terug — het Control Plane moet ophalen. Dat is een
- *    zwaardere operatie, dus die draait alleen op verzoek, of automatisch zolang
- *    er iets loopt. Staat alles stil, dan stopt de auto-sync vanzelf: blijven
- *    pollen naar onveranderlijke gegevens belast de motor voor niets.
+ *  - **Synchroniseren met de motor** (`/api/executions/sync`) bestond voor een
+ *    motor die buiten dit proces draaide en zijn eindstand niet zelf
+ *    terugmeldde. Die motor is er sinds Fase 6 niet meer, dus de knop haalt
+ *    niets meer op. Hij blijft staan omdat hij de lijst ververst en omdat
+ *    weghalen een aparte productbeslissing is.
  */
 export function Executions(): JSX.Element {
   const queryClient = useQueryClient();

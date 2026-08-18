@@ -1,4 +1,0 @@
-# Bevat secrets (encryption key, db-wachtwoorden, runner-token) - nooit committen.
-.env
-.env.local
-.env.*.bak

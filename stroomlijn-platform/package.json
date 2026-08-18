@@ -2,7 +2,7 @@
   "name": "stroomlijn-platform",
   "private": true,
   "version": "1.0.0",
-  "description": "Stroomlijn AI — Control Plane en dashboard bovenop een afgeschermde n8n executie-motor",
+  "description": "Stroomlijn AI — Control Plane, dashboard en een eigen workflow-motor",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -17,7 +17,6 @@
     "migrate": "npm run migrate -w @stroomlijn/control-plane",
     "db:prepare": "tsx apps/server/src/db/cli.ts prepare",
     "db:seed-tenant": "tsx apps/server/src/db/cli.ts seed-tenant",
-    "n8n:apikey": "node scripts/n8n-apikey.mjs",
     "key:check": "tsx apps/server/src/security/rotate-cli.ts check",
     "key:coverage": "tsx apps/server/src/security/rotate-cli.ts coverage",
     "key:generate": "tsx apps/server/src/security/rotate-cli.ts generate",

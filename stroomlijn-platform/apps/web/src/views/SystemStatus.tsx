@@ -18,8 +18,12 @@ import { Card, Empty, Spinner, formatDateTime } from '../components/ui.js';
 const REPAIR_HINT: Readonly<Record<string, string>> = {
   database: 'Draait PostgreSQL op de ingestelde poort? Start de stack met `npm run dev:start`.',
   rls: 'Wijst STROOMLIJN_APP_DATABASE_URL naar de applicatierol (stroomlijn_cp) en niet naar de eigenaar? Draai `npm run db:prepare`.',
-  engine: 'De executiemotor is niet bereikbaar of weigert de API-sleutel. Controleer STROOMLIJN_N8N_API_KEY met `npm run n8n:apikey`.',
-  queue: 'Zonder Redis worden executies wel aangenomen maar niet uitgevoerd. Start Redis via `npm run dev:start`.',
+  engine:
+    'De motor draait binnen het Control Plane. Staat hij stil, dan is het proces herstart zonder de worker: ' +
+    'controleer STROOMLIJN_SCHEDULER_ENABLED en de logregels bij het opstarten.',
+  queue:
+    'Er staat werk klaar dat niemand oppakt. Dat betekent bijna altijd dat de worker niet draait — zie de regel ' +
+    'hierboven. Wat in de wachtrij staat gaat niet verloren; het wacht tot er weer een worker is.',
 };
 
 export function SystemStatus(): JSX.Element {
@@ -104,12 +108,14 @@ export function SystemStatus(): JSX.Element {
             Control Plane te starten — met opzet.
           </li>
           <li>
-            <strong>De executiemotor</strong> draait afgeschermd op het interne netwerk. Klanten hebben er geen
-            account en bereiken hem nooit rechtstreeks; alles loopt via dit Control Plane.
+            <strong>De executiemotor</strong> draait binnen dit Control Plane. Twee onderdelen moeten lopen: de
+            worker die werk oppakt en de planner die werk klaarzet. Staat één van beide stil, dan wordt er nog wel
+            werk aangenomen maar niets meer uitgevoerd.
           </li>
           <li>
-            <strong>Redis</strong> is de wachtrij tussen de motor en zijn workers. Ligt Redis eruit, dan worden
-            executies nog wel aangenomen maar niet meer uitgevoerd.
+            <strong>De wachtrij</strong> staat in PostgreSQL. Hier is te zien hoeveel werk klaarstaat en hoe lang het
+            oudste daarvan al wacht. Loopt die tijd op, dan draait de worker niet — er gaat niets verloren, maar er
+            gebeurt ook niets.
           </li>
         </ol>
       </Card>

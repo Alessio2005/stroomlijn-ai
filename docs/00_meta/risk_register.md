@@ -31,7 +31,7 @@ mood.
 | 1 | [MKT-01](#mkt-01) — the wedge is too small to reach the revenue ambition | HIGH | HIGH | Arithmetic already suggests it; nothing else matters if true |
 | 2 | [PRD-01](#prd-01) — the order reference is not machine-readable | MEDIUM | CRITICAL | Removes tier 1 of matching; product becomes assisted guessing |
 | 3 | [MKT-02](#mkt-02) — nobody pays €750/month | MEDIUM | CRITICAL | Zero customers; A2X anchors 10–25× lower |
-| 4 | [LEG-01](#leg-01) — n8n licence exposure at first invoice | MEDIUM | HIGH | Licensor's own guidance describes this architecture |
+| 4 | ~~[LEG-01](#leg-01) — n8n licence exposure at first invoice~~ | — | — | **RESOLVED 2026-08-18** — the engine is removed ([DEC-008](decisions.md#dec-008)) |
 | 5 | [FND-01](#fnd-01) — solo-founder capacity below what the plan needs | HIGH | HIGH | Unmodelled; every plan assumes it away |
 
 ---
@@ -214,7 +214,20 @@ mood.
   if (1) is unfavourable.
 - **Trigger:** first invoice. No paid tenant may hold a workflow with
   `engine = 'n8n'` until this is answered in writing.
-- **Owner:** founder + counsel · **Status:** OPEN — blocks first invoice
+- **Owner:** founder + counsel · **Status:** **RESOLVED 2026-08-18**
+
+> **How it was resolved.** Mitigation (2) was taken to its conclusion: rather than
+> migrating workflows off the external engine and keeping it around, the engine
+> was removed entirely — adapter, client, infrastructure and vendored source.
+> Migration 011 reduces `workflows.engine` to a single permitted value, so a paid
+> tenant *cannot* hold a workflow on the old engine; the database rejects the row.
+> Options (1) and (3) were not needed.
+>
+> The risk is now enforced rather than tracked: a CI guard fails if the engine's
+> name reappears in application code, and a second guard fails on any dependency
+> whose licence falls outside a permissive allowlist. Both were verified to fail on
+> a deliberate regression. See [ADR-N8N-002](adr_n8n_removal.md) and
+> [licence_inventory.md](../07_security_compliance/licence_inventory.md).
 
 ### LEG-02 — No legal entity exists that can sign a DPA {#leg-02}
 

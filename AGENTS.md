@@ -26,8 +26,9 @@ Dutch B2B SaaS. Reconciles **Shopify orders ↔ Mollie settlements ↔ Exact Onl
 bookkeeping**, routing anything that does not match to a human approval queue.
 
 **Zero customers. Zero revenue. Nothing deployed.** ~57,000 lines of code,
-**711 server + 17 web tests passing with 0 skipped** against a real PostgreSQL
-18.4 on a non-superuser role, and no business yet. Act accordingly: correctness
+tests passing with 0 skipped against a real PostgreSQL 18.4 on a non-superuser
+role, and no business yet. (For the exact test count, run `npm test` — it is
+deliberately not restated here, because it has been wrong four times.) Act accordingly: correctness
 and reversibility matter more than speed, and unvalidated features are waste, not
 progress.
 
@@ -85,13 +86,25 @@ optional throughout.
    edits.
 6. **Every tenant-owned table gets `tenant_id` and an RLS policy in the same
    migration.** Forgetting is a silent security hole.
-7. **New workflows run on `StroomlijnEngine`, never n8n.** This is the mitigation
-   for an unresolved licence question (CRIT-02 / DEC-008) and it costs nothing on
-   new work. n8n is retained as an internal adapter and is **not** removable
-   as a cleanup — `workflows.engine` defaults to `'n8n'` under a CHECK constraint
-   in frozen migration 002, and `STROOMLIJN_N8N_API_KEY` is required for boot.
-   Removing it is a planned migration:
-   [adr_n8n_retention.md](docs/00_meta/adr_n8n_retention.md).
+7. **There is one engine: `StroomlijnEngine`.** There is no second engine and no
+   engine choice. The external engine that used to run alongside it was removed
+   in Phase 6 because its licence permits use only "for your own internal
+   business purposes or for non-commercial or personal use" — which stops being
+   true the moment a customer pays ([DEC-008](docs/00_meta/decisions.md#dec-008),
+   [ADR-N8N-002](docs/00_meta/adr_n8n_removal.md)).
+
+   `workflows.engine` accepts exactly one value under a CHECK constraint in
+   migration 011, and a CI guard fails the build if the old engine's name
+   reappears in `apps/`, `packages/`, `infra/` or `scripts/`. **Do not add a
+   dependency that brings it back**, and do not add a second engine without a
+   superseding `DEC-`. If a customer needs something the engine cannot express,
+   extend `packages/engine` — that is our code and nobody's licence limits what
+   we may sell.
+
+   The same rule covers dependencies generally: `node scripts/licence-audit.mjs`
+   fails on any package whose licence falls outside a permissive allowlist. A
+   licence that restricts selling the software is a blocker on the business
+   model, not a review comment.
 
 ---
 

@@ -16,10 +16,16 @@ question without an action is a musing and does not belong here.
 
 ## P0 — blocking
 
-### OQ-P0-001 — Does the n8n licence permit this architecture once customers pay?
-- **Why it blocks:** invoicing a customer while any workflow runs on n8n may breach the Sustainable Use Licence (SRC-011, [CRIT-02](audit.md#crit-02)).
-- **Action:** written opinion from a Dutch IT/IP lawyer, **or** written confirmation from n8n. In parallel, put every new workflow on `StroomlijnEngine`.
-- **Owner:** founder · **By:** before the first invoice
+### ~~OQ-P0-001 — Does the n8n licence permit this architecture once customers pay?~~ — **CLOSED 2026-08-18**
+- **Answer: no, and the question no longer applies.** The Sustainable Use Licence
+  permits use *"for your own internal business purposes or for non-commercial or
+  personal use"* and distribution *"only if you do so free of charge for
+  non-commercial purposes"* (verified in the vendor's own `LICENSE.md`). Serving
+  paying customers is neither. No legal opinion was needed to read that.
+- **What was done instead of asking:** the engine was removed. There is one
+  engine, `StroomlijnEngine`, and it is entirely our own code. Migration 011
+  makes the old value impossible at the database level.
+- **Closed by:** [DEC-008](decisions.md#dec-008) · [ADR-N8N-002](adr_n8n_removal.md)
 
 ### OQ-P0-002 — How many Dutch businesses run Shopify AND Mollie AND Exact Online?
 - **Why it blocks:** it is the actual market. Every forecast depends on it and nobody has computed it ([CRIT-03](audit.md#crit-03)).

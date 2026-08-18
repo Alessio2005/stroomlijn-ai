@@ -70,7 +70,7 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
    */
   await app.register(cors, {
     origin: (origin, callback) => {
-      // Geen Origin-header: server-naar-server verkeer (curl, n8n, webhooks).
+      // Geen Origin-header: server-naar-server verkeer (curl, webhooks).
       // Dat is geen browserverzoek en valt dus buiten het CORS-model.
       if (origin === undefined || origin === '') {
         callback(null, true);

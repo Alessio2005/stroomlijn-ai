@@ -3,25 +3,18 @@ import type { ExecutionStatus, WebhookEndpointRow, WorkflowRow } from '../reposi
 /**
  * De poort naar een executiemotor.
  *
- * Dit koppelvlak is de kern van taak 2. Zolang het Control Plane rechtstreeks
- * met `N8nClient` praatte, zat n8n in de routes, in de repositories én in het
- * databaseschema — en was "van motor wisselen" een herschrijving. Met deze
- * poort is het een implementatie erbij.
+ * Dit koppelvlak is er gekomen toen het Control Plane nog rechtstreeks met een
+ * externe motor praatte: die zat toen in de routes, in de repositories én in
+ * het databaseschema, en "van motor wisselen" was daardoor een herschrijving.
  *
- * Twee motoren draaien naast elkaar, per workflow gekozen:
- *
- *  - `n8n` — de afgeschermde motor. Blijft draaien voor alles wat Stroomlijn
- *    zélf heeft ingericht. Dat mag onder de Sustainable Use License: n8n is
- *    hier een intern gereedschap, geen product dat we aanbieden.
- *  - `stroomlijn` — de eigen motor uit `@stroomlijn/engine`. Voor alles wat een
- *    klant zelf samenstelt. Daar mág n8n niet voor gebruikt worden.
- *
- * De poort praat in termen van óns model (executie-id, status) en nooit in
- * termen van een specifieke motor. Wat er hieronder gebeurt — een HTTP-hop naar
- * een ander proces, of een run in dit proces — merkt de aanroeper niet.
+ * Sinds migratie 011 is er nog één implementatie — `StroomlijnEngine`, de eigen
+ * motor uit `@stroomlijn/engine`, die in dit proces draait. De poort blijft
+ * bestaan omdat hij zijn werk nog steeds doet: de routes praten in termen van
+ * óns model (executie-id, status) en niet in termen van een motor. Wat er
+ * hieronder gebeurt, merkt de aanroeper niet.
  */
 
-export type EngineId = 'n8n' | 'stroomlijn';
+export type EngineId = 'stroomlijn';
 
 export interface EngineWorkflowState {
   readonly active: boolean;
@@ -60,7 +53,7 @@ export interface TriggerOutcome {
 export interface DeliverWebhookInput {
   readonly tenantId: string;
   readonly endpoint: WebhookEndpointRow;
-  /** De gekoppelde workflow. `null` bij een n8n-endpoint dat alleen een pad kent. */
+  /** De gekoppelde workflow. Sinds migratie 011 verplicht; zie `Engines.for`. */
   readonly workflow: WorkflowRow | null;
   /** Het executierecord dat de ingress al heeft weggeschreven. */
   readonly executionId: string;
@@ -73,10 +66,11 @@ export interface WorkflowEngine {
   /**
    * Meldt deze motor zijn executies zelf terug?
    *
-   * n8n doet dat niet: die moet bevraagd worden (`POST /api/executions/sync`).
    * De eigen motor draait in dit proces en schrijft zijn eigen stand weg, dus
-   * daar is pollen zinloos — en zou het bovendien dubbeltellingen opleveren bij
-   * de verbruiksfacturatie.
+   * pollen is er zinloos — en zou bij de verbruiksfacturatie bovendien
+   * dubbeltellingen opleveren. Het veld blijft bestaan omdat een motor die
+   * buiten dit proces draait die eigenschap niet heeft, en `POST
+   * /api/executions/sync` daar dan wél iets te doen zou hebben.
    */
   readonly reportsExecutionsItself: boolean;
 

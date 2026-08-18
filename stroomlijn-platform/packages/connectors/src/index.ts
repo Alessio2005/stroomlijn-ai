@@ -6,7 +6,7 @@
  *  - uitgaand verkeer (facturen, betalingen, verrijking) met retry, backoff,
  *    throttling en idempotentie;
  *  - inkomend verkeer: de handtekeningspecificaties waarmee webhooks van
- *    Mollie, Moneybird en Stripe geverifieerd worden vóórdat ze n8n bereiken.
+ *    Mollie, Moneybird en Stripe geverifieerd worden vóórdat ze de motor bereiken.
  */
 
 export { ConnectorError, isConnectorError, type ConnectorErrorKind } from './errors.js';

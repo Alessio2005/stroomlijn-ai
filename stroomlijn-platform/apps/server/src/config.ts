@@ -69,30 +69,41 @@ export interface Config {
       }
     | undefined;
 
-  readonly n8nBaseUrl: string;
   /**
-   * `undefined` betekent: de n8n-motor is niet ingericht.
+   * Een eigen SMTP-server als alternatief voor Postmark.
    *
-   * Dat is een geldige stand. Het platform heeft een eigen executiemotor, en
-   * n8n is de tweede — een deployment die alleen de eigen motor gebruikt hoort
-   * gewoon te kunnen starten. De sleutel is bovendien het enige geheim dat
-   * niemand kan verzinnen: hij wordt ín n8n aangemaakt, dus hem verplicht
-   * stellen bij het opstarten maakt van de eerste deploy een kip-en-ei-vraag.
-   * Zonder sleutel meldt de diepe gezondheidscontrole `not_configured` en telt
-   * de motor niet mee in het eindoordeel.
+   * Bestaat zodat dit product te draaien is zonder een account bij een
+   * commerciele dienst. Staan beide ingesteld, dan wint Postmark: dat is de
+   * expliciete keuze voor de aflevering die het meeste kost en het beste doet.
    */
-  readonly n8nApiKey: string | undefined;
-  readonly n8nWebhookBaseUrl: string;
-  readonly n8nRequestTimeoutMs: number;
-  /** Gedeeld geheim waarmee n8n-workflows bij het Control Plane aankloppen. */
-  readonly internalToken: string;
+  readonly smtp:
+    | {
+        readonly host: string;
+        readonly port: number;
+        readonly from: string;
+        readonly replyTo: string | undefined;
+        readonly username: string | undefined;
+        readonly password: string | undefined;
+        readonly security: 'implicit' | 'starttls' | 'none';
+      }
+    | undefined;
 
   /**
-   * Alleen voor de gezondheidscontrole. Het Control Plane praat verder niet met
-   * Redis — dat doet de motor — maar zonder wachtrij worden executies wél
-   * aangenomen en nooit uitgevoerd, en dat hoort zichtbaar te zijn.
+   * Hoe lang een uitgaande call van het platform mag duren.
+   *
+   * Geldt voor de connector-proxy, het hervatten van een goedgekeurde workflow
+   * en de HTTP-node van de motor. Eén waarde voor alle drie, want het is
+   * dezelfde vraag: hoe lang wachten we op iemand anders' server voordat we
+   * concluderen dat het niet gaat lukken.
+   *
+   * Deze variabele is in Fase 6 hernoemd: hij droeg de naam van de verwijderde
+   * externe motor terwijl hij daar al lang niets meer mee te maken had. De oude
+   * naam staat in docs/00_meta/changelog.md, zodat een bestaande installatie
+   * weet wat er omgezet moet worden.
    */
-  readonly redisUrl: string | undefined;
+  readonly outboundRequestTimeoutMs: number;
+  /** Gedeeld geheim waarmee de motor bij het Control Plane aanklopt. */
+  readonly internalToken: string;
 
   /**
    * Hosts die de eigen motor met `http.request` mag bellen.
@@ -255,17 +266,24 @@ function parseOAuthClients(env: Env): Readonly<Record<string, OAuthClientConfig>
 }
 
 /**
- * Postmark. Alles of niets: een token zonder afzender levert bij elke
- * verzending een afwijzing op, en dat merk je pas als een klant zijn
- * herstelmail niet krijgt. Dan liever meteen niet starten.
+ * Postmark.
+ *
+ * Een token zónder afzender is altijd fout: Postmark weigert dan elk bericht,
+ * en dat merk je pas als een klant zijn herstelmail niet krijgt. Dan liever
+ * meteen niet starten.
+ *
+ * Andersom is het sinds Fase 6 géén fout meer. `STROOMLIJN_MAIL_FROM` is de
+ * afzender van het platform en niet van Postmark: de eigen SMTP-client gebruikt
+ * hem net zo goed. Wie alleen een afzender invult en verder niets, krijgt de
+ * log-mailer -- zichtbaar, en de bedoelde stand tijdens ontwikkelen.
  */
 function parsePostmark(env: Env): Config['postmark'] {
   const token = optional(env, 'STROOMLIJN_POSTMARK_TOKEN');
   const from = optional(env, 'STROOMLIJN_MAIL_FROM');
-  if (token === undefined && from === undefined) return undefined;
-  if (token === undefined || from === undefined) {
+  if (token === undefined) return undefined;
+  if (from === undefined) {
     throw new ConfigError(
-      'Geef STROOMLIJN_POSTMARK_TOKEN én STROOMLIJN_MAIL_FROM samen op, of laat ze allebei leeg.',
+      'Geef STROOMLIJN_MAIL_FROM op naast STROOMLIJN_POSTMARK_TOKEN: zonder afzender weigert Postmark elk bericht.',
     );
   }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(from.replace(/^.*<|>$/g, ''))) {
@@ -277,6 +295,53 @@ function parsePostmark(env: Env): Config['postmark'] {
     replyTo: optional(env, 'STROOMLIJN_MAIL_REPLY_TO'),
     messageStream: optional(env, 'STROOMLIJN_MAIL_STREAM') ?? 'outbound',
   };
+}
+
+/**
+ * Een eigen SMTP-server.
+ *
+ * Host en afzender horen bij elkaar, om dezelfde reden als bij Postmark: een
+ * server zonder afzender levert bij elke verzending een afwijzing op, en dat
+ * merk je pas als een klant zijn herstelmail niet krijgt.
+ *
+ * De poort bepaalt de standaardbeveiliging, want in de praktijk hoort die
+ * eenduidig bij elkaar: 465 is TLS vanaf de eerste byte, 587 is STARTTLS. Wie
+ * iets anders wil, zegt dat expliciet.
+ */
+function parseSmtp(env: Env): Config['smtp'] {
+  const host = optional(env, 'STROOMLIJN_SMTP_HOST');
+  if (host === undefined) return undefined;
+
+  const from = optional(env, 'STROOMLIJN_MAIL_FROM');
+  if (from === undefined) {
+    throw new ConfigError('Geef STROOMLIJN_MAIL_FROM op naast STROOMLIJN_SMTP_HOST.');
+  }
+
+  const port = integer(env, 'STROOMLIJN_SMTP_PORT', 587, 1, 65_535);
+  const security = optional(env, 'STROOMLIJN_SMTP_SECURITY') ?? (port === 465 ? 'implicit' : 'starttls');
+  if (security !== 'implicit' && security !== 'starttls' && security !== 'none') {
+    throw new ConfigError('STROOMLIJN_SMTP_SECURITY moet implicit, starttls of none zijn');
+  }
+
+  const username = optional(env, 'STROOMLIJN_SMTP_USERNAME');
+  const password = optional(env, 'STROOMLIJN_SMTP_PASSWORD');
+  if ((username === undefined) !== (password === undefined)) {
+    throw new ConfigError(
+      'Geef STROOMLIJN_SMTP_USERNAME en STROOMLIJN_SMTP_PASSWORD samen op, of laat ze allebei leeg ' +
+        '(dat laatste hoort bij een relay die op IP-adres vertrouwt).',
+    );
+  }
+
+  // Onversleuteld naar een externe host is niet iets om per ongeluk te doen:
+  // dan gaan inloggegevens en de inhoud van herstelmails over het net mee.
+  const lokaal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (security === 'none' && !lokaal) {
+    throw new ConfigError(
+      `STROOMLIJN_SMTP_SECURITY=none mag alleen bij een server op deze machine, niet bij "${host}".`,
+    );
+  }
+
+  return { host, port, from, replyTo: optional(env, 'STROOMLIJN_MAIL_REPLY_TO'), username, password, security };
 }
 
 /**
@@ -366,13 +431,10 @@ export function loadConfig(env: Env = process.env): Config {
       parseUrl(env, 'STROOMLIJN_PUBLIC_BASE_URL', 'http://127.0.0.1:4000'),
     ),
     postmark: parsePostmark(env),
+    smtp: parseSmtp(env),
 
-    n8nBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_BASE_URL', 'http://127.0.0.1:5678'),
-    n8nApiKey: optional(env, 'STROOMLIJN_N8N_API_KEY'),
-    n8nWebhookBaseUrl: parseUrl(env, 'STROOMLIJN_N8N_WEBHOOK_BASE_URL', 'http://127.0.0.1:5678'),
-    n8nRequestTimeoutMs: integer(env, 'STROOMLIJN_N8N_TIMEOUT_MS', 20_000, 1000, 120_000),
+    outboundRequestTimeoutMs: integer(env, 'STROOMLIJN_OUTBOUND_TIMEOUT_MS', 20_000, 1000, 120_000),
     internalToken,
-    redisUrl: optional(env, 'STROOMLIJN_REDIS_URL'),
 
     engineHttpAllowlist: (optional(env, 'STROOMLIJN_ENGINE_HTTP_ALLOWLIST') ?? '')
       .split(',')

@@ -1,0 +1,42 @@
+# De ontwikkelstack: één PostgreSQL, meer niet.
+#
+# Tot Fase 6 kwam de lokale database mee met de stack van de externe
+# executiemotor: die bracht PostgreSQL én Redis mee, en het Control Plane leende
+# de database ervan. Die motor is verwijderd (DEC-008) en Redis met hem — het
+# Control Plane praatte er nooit mee, en de wachtrij die het werk draagt is een
+# tabel in deze database (migratie 009).
+#
+# Wat overblijft is wat er altijd al toe deed. Poort 5433 en niet 5432, zodat
+# een PostgreSQL die al op deze machine draait niet in de weg zit.
+#
+# Gebruik:
+#   docker compose -f infra/dev/docker-compose.yml up -d
+#   npm run db:prepare
+#
+# Of laat `npm run dev:start` het doen.
+
+name: stroomlijn-dev
+
+services:
+  postgres:
+    # Dezelfde hoofdversie als in productie en als in de testopstelling. Een
+    # ontwikkelomgeving die op een andere versie draait, vindt de fouten van een
+    # andere versie.
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${STROOMLIJN_DEV_DB_PASSWORD:-stroomlijn-lokaal}
+      POSTGRES_DB: postgres
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - dev-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  dev-postgres-data:

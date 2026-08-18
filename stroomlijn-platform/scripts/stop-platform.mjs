@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,7 +7,7 @@ import { probePort, waitForPortFree } from './lib/net.mjs';
 import { commandExists, runToCompletion } from './lib/processes.mjs';
 
 /**
- * Alles neerhalen: dashboard, Control Plane en de motorstack.
+ * Alles neerhalen: dashboard, Control Plane en de ontwikkeldatabase.
  *
  * De API en het dashboard worden op poort gezocht in plaats van op naam. Ze
  * kunnen door `dev:start` gestart zijn, maar net zo goed handmatig in een eigen
@@ -16,9 +15,10 @@ import { commandExists, runToCompletion } from './lib/processes.mjs';
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const STOP_ENGINE_SCRIPT = join(ROOT, 'infra', 'n8n', 'scripts', 'stop-stack.ps1');
+const DEV_COMPOSE = join(ROOT, 'infra', 'dev', 'docker-compose.yml');
 
-const keepEngine = process.argv.includes('--keep-engine');
+/** `--keep-database` laat PostgreSQL draaien; de oude vlag heette `--keep-engine`. */
+const keepDatabase = process.argv.includes('--keep-database') || process.argv.includes('--keep-engine');
 const ports = [
   { port: Number(process.env['STROOMLIJN_WEB_PORT'] ?? 3000), label: 'dashboard' },
   { port: Number(process.env['PORT'] ?? 4000), label: 'Control Plane' },
@@ -42,36 +42,26 @@ async function main() {
     else fail(`kon het proces op poort ${entry.port} niet stoppen`);
   }
 
-  if (keepEngine) {
-    info('--keep-engine: PostgreSQL, Redis en n8n blijven draaien');
+  if (keepDatabase) {
+    info('--keep-database: PostgreSQL blijft draaien');
     return;
   }
 
-  step('Executiemotor stoppen');
-  if (process.platform === 'win32') {
-    if (!existsSync(STOP_ENGINE_SCRIPT)) {
-      fail(`stop-stack.ps1 ontbreekt op ${STOP_ENGINE_SCRIPT}`);
-      return;
-    }
-    const shell = commandExists('pwsh') ? 'pwsh' : 'powershell';
-    const result = await runToCompletion({
-      command: shell,
-      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', STOP_ENGINE_SCRIPT],
-      cwd: ROOT,
-    });
-    if (result.code === 0) ok('PostgreSQL, Redis en n8n gestopt');
-    else fail('de motorstack stopte niet volledig — zie de uitvoer hierboven');
-  } else if (commandExists('docker')) {
-    const result = await runToCompletion({
-      command: 'docker',
-      args: ['compose', '--env-file', '.env', 'down'],
-      cwd: join(ROOT, 'infra', 'n8n'),
-    });
-    if (result.code === 0) ok('containers gestopt');
-    else fail('docker compose down mislukte');
-  } else {
-    info('geen bekende manier om de motor te stoppen op dit platform');
+  step('PostgreSQL stoppen');
+  if (!commandExists('docker')) {
+    info('Docker is niet beschikbaar; als u zelf een PostgreSQL draait, stopt u die zelf.');
+    return;
   }
+  const result = await runToCompletion({
+    command: 'docker',
+    args: ['compose', '-f', DEV_COMPOSE, 'down'],
+    cwd: ROOT,
+  });
+  // Bewust zonder `-v`: het volume met de ontwikkeldatabase blijft staan. Een
+  // stopcommando dat data weggooit is een stopcommando dat iemand een keer per
+  // ongeluk draait.
+  if (result.code === 0) ok('PostgreSQL gestopt (de gegevens blijven bewaard)');
+  else fail('docker compose down mislukte');
 }
 
 /**

@@ -16,9 +16,9 @@ import type { Services } from '../src/services.js';
  * gedrag dat bewezen moet worden — row level security — bestaat alleen daar.
  * Een nagebootste database zou precies het onderdeel wegnemen dat getest wordt.
  *
- * Alleen de buitenwereld is vervangen: n8n en de OAuth-providers krijgen een
- * gestuurde `fetch`, zodat de tests niets nodig hebben wat niet in de
- * repository staat.
+ * Alleen de buitenwereld is vervangen: de OAuth-providers en de leveranciers
+ * krijgen een gestuurde `fetch`, zodat de tests niets nodig hebben wat niet in
+ * de repository staat.
  */
 
 loadEnvFile();
@@ -97,7 +97,6 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     STROOMLIJN_LOG_LEVEL: 'silent',
     STROOMLIJN_CORS_ORIGINS: 'https://app.stroomlijn.test,http://localhost:5173',
     STROOMLIJN_PUBLIC_BASE_URL: 'https://app.stroomlijn.test',
-    STROOMLIJN_N8N_API_KEY: 'test-n8n-api-key',
     STROOMLIJN_JWT_SECRET: process.env['STROOMLIJN_JWT_SECRET'] ?? randomBytes(32).toString('hex'),
     STROOMLIJN_INTERNAL_TOKEN: process.env['STROOMLIJN_INTERNAL_TOKEN'] ?? randomBytes(32).toString('hex'),
     STROOMLIJN_MASTER_KEY: process.env['STROOMLIJN_MASTER_KEY'] ?? randomBytes(32).toString('hex'),
@@ -200,15 +199,6 @@ export async function createTestContext(configOverrides: Partial<Config> = {}): 
       await database.close();
     },
   };
-}
-
-/** Standaardantwoorden voor n8n's Public API. */
-export function stubN8n(upstream: FakeUpstream, workflowId = 'wf-1'): void {
-  upstream.respond('/api/v1/workflows', () =>
-    jsonResponse({ id: workflowId, name: 'Factuurverwerking', active: true, tags: [] }),
-  );
-  upstream.respond('/api/v1/executions', () => jsonResponse({ data: [], nextCursor: null }));
-  upstream.respond('/healthz', () => jsonResponse({ status: 'ok' }));
 }
 
 /**

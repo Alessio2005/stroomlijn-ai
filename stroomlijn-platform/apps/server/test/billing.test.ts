@@ -54,9 +54,9 @@ suite('Facturatie', () => {
   ): Promise<void> {
     await context.database.withTenant(target.id, async (tx) => {
       const workflow = await tx.queryOne<{ id: string }>(
-        `INSERT INTO workflows (tenant_id, engine, engine_workflow_id, name, minutes_saved_per_run, hourly_rate_eur)
-         VALUES ($1, 'n8n', $2, 'Factuurverwerking', 12, 60) RETURNING id`,
-        [target.id, `wf-${randomUUID()}`],
+        `INSERT INTO workflows (tenant_id, name, graph, minutes_saved_per_run, hourly_rate_eur)
+         VALUES ($1, 'Factuurverwerking', $2::jsonb, 12, 60) RETURNING id`,
+        [target.id, '{"version":1,"nodes":[],"edges":[]}'],
       );
       for (let index = 0; index < counts.success + counts.error; index += 1) {
         await tx.execute(

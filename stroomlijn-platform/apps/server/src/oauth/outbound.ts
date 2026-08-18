@@ -17,7 +17,7 @@ import { getCredential, getOAuthConnection } from '../repositories/secrets.js';
  * Uitgaand verkeer namens een klant, met token-injectie op het laatste moment.
  *
  * Dit is het hart van de kluis en het stond tot nu toe in `routes/internal.ts`,
- * omdat alleen n8n er gebruik van maakte. Sinds er een tweede motor is die
+ * omdat alleen de externe motor er gebruik van maakte. Sinds de eigen motor
  * ín dit proces draait, zijn er twee aanroepers. Twee kopieën van code die
  * bepaalt welk token waar naartoe gaat, is precies één kopie te veel — vandaar
  * deze gedeelde module.

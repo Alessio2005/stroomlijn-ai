@@ -191,7 +191,7 @@ export function runToCompletion(options) {
      * Bewust `exit` en niet `close`.
      *
      * `close` wacht tot álle stdio-pipes dicht zijn, en een achtergronddienst
-     * die het script start — Redis, de postmaster — erft die pipes en houdt ze
+     * die het script start — de postmaster, een containerruntime — erft die pipes en houdt ze
      * open zolang hij draait. Het script is dan allang klaar terwijl `close`
      * nooit komt. `exit` zegt precies wat we willen weten: het commando zelf is
      * afgelopen. De korte pauze laat de laatste regels nog binnenkomen.

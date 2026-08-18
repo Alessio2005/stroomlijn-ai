@@ -1,9 +1,7 @@
 import type { WorkflowRow } from '../repositories/operations.js';
-import { N8nEngine } from './n8nEngine.js';
 import { StroomlijnEngine } from './stroomlijnEngine.js';
 import type { EngineId, WorkflowEngine } from './port.js';
 
-export { N8nEngine } from './n8nEngine.js';
 export {
   StroomlijnEngine,
   buildTriggerPayload,
@@ -25,38 +23,66 @@ export {
 } from './port.js';
 
 /**
+ * Een workflow verwijst naar een motor die dit platform niet kent.
+ *
+ * Dit kan één ding betekenen: de rij komt van vóór migratie 011 en stond op de
+ * verwijderde motor. Dat is geen programmeerfout en geen storing, maar een
+ * gegeven dat niet meer uitvoerbaar is — en dat verdient een eigen type, zodat
+ * de HTTP-laag er een begrijpelijk antwoord van kan maken in plaats van een
+ * generieke 500.
+ */
+export class UnknownEngineError extends Error {
+  readonly engineId: string;
+
+  constructor(engineId: string) {
+    super(
+      `Deze workflow staat op motor '${engineId}', en die bestaat niet meer. ` +
+        'Maak de workflow opnieuw aan in de editor; de oude definitie stond in een externe motor die is verwijderd.',
+    );
+    this.name = 'UnknownEngineError';
+    this.engineId = engineId;
+  }
+}
+
+/**
  * Welke motor voert wát uit.
  *
- * De keuze staat per workflow in de database (`workflows.engine`) en nergens
- * anders. Geen omgevingsvariabele, geen vlag per tenant: dat maakt migreren een
- * kwestie van rijen omzetten in plaats van een moment waarop alles tegelijk
- * over moet. Een klant kan tijdens de overgang workflows op beide motoren
- * hebben draaien zonder daar iets van te merken.
+ * Tot migratie 011 waren dit er twee en stond de keuze per workflow in
+ * `workflows.engine`. Er is er nu één, en `engine` mag nog maar één waarde
+ * aannemen — de kolom en deze klasse blijven bestaan omdat ze de plek zijn waar
+ * een tweede motor ooit weer bij kan, niet omdat er iets te kiezen valt.
+ *
+ * Wat hier bewust wég is, is de terugval. `for()` koos vroeger de externe motor
+ * wanneer een rij geen motor noemde; dat maakte van een onbekende waarde
+ * stilzwijgend een uitvoering op de verkeerde motor. Nu is het een fout met een
+ * naam.
  */
 export class Engines {
-  readonly n8n: N8nEngine;
   readonly stroomlijn: StroomlijnEngine;
 
-  constructor(n8n: N8nEngine, stroomlijn: StroomlijnEngine) {
-    this.n8n = n8n;
+  constructor(stroomlijn: StroomlijnEngine) {
     this.stroomlijn = stroomlijn;
   }
 
   byId(id: EngineId): WorkflowEngine {
-    return id === 'stroomlijn' ? this.stroomlijn : this.n8n;
+    if (id !== 'stroomlijn') throw new UnknownEngineError(String(id));
+    return this.stroomlijn;
   }
 
   /**
    * De motor van deze workflow.
    *
-   * `null` betekent: een webhook-endpoint dat alleen een pad kent en geen
-   * gekoppelde workflow. Dat is de oude n8n-inrichting, en die blijft werken.
+   * `null` — een webhook-endpoint zonder gekoppelde workflow — is sinds 011
+   * geen geldige stand meer. Zulke endpoints wezen naar een pad in de
+   * verwijderde motor; ze kunnen niet meer afgeleverd worden, en dat hoort de
+   * aanroeper te merken.
    */
   for(workflow: WorkflowRow | null): WorkflowEngine {
-    return this.byId(workflow?.engine ?? 'n8n');
+    if (workflow === null) throw new UnknownEngineError('geen workflow gekoppeld');
+    return this.byId(workflow.engine);
   }
 
   all(): readonly WorkflowEngine[] {
-    return [this.n8n, this.stroomlijn];
+    return [this.stroomlijn];
   }
 }

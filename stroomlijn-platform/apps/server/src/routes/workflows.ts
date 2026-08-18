@@ -7,14 +7,11 @@ import {
   optionalNumber,
   optionalString,
   parseLimit,
-  requireString,
   requireUuid,
 } from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
-import { TERMINAL_STATUSES, mapEngineStatus } from '../engine/index.js';
 import { writeAudit } from '../repositories/identity.js';
 import {
-  claimExecution,
   createWorkflowWithGraph,
   getExecution,
   getWorkflow,
@@ -22,10 +19,8 @@ import {
   listExecutions,
   listWorkflows,
   roiSummary,
-  syncExecutionFromEngine,
   updateWorkflow,
   updateWorkflowGraph,
-  upsertWorkflow,
   type WorkflowRow,
 } from '../repositories/operations.js';
 import type { Services } from '../services.js';
@@ -33,17 +28,12 @@ import type { Services } from '../services.js';
 /**
  * Workflows, executies en ROI.
  *
- * De klant ziet hier een projectie van wat er in de motor gebeurt, nooit de
- * motor zelf. Sinds taak 2 zijn er twee motoren, en die keuze staat per
- * workflow in de database:
+ * De klant ziet hier een projectie van wat de motor doet, nooit de motor zelf.
  *
- *  - een workflow die Stroomlijn in n8n heeft ingericht, wordt hier *gekoppeld*
- *    (`engineWorkflowId`);
- *  - een workflow die de klant zelf samenstelt, wordt hier *aangemaakt*
- *    (`graph`) en draait op de eigen motor.
- *
- * De routes eronder zijn voor beide gelijk. Wie het uitvoert, bepaalt
- * `services.engines.for(workflow)`.
+ * Tot Fase 6 stonden hier twee motoren naast elkaar en kon een workflow ook
+ * *gekoppeld* worden aan een definitie die elders al bestond. Die tweede motor
+ * is verwijderd (DEC-008); een workflow ontstáát nu altijd hier, uit een graaf
+ * die de klant zelf samenstelt.
  */
 
 export { mapEngineStatus } from '../engine/index.js';
@@ -100,10 +90,12 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
   });
 
   /**
-   * Maakt een workflow aan of koppelt er een.
+   * Maakt een workflow aan.
    *
-   * `graph` → eigen motor, de klant is eigenaar van de inhoud.
-   * `engineWorkflowId` → n8n, Stroomlijn heeft hem ingericht.
+   * Alleen uit een `graph`: de klant is eigenaar van de inhoud. De oude
+   * `engineWorkflowId`-variant koppelde een definitie uit een externe motor en
+   * krijgt hieronder een 410 in plaats van stilte, zodat een bestaande
+   * integratie leest waaróm het niet meer werkt.
    */
   app.post('/api/workflows', {
     preHandler: requireAuth(authenticator, 'workflows:write'),
@@ -141,28 +133,13 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
         return reply.code(201).send({ ...present(row), issues: inspection.issues });
       }
 
-      const engineWorkflowId = requireString(body, 'engineWorkflowId', { maxLength: 64 });
-      const summary = await services.n8n.getWorkflow(engineWorkflowId);
-      const row = await database.withTenant(auth.tenantId, async (tx) => {
-        const created = await upsertWorkflow(tx, {
-          tenantId: auth.tenantId,
-          engineWorkflowId,
-          name: name ?? summary.name,
-          description,
-          active: summary.active,
-        });
-        await writeAudit(tx, {
-          tenantId: auth.tenantId,
-          actorType: auth.actorType,
-          actorId: auth.actorId,
-          action: 'workflow.link',
-          subject: created.id,
-          metadata: { engine: 'n8n', engineWorkflowId },
-        });
-        return created;
-      });
-
-      return reply.code(201).send({ id: row.id, name: row.name, active: row.active, engine: row.engine });
+      if (body['engineWorkflowId'] !== undefined) {
+        throw ApiError.gone(
+          'Een workflow koppelen aan een externe motor kan niet meer. Stuur een `graph` mee; ' +
+            'de workflow wordt dan hier aangemaakt en draait op de motor van het platform.',
+        );
+      }
+      throw ApiError.badRequest('Geef een `graph` mee — dat is de inhoud van de workflow.');
     },
   });
 
@@ -339,9 +316,9 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
   /**
    * De stappen van één executie.
    *
-   * Alleen de eigen motor vult dit; n8n houdt zijn uitvoerdetails voor zich.
-   * Dat is meteen het meest zichtbare voordeel van de overstap voor de klant:
-   * bij een mislukte run staat er nu bij wélke stap het misging.
+   * De externe motor die hier tot Fase 6 naast stond hield zijn uitvoerdetails
+   * voor zich. Dit is het meest zichtbare voordeel van de overstap voor de
+   * klant: bij een mislukte run staat er nu bij wélke stap het misging.
    */
   app.get('/api/executions/:id/steps', {
     preHandler: requireAuth(authenticator, 'executions:read'),
@@ -372,75 +349,33 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
   /**
    * Haalt de eindstatus van lopende executies op bij de motor.
    *
-   * Alleen voor motoren die niets terugmelden — dat is n8n. Workflows op de
-   * eigen motor worden overgeslagen: die stand staat er al, en ze meenemen zou
-   * bij de verbruiksfacturatie tot dubbeltellingen leiden.
+   * Deze route bestond voor een motor die buiten dit proces draaide en zijn
+   * executies niet terugmeldde: het Control Plane moest hem periodiek
+   * bevragen. Die motor is er niet meer. De eigen motor draait hier en schrijft
+   * zijn stand meteen weg, dus er valt niets op te halen.
+   *
+   * De route blijft bestaan, en blijft `200` geven met dezelfde velden. Wie hem
+   * in een cron heeft staan, hoeft niets te veranderen en krijgt geen fout op
+   * een zondagochtend; `skipped` telt gewoon de workflows die geen synchronisatie
+   * nodig hebben. Weghalen kan later, als besluit op zichzelf.
    */
   app.post('/api/executions/sync', {
     preHandler: requireAuth(authenticator, 'executions:write'),
     handler: async (request) => {
       const auth = authOf(request);
       const workflows = await database.withTenant(auth.tenantId, (tx) => listWorkflows(tx, false));
-      let updated = 0;
-      let claimed = 0;
-      let inspected = 0;
-      let skipped = 0;
 
-      for (const workflow of workflows) {
-        const engine = engines.for(workflow);
-        if (engine.reportsExecutionsItself) {
-          skipped += 1;
-          continue;
-        }
-
-        const items = await engine.listExecutions(workflow, 100);
-        inspected += items.length;
-
-        // Oudste eerst, zodat het koppelen aan onze eigen records in dezelfde
-        // volgorde loopt als waarin ze zijn aangemaakt.
-        const ordered = [...items].sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
-
-        for (const execution of ordered) {
-          const status = mapEngineStatus(execution.status);
-          const finished = TERMINAL_STATUSES.has(status);
-          const errorMessage = status === 'error' ? 'De motor meldde een mislukte executie' : null;
-
-          const engineStartedAt = execution.startedAt ?? null;
-          const engineStoppedAt = execution.stoppedAt ?? null;
-
-          const changed = await database.withTenant(auth.tenantId, (tx) =>
-            syncExecutionFromEngine(tx, {
-              engineExecutionId: execution.id,
-              status,
-              finished,
-              errorMessage,
-              engineStartedAt,
-              engineStoppedAt,
-            }),
-          );
-          if (changed > 0) {
-            updated += changed;
-            continue;
-          }
-
-          // Nog niet gekoppeld: bind hem aan het record dat bij ontvangst van
-          // de webhook is aangemaakt.
-          const boundTo = await database.withTenant(auth.tenantId, (tx) =>
-            claimExecution(tx, {
-              workflowId: workflow.id,
-              engineExecutionId: execution.id,
-              status,
-              finished,
-              errorMessage,
-              engineStartedAt,
-              engineStoppedAt,
-            }),
-          );
-          if (boundTo !== undefined) claimed += 1;
-        }
+      // Zou er ooit weer een motor bijkomen die níet zelf terugmeldt, dan valt
+      // hij hier op in plaats van stil te blijven.
+      const teBevragen = workflows.filter((workflow) => !engines.for(workflow).reportsExecutionsItself);
+      if (teBevragen.length > 0) {
+        request.log.warn(
+          { workflows: teBevragen.length },
+          'workflows op een motor die zijn executies niet zelf terugmeldt — synchronisatie is niet ingericht',
+        );
       }
 
-      return { inspected, updated, claimed, skipped };
+      return { inspected: 0, updated: 0, claimed: 0, skipped: workflows.length - teBevragen.length };
     },
   });
 

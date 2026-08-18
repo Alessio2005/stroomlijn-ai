@@ -43,23 +43,6 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Niet ingericht is geen storing en zeker geen reden om te stoppen: het
-  // platform draait dan op zijn eigen motor. Het hoort alleen zichtbaar te zijn.
-  const engine = await services.n8n.health();
-  if (!engine.configured) {
-    app.log.info(
-      { engine: 'n8n', status: 'not_configured' },
-      'executiemotor n8n niet ingericht — zet STROOMLIJN_N8N_API_KEY om hem te gebruiken (npm run n8n:apikey)',
-    );
-  } else if (engine.ok) {
-    app.log.info({ engine: config.n8nBaseUrl, status: 'ok' }, 'executiemotor bereikbaar');
-  } else {
-    app.log.warn(
-      { engine: config.n8nBaseUrl, status: 'failing', detail: engine.detail },
-      'executiemotor nu niet bereikbaar',
-    );
-  }
-
   if (config.schedulerEnabled) {
     services.scheduler.start();
     app.log.info(

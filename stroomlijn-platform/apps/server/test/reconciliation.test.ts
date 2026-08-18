@@ -286,9 +286,11 @@ describe.skipIf(!DATABASE_AVAILABLE)('Financieel schema', () => {
     it('laat een verlopen goedkeuring verlopen, en een geldige met rust (MED-04)', async () => {
       const statuses = await context.database.withTenant(tenantA.id, async (tx) => {
         const workflow = await tx.queryOne<{ id: string }>(
-          `INSERT INTO workflows (tenant_id, engine_workflow_id, name)
-           VALUES ($1, $2, 'Goedkeuringen') RETURNING id`,
-          [tenantA.id, `wf-approvals-${tenantA.slug}`],
+          // Een graaf is sinds migratie 011 verplicht; deze test gaat over
+          // goedkeuringen, niet over de inhoud van de workflow.
+          `INSERT INTO workflows (tenant_id, name, graph)
+           VALUES ($1, 'Goedkeuringen', $2::jsonb) RETURNING id`,
+          [tenantA.id, '{"version":1,"nodes":[],"edges":[]}'],
         );
         await tx.execute(
           `INSERT INTO approvals (tenant_id, workflow_id, title, expires_at)

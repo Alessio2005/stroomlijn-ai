@@ -1,4 +1,3 @@
-import { connect } from 'node:net';
 import type { Services } from './services.js';
 
 /**
@@ -10,13 +9,15 @@ import type { Services } from './services.js';
  *
  *  - PostgreSQL bereikbaar
  *  - Row Level Security écht actief (zonder dat is er geen tenant-isolatie)
- *  - de executiemotor bereikbaar
- *  - Redis bereikbaar, want zonder wachtrij worden executies wel aangenomen
- *    maar nooit uitgevoerd
+ *  - de executiemotor draait, met een worker die werk oppakt
+ *  - de wachtrij loopt leeg, want werk dat blijft staan is werk dat niet gebeurt
  *
- * Redis wordt met een rauwe RESP-ping gecontroleerd in plaats van met een
- * clientbibliotheek. Het Control Plane praat verder nergens met Redis; er een
- * afhankelijkheid bij halen voor vier bytes verkeer is niet in verhouding.
+ * Tot Fase 6 pingde het laatste onderdeel Redis. Dat was al die tijd de
+ * verkeerde vraag: het Control Plane praatte nooit met Redis, en de wachtrij
+ * waar het financiële werk écht in staat is een PostgreSQL-tabel met
+ * `SKIP LOCKED` (migratie 009). Een groene Redis-ping bewees dus niets over de
+ * enige wachtrij die bestaat, en een lege Redis-instelling verborg dat er geen
+ * meting was. Nu wordt de echte wachtrij gemeten.
  */
 
 export type ComponentId = 'database' | 'rls' | 'engine' | 'queue';
@@ -47,14 +48,30 @@ function statusOf(configured: boolean, ok: boolean): ComponentStatus {
   return ok ? 'ok' : 'failing';
 }
 
+/** De meetbare stand van de PostgreSQL-wachtrij. Alle tenants samen. */
+export interface QueueDepth {
+  /** Klaar om opgepakt te worden: `run_after` is verstreken. */
+  readonly pending: number;
+  /** Nu vastgehouden door een worker. */
+  readonly leased: number;
+  /** Ingepland voor later; geen teken van achterstand. */
+  readonly scheduled: number;
+  /** Opgegeven na alle pogingen. Vraagt altijd om een mens. */
+  readonly deadLettered: number;
+  /** Hoe lang staat het oudste oppakbare werk al klaar? `null` = niets klaar. */
+  readonly oldestPendingSeconds: number | null;
+  /** Wanneer liep er voor het laatst iets succesvol af? `null` = nog nooit. */
+  readonly lastDrainedAt: string | null;
+}
+
 export interface HealthReport {
   readonly ok: boolean;
   readonly checkedAt: string;
   readonly components: readonly ComponentHealth[];
   /** Platte velden voor bestaande gebruikers van deze route. */
   readonly database: { ok: boolean; detail: string };
-  readonly engine: { ok: boolean; detail: string; engine: 'n8n'; status: ComponentStatus };
-  readonly queue: { ok: boolean; detail: string };
+  readonly engine: { ok: boolean; detail: string; engine: 'stroomlijn'; status: ComponentStatus };
+  readonly queue: { ok: boolean; detail: string; depth: QueueDepth | null };
 }
 
 async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; ms: number }> {
@@ -63,49 +80,85 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; ms: number }>
   return { value, ms: Date.now() - started };
 }
 
-/** Eén rauwe RESP-ping. Antwoordt Redis met `+PONG`, dan leeft hij. */
-export function pingRedis(url: string, timeoutMs = 2000): Promise<{ ok: boolean; detail: string }> {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return Promise.resolve({ ok: false, detail: `"${url}" is geen geldige Redis-URL` });
-  }
+/**
+ * Vanaf wanneer heet wachtend werk een achterstand.
+ *
+ * Het getal is niet gekozen omdat het rond is. De worker slaapt één seconde
+ * tussen lege rondes, dus normaal wordt werk binnen enkele seconden opgepakt.
+ * Vijftien minuten is daar ruwweg duizend keer zoveel: dat haal je niet met een
+ * drukke ochtend, alleen met een worker die niet draait, een lease die niet
+ * vrijkomt of een database die niet meewerkt. Ruim genoeg om geen vals alarm te
+ * geven, streng genoeg om een stilstaande wachtrij dezelfde dag te zien.
+ */
+export const QUEUE_BACKLOG_THRESHOLD_SECONDS = 15 * 60;
 
-  const port = parsed.port === '' ? 6379 : Number(parsed.port);
-  const host = parsed.hostname === '' ? '127.0.0.1' : parsed.hostname;
+/**
+ * Hoe diep staat de wachtrij, en loopt hij leeg?
+ *
+ * Draait onder `withQueueWorker`: `job_queue` valt onder FORCE ROW LEVEL
+ * SECURITY en een gezondheidscontrole heeft per definitie geen tenant-context.
+ * Zie migratie 009 voor waarom die bevoegdheid expliciet aangezet moet worden
+ * in plaats van stilzwijgend te bestaan.
+ */
+export async function measureQueue(services: Pick<Services, 'database'>): Promise<QueueDepth> {
+  const rows = await services.database.withQueueWorker((tx) =>
+    tx.query<{
+      pending: string;
+      leased: string;
+      scheduled: string;
+      dead_lettered: string;
+      oldest_pending_seconds: string | null;
+      last_drained_at: Date | null;
+    }>(
+      `SELECT
+         count(*) FILTER (WHERE state IN ('queued','retrying') AND run_after <= now())::text AS pending,
+         count(*) FILTER (WHERE state = 'running')::text                                     AS leased,
+         count(*) FILTER (WHERE state IN ('queued','retrying') AND run_after > now())::text  AS scheduled,
+         count(*) FILTER (WHERE state = 'dead_letter')::text                                 AS dead_lettered,
+         EXTRACT(EPOCH FROM (now() - min(run_after) FILTER (
+           WHERE state IN ('queued','retrying') AND run_after <= now())))::text               AS oldest_pending_seconds,
+         max(finished_at) FILTER (WHERE state = 'succeeded')                                  AS last_drained_at
+       FROM job_queue`,
+    ),
+  );
 
-  return new Promise((resolve) => {
-    const socket = connect({ host, port });
-    let settled = false;
-    let received = '';
+  const row = rows[0];
+  const oldest = row?.oldest_pending_seconds ?? null;
+  return {
+    pending: Number(row?.pending ?? 0),
+    leased: Number(row?.leased ?? 0),
+    scheduled: Number(row?.scheduled ?? 0),
+    deadLettered: Number(row?.dead_lettered ?? 0),
+    oldestPendingSeconds: oldest === null ? null : Math.round(Number(oldest)),
+    lastDrainedAt: row?.last_drained_at?.toISOString() ?? null,
+  };
+}
 
-    const finish = (result: { ok: boolean; detail: string }): void => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resolve(result);
+/** Eén zin over de wachtrij, in de taal van iemand die moet beslissen of hij ingrijpt. */
+export function describeQueue(depth: QueueDepth): { ok: boolean; detail: string } {
+  const achterstand =
+    depth.oldestPendingSeconds !== null && depth.oldestPendingSeconds > QUEUE_BACKLOG_THRESHOLD_SECONDS;
+
+  if (achterstand) {
+    const minuten = Math.round((depth.oldestPendingSeconds as number) / 60);
+    return {
+      ok: false,
+      detail:
+        `${depth.pending} taak(en) wachten, de oudste al ${minuten} minuten. ` +
+        'De worker pakt niets op — controleer of het proces draait.',
     };
-
-    socket.setTimeout(timeoutMs);
-    socket.once('connect', () => {
-      // Inline-commando's zijn onderdeel van RESP en vragen geen encoding.
-      const auth = parsed.password === '' ? '' : `AUTH ${parsed.password}\r\n`;
-      socket.write(`${auth}PING\r\n`);
-    });
-    socket.on('data', (chunk) => {
-      received += chunk.toString('utf8');
-      if (received.includes('+PONG')) finish({ ok: true, detail: `bereikbaar op ${host}:${port}` });
-      else if (received.includes('-NOAUTH')) finish({ ok: false, detail: 'Redis vraagt om een wachtwoord' });
-      else if (received.startsWith('-')) finish({ ok: false, detail: received.trim().slice(0, 120) });
-    });
-    socket.once('timeout', () => finish({ ok: false, detail: `geen antwoord binnen ${timeoutMs} ms` }));
-    socket.once('error', (error) => finish({ ok: false, detail: error.message }));
-  });
+  }
+  if (depth.pending === 0 && depth.leased === 0) {
+    return { ok: true, detail: 'leeg — al het werk is afgerond' };
+  }
+  return {
+    ok: true,
+    detail: `${depth.pending} wachtend, ${depth.leased} in behandeling`,
+  };
 }
 
 export async function collectHealth(services: Services): Promise<HealthReport> {
-  const { config, database, n8n } = services;
+  const { config, database, worker, syncScheduler } = services;
 
   const databaseCheck = await timed(async () => {
     try {
@@ -125,24 +178,30 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
     }
   });
 
-  // Geen sleutel = geen motor om te bevragen. Dat is dezelfde afweging als bij
-  // Redis hieronder: niet ingericht telt niet mee in het eindoordeel.
-  const engineConfigured = config.n8nApiKey !== undefined;
-  const engineCheck = engineConfigured
-    ? await timed(async () => {
-        const result = await n8n.health();
-        return { ok: result.ok, detail: result.detail };
-      })
-    : // `ok: true` net als bij een niet-ingerichte wachtrij hieronder: een
-      // onderdeel dat er bewust niet is, is geen storing. Het verschil tussen
-      // "in orde" en "niet ingericht" staat in `status`, zodat een monitor die
-      // alleen `ok` leest hier geen loos alarm op geeft.
-      { value: { ok: true, detail: 'niet ingericht — geen STROOMLIJN_N8N_API_KEY' }, ms: 0 };
+  /**
+   * De motor draait in dit proces, dus "bereikbaar" is geen zinnige vraag meer.
+   * Wat wél stuk kan: de worker draait niet, of de scheduler zet niets klaar.
+   * Dan neemt het platform werk aan en doet er niets mee — precies de storing
+   * die een klant pas ontdekt als zijn boekhouding achterloopt.
+   */
+  const draaitMee = config.schedulerEnabled;
+  const workerDraait = worker.isRunning();
+  const schedulerDraait = syncScheduler.isRunning();
+  const engineOk = !draaitMee || (workerDraait && schedulerDraait);
+  const engineDetail = !draaitMee
+    ? 'motor geladen; worker en planner staan uit (STROOMLIJN_SCHEDULER_ENABLED)'
+    : engineOk
+      ? 'worker en planner draaien'
+      : `worker ${workerDraait ? 'draait' : 'staat stil'}, planner ${schedulerDraait ? 'draait' : 'staat stil'}`;
 
-  const queueCheck =
-    config.redisUrl === undefined
-      ? { value: { ok: true, detail: 'niet ingesteld — de motor beheert zijn eigen wachtrij' }, ms: 0 }
-      : await timed(() => pingRedis(config.redisUrl as string));
+  const queueCheck = await timed(async () => {
+    try {
+      const depth = await measureQueue(services);
+      return { ...describeQueue(depth), depth };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message, depth: null as QueueDepth | null };
+    }
+  });
 
   const components: readonly ComponentHealth[] = [
     {
@@ -166,20 +225,24 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
     {
       id: 'engine',
       label: 'Executiemotor',
-      ok: engineCheck.value.ok,
-      status: statusOf(engineConfigured, engineCheck.value.ok),
-      detail: engineCheck.value.detail,
-      latencyMs: engineConfigured ? engineCheck.ms : null,
-      required: engineConfigured,
+      ok: engineOk,
+      // Bewust uitgezet is geen storing, net als bij een niet-ingericht
+      // onderdeel: iemand heeft die keuze gemaakt en het staat in `status`.
+      status: statusOf(draaitMee, engineOk),
+      detail: engineDetail,
+      latencyMs: null,
+      required: draaitMee,
     },
     {
       id: 'queue',
-      label: 'Redis wachtrij',
+      label: 'Wachtrij',
       ok: queueCheck.value.ok,
-      status: statusOf(config.redisUrl !== undefined, queueCheck.value.ok),
+      status: statusOf(true, queueCheck.value.ok),
       detail: queueCheck.value.detail,
-      latencyMs: config.redisUrl === undefined ? null : queueCheck.ms,
-      required: config.redisUrl !== undefined,
+      latencyMs: queueCheck.ms,
+      // Anders dan de Redis-controle die hier stond: de wachtrij is er altijd,
+      // want hij is een tabel. Er valt niets "niet in te richten".
+      required: true,
     },
   ];
 
@@ -191,11 +254,11 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
     // monitors blijven daarop werken.
     database: { ok: rlsCheck.value.ok, detail: rlsCheck.value.detail },
     engine: {
-      ok: engineCheck.value.ok,
-      detail: engineCheck.value.detail,
-      engine: 'n8n',
-      status: statusOf(engineConfigured, engineCheck.value.ok),
+      ok: engineOk,
+      detail: engineDetail,
+      engine: 'stroomlijn',
+      status: statusOf(draaitMee, engineOk),
     },
-    queue: { ok: queueCheck.value.ok, detail: queueCheck.value.detail },
+    queue: { ok: queueCheck.value.ok, detail: queueCheck.value.detail, depth: queueCheck.value.depth },
   };
 }

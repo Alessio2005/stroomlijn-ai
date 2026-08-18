@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ensureServerEnv, parseEnv } from './lib/env-doctor.mjs';
+import { ensureServerEnv } from './lib/env-doctor.mjs';
 import { fail, info, ok, panel, paint, step, warn } from './lib/log.mjs';
 import { probePort, waitForHttp, waitForPort } from './lib/net.mjs';
 import {
@@ -19,24 +18,27 @@ import {
 /**
  * Het hele Stroomlijn-platform met één commando: `npm run dev:start`.
  *
- * De volgorde is niet vrij te kiezen. n8n draait zijn eigen migraties bij de
- * eerste start (~4 minuten op een koude machine) en de workers mogen daar niet
- * doorheen fietsen; het Control Plane weigert te luisteren zolang Row Level
- * Security niet aantoonbaar geldt; en het dashboard heeft weinig te tonen
- * zonder API. Elke stap wacht daarom op een controleerbaar signaal — een poort
- * die luistert, een exitcode, een health-check die 200 geeft — en niet op een
- * vaste `sleep`.
+ * De volgorde is niet vrij te kiezen: het Control Plane weigert te luisteren
+ * zolang Row Level Security niet aantoonbaar geldt, en het dashboard heeft
+ * weinig te tonen zonder API. Elke stap wacht daarom op een controleerbaar
+ * signaal — een poort die luistert, een exitcode, een health-check die 200
+ * geeft — en niet op een vaste `sleep`.
  *
- * Wat dit script níét doet: de motor afsluiten bij Ctrl+C. Die kost minuten om
- * op te starten en draait bewust als achtergronddienst. Gebruik `npm run
- * dev:stop` om alles neer te halen.
+ * Sinds Fase 6 is dit aanzienlijk minder werk. De externe executiemotor die
+ * hier stond bracht zijn eigen PostgreSQL, zijn eigen wachtrijdienst, ~124 eigen
+ * migraties en een startduur van minuten mee. Die is verwijderd (DEC-008); wat
+ * overblijft is één database, de API en het dashboard.
+ *
+ * Wat dit script níét doet: de database afsluiten bij Ctrl+C. Die draait bewust
+ * als achtergronddienst. Gebruik `npm run dev:stop` om alles neer te halen.
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_ENV = join(ROOT, 'apps', 'server', '.env');
 const SERVER_ENV_EXAMPLE = join(ROOT, 'apps', 'server', '.env.example');
-const ENGINE_ENV = join(ROOT, 'infra', 'n8n', '.env');
-const ENGINE_SCRIPT = join(ROOT, 'infra', 'n8n', 'scripts', 'start-stack.ps1');
+const DEV_COMPOSE = join(ROOT, 'infra', 'dev', 'docker-compose.yml');
+/** De ontwikkeldatabase luistert bewust niet op 5432; zie infra/dev/docker-compose.yml. */
+const DEV_DB_PORT = 5433;
 
 const options = parseArguments(process.argv.slice(2));
 
@@ -51,9 +53,7 @@ function parseArguments(argv) {
   return {
     apiPort: Number(value('api-port', process.env['PORT'] ?? '4000')),
     webPort: Number(value('web-port', process.env['STROOMLIJN_WEB_PORT'] ?? '3000')),
-    workers: Number(value('workers', '2')),
-    webhookProcessors: Number(value('webhook-processors', '2')),
-    skipEngine: flag('skip-engine'),
+    skipDatabase: flag('skip-database'),
     open: !flag('no-open'),
     healthTimeoutMs: Number(value('health-timeout', '180')) * 1000,
   };
@@ -61,13 +61,13 @@ function parseArguments(argv) {
 
 async function main() {
   process.stdout.write(
-    `\n${paint('bold', 'Stroomlijn-platform')} ${paint('gray', '— Control Plane + afgeschermde executiemotor')}\n`,
+    `\n${paint('bold', 'Stroomlijn-platform')} ${paint('gray', '— Control Plane + dashboard')}\n`,
   );
 
-  const engineConfig = await prepareConfiguration();
-  const engine = await startEngine();
+  await prepareConfiguration();
+  await startDatabase();
   await prepareDatabase();
-  const api = await startControlPlane(engine);
+  const api = await startControlPlane();
   await startDashboard();
   await verifyHealth();
 
@@ -79,10 +79,10 @@ async function main() {
     `${paint('bold', 'Dashboard')}      ${dashboardUrl}`,
     `${paint('bold', 'Control Plane')}  http://127.0.0.1:${options.apiPort}`,
     `${paint('bold', 'Systeemstatus')}  ${dashboardUrl}/systeem`,
-    `${paint('gray', 'Motor')}          ${paint('gray', `http://127.0.0.1:${engineConfig.n8nPort} (intern, niet publiek)`)}`,
+    `${paint('gray', 'Database')}       ${paint('gray', `127.0.0.1:${DEV_DB_PORT} (alleen lokaal)`)}`,
     '',
     supervising
-      ? paint('gray', 'Ctrl+C stopt API en dashboard. `npm run dev:stop` stopt ook de motor.')
+      ? paint('gray', 'Ctrl+C stopt API en dashboard. `npm run dev:stop` stopt ook de database.')
       : paint('gray', 'Alles draaide al; dit venster kan dicht. `npm run dev:stop` stopt het platform.'),
   ]);
 
@@ -116,7 +116,6 @@ async function prepareConfiguration() {
   const report = ensureServerEnv({
     envPath: SERVER_ENV,
     examplePath: SERVER_ENV_EXAMPLE,
-    enginePath: ENGINE_ENV,
     webOrigins: [`http://localhost:${options.webPort}`, `http://127.0.0.1:${options.webPort}`],
   });
 
@@ -129,120 +128,55 @@ async function prepareConfiguration() {
     ok('apps/server/.env is compleet');
   }
   for (const message of report.warnings) warn(message);
-
-  const engineExists = existsSync(ENGINE_ENV);
-  if (!engineExists && !options.skipEngine) {
-    fail('infra/n8n/.env ontbreekt — draai eerst: pwsh -File infra/n8n/scripts/bootstrap.ps1');
-    shutdown(1);
-  }
-
-  const engineValues = engineExists ? parseEnv(readFileSync(ENGINE_ENV, 'utf8')) : new Map();
-
-  return {
-    n8nPort: Number(engineValues.get('N8N_PORT') ?? 5678),
-    postgresPort: Number(engineValues.get('DB_POSTGRESDB_PORT') ?? 5433),
-    redisPort: Number(engineValues.get('QUEUE_BULL_REDIS_PORT') ?? 6380),
-  };
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Stap 2 — PostgreSQL, Redis en de executiemotor                             */
+/*  Stap 2 -- PostgreSQL                                                       */
 /* -------------------------------------------------------------------------- */
 
-async function startEngine() {
-  step('PostgreSQL, Redis en de executiemotor starten');
+/**
+ * De ontwikkeldatabase.
+ *
+ * Hier stond tot Fase 6 het starten van een hele externe stack: PostgreSQL,
+ * een wachtrijdienst en een executiemotor met eigen migraties, samen goed voor minuten
+ * wachten bij een koude start. Twee van de drie waren er alleen omdat de derde
+ * ze nodig had. Wat het platform zelf gebruikt is deze ene database.
+ */
+async function startDatabase() {
+  step('PostgreSQL starten');
 
-  if (options.skipEngine) {
-    warn('--skip-engine: de motor wordt niet gestart');
-    return { webhookBaseUrl: null };
+  if (options.skipDatabase) {
+    warn('--skip-database: er wordt geen database gestart');
+    return;
   }
 
-  const alreadyUp = await probePort(5678);
-  if (alreadyUp) {
-    ok('de motor draait al op 127.0.0.1:5678');
-  } else if (process.platform === 'win32') {
-    await startEngineWindows();
-  } else {
-    await startEngineDocker();
+  if (await probePort(DEV_DB_PORT)) {
+    ok(`PostgreSQL draait al op 127.0.0.1:${DEV_DB_PORT}`);
+    return;
   }
 
-  // Aparte webhook-processen nemen de ingress over van het main-proces. Ze
-  // hebben na het starten nog even nodig om hun poort te openen — één keer
-  // peilen levert een onterecht "die zijn er niet". Komen ze niet op, dan blijft
-  // 5678 de ingress: minder doorvoer, wel werkend.
-  let webhookBaseUrl = null;
-  if (options.webhookProcessors > 0) {
-    for (const port of [5688, 5689].slice(0, options.webhookProcessors)) {
-      if (await waitForPort(port, { timeoutMs: 45_000 })) {
-        if (webhookBaseUrl === null) webhookBaseUrl = `http://127.0.0.1:${port}`;
-        ok(`webhook-proces luistert op 127.0.0.1:${port}`);
-      } else {
-        warn(`webhook-proces op poort ${port} kwam niet op`);
-      }
-    }
-  }
-  if (webhookBaseUrl === null) {
-    info('geen aparte webhook-processen — de ingress loopt via het main-proces op 5678');
-  } else {
-    info(`inkomende webhooks worden doorgezet naar ${webhookBaseUrl}`);
-  }
-
-  return { webhookBaseUrl };
-}
-
-async function startEngineWindows() {
-  if (!existsSync(ENGINE_SCRIPT)) {
-    fail(`Startscript van de motor ontbreekt: ${ENGINE_SCRIPT}`);
-    shutdown(1);
-  }
-  const shell = commandExists('pwsh') ? 'pwsh' : 'powershell';
-  info(`${shell} -File infra/n8n/scripts/start-stack.ps1 -Workers ${options.workers} -WebhookProcessors ${options.webhookProcessors}`);
-  info('de eerste start draait ~124 migraties en duurt enkele minuten');
-
-  const result = await runToCompletion({
-    command: shell,
-    args: [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      ENGINE_SCRIPT,
-      '-Workers',
-      String(options.workers),
-      '-WebhookProcessors',
-      String(options.webhookProcessors),
-    ],
-    cwd: ROOT,
-  });
-
-  if (result.code !== 0) {
-    fail('De motor kon niet gestart worden. Zie D:\\StroomlijnRuntime\\logs voor details.');
-    shutdown(1);
-  }
-  ok('PostgreSQL, Redis en n8n draaien');
-}
-
-async function startEngineDocker() {
   if (!commandExists('docker')) {
-    fail('Docker is niet beschikbaar en dit is geen Windows-machine.');
-    info('Start PostgreSQL (5433), Redis (6380) en n8n (5678) zelf en draai daarna met --skip-engine.');
+    fail('Docker is niet beschikbaar.');
+    info(`Start zelf een PostgreSQL 18 op poort ${DEV_DB_PORT} en draai daarna met --skip-database.`);
+    info('Of gebruik `npm test` -- de testopstelling start een eigen cluster zonder Docker.');
     shutdown(1);
   }
-  info('docker compose --env-file .env up -d');
+
+  info(`docker compose -f infra/dev/docker-compose.yml up -d`);
   const result = await runToCompletion({
     command: 'docker',
-    args: ['compose', '--env-file', '.env', 'up', '-d'],
-    cwd: join(ROOT, 'infra', 'n8n'),
+    args: ['compose', '-f', DEV_COMPOSE, 'up', '-d'],
+    cwd: ROOT,
   });
   if (result.code !== 0) {
-    fail('docker compose kon de stack niet starten.');
+    fail('docker compose kon PostgreSQL niet starten.');
     shutdown(1);
   }
-  if (!(await waitForPort(5678, { timeoutMs: 600_000 }))) {
-    fail('n8n luistert niet binnen 10 minuten op poort 5678.');
+  if (!(await waitForPort(DEV_DB_PORT, { timeoutMs: 120_000 }))) {
+    fail(`PostgreSQL luistert niet binnen twee minuten op poort ${DEV_DB_PORT}.`);
     shutdown(1);
   }
-  ok('PostgreSQL, Redis en n8n draaien in Docker');
+  ok(`PostgreSQL luistert op 127.0.0.1:${DEV_DB_PORT}`);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -261,7 +195,7 @@ async function prepareDatabase() {
   if (result.code !== 0) {
     fail('De database is niet klaar voor gebruik.');
     if (/ECONNREFUSED/.test(result.output)) {
-      info('PostgreSQL lijkt niet te luisteren. Draait de motorstack?');
+      info('PostgreSQL lijkt niet te luisteren. Draai `docker compose -f infra/dev/docker-compose.yml up -d`.');
     }
     shutdown(1);
   }
@@ -277,7 +211,7 @@ async function prepareDatabase() {
  *
  * Het verschil tussen "de poort is bezet" en "ons eigen platform draait al" is
  * voor de gebruiker alles: het eerste is een probleem, het tweede juist niet.
- * Stap 2 maakt dat onderscheid voor de motor al; hier hoort het net zo te gaan.
+ * Stap 2 maakt dat onderscheid voor de database al; hier hoort het net zo te gaan.
  *
  * @param {number} port
  * @returns {Promise<boolean>}
@@ -311,16 +245,12 @@ async function isOwnDashboard(port) {
   }
 }
 
-/** @param {{ webhookBaseUrl: string | null }} engine */
-async function startControlPlane(engine) {
+async function startControlPlane() {
   step(`Control Plane starten op 127.0.0.1:${options.apiPort}`);
 
   if (await probePort(options.apiPort)) {
     if (await isOwnControlPlane(options.apiPort)) {
       ok(`draait al op http://127.0.0.1:${options.apiPort}`);
-      if (engine.webhookBaseUrl !== null) {
-        info('let op: dat proces gebruikt zijn eigen webhook-instelling, niet die van deze start');
-      }
       return null;
     }
     fail(`Poort ${options.apiPort} is bezet door iets anders dan het Control Plane.`);
@@ -335,7 +265,6 @@ async function startControlPlane(engine) {
     cwd: ROOT,
     env: {
       PORT: String(options.apiPort),
-      ...(engine.webhookBaseUrl === null ? {} : { STROOMLIJN_N8N_WEBHOOK_BASE_URL: engine.webhookBaseUrl }),
     },
   });
 

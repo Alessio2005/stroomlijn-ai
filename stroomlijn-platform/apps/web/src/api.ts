@@ -611,9 +611,9 @@ export interface Workflow {
   readonly description: string;
   readonly active: boolean;
   readonly archived: boolean;
-  /** `stroomlijn` draait op onze eigen motor, `n8n` op de afgeschermde motor. */
-  readonly engine: 'stroomlijn' | 'n8n';
-  /** Alleen een graaf van de eigen motor is in de editor te openen. */
+  /** Sinds Fase 6 is er één motor; het veld blijft voor wie het uitleest. */
+  readonly engine: 'stroomlijn';
+  /** Een workflow met een graaf is in de editor te openen. */
   readonly editable: boolean;
   readonly minutesSavedPerRun: number;
   readonly hourlyRateEur: number;

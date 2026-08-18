@@ -299,26 +299,32 @@ describe.skipIf(!DATABASE_AVAILABLE)('OAuth2-koppelingen', () => {
       connectionId = (await connections()).find((entry) => entry.label === 'Proxy-koppeling')?.id as string;
     });
 
-    it('geeft de motor een servicesleutel, niet het klanttoken', async () => {
-      context.upstream.respond('/api/v1/credentials', () => jsonResponse({ id: 'n8n-cred-1' }));
-
+    /**
+     * Deze test toetste dat het Control Plane een servicesleutel aanmaakte in
+     * een externe motor, en dat het klanttoken daar níet in terechtkwam. Die
+     * motor is in Fase 6 verwijderd (DEC-008); de route bestaat nog en zegt nu
+     * expliciet dat er niets te koppelen valt.
+     *
+     * De eigenschap die de oude test bewaakte is niet vervallen maar verplaatst:
+     * dat het klanttoken pas op de uitgaande call verschijnt, staat in de test
+     * hieronder. Die is dus wat er van deze assertie overblijft.
+     */
+    it('meldt dat koppelen aan een externe motor niet meer bestaat', async () => {
       const response = await context.app.inject({
         method: 'POST',
         url: `/api/oauth/connections/${connectionId}/link-engine`,
         headers: { authorization: `Bearer ${token}` },
       });
-      expect(response.statusCode).toBe(200);
 
-      const call = context.upstream.calls.filter((entry) => entry.url.includes('/api/v1/credentials')).at(-1);
-      const payload = JSON.parse(call?.body?.toString('utf8') ?? '{}') as {
-        type: string;
-        data: { name: string; value: string };
+      expect(response.statusCode).toBe(410);
+      const body = JSON.parse(response.body) as {
+        error: { code: string; message: string };
+        proxyBaseUrl: string;
       };
-      expect(payload.type).toBe('httpHeaderAuth');
-      expect(payload.data.name).toBe('X-Stroomlijn-Internal-Token');
-      expect(payload.data.value).toBe(context.config.internalToken);
-      // Het klanttoken komt hier niet voor.
-      expect(call?.body?.toString('utf8')).not.toContain('injectie-token');
+      expect(body.error.code).toBe('engine_link_not_needed');
+      expect(body.proxyBaseUrl).toContain(`/internal/connectors/${connectionId}`);
+      // En er is geen enkele poging gedaan om ergens een credential te maken.
+      expect(context.upstream.calls.some((call) => call.url.includes('/credentials'))).toBe(false);
     });
 
     it('voegt het access token pas toe op de uitgaande call', async () => {

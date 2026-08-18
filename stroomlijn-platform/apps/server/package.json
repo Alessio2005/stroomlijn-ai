@@ -2,7 +2,7 @@
   "name": "@stroomlijn/control-plane",
   "version": "1.0.0",
   "private": true,
-  "description": "Stroomlijn Control Plane — beveiligde, multi-tenant schil bovenop de afgeschermde n8n executie-motor",
+  "description": "Stroomlijn Control Plane — beveiligde, multi-tenant schil met een eigen workflow-motor",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

@@ -31,14 +31,16 @@ describe.skipIf(!DATABASE_AVAILABLE)('Row Level Security', () => {
   it('toont binnen een tenant-context alleen de eigen workflows', async () => {
     await context.database.withTenant(tenantA.id, (tx) =>
       tx.execute(
-        `INSERT INTO workflows (tenant_id, engine_workflow_id, name) VALUES ($1, $2, 'Workflow van A')`,
-        [tenantA.id, `n8n-a-${tenantA.slug}`],
+        // Een graaf is sinds migratie 011 verplicht: een workflow zónder is
+        // per definitie een workflow die niets kan doen.
+        `INSERT INTO workflows (tenant_id, name, graph) VALUES ($1, 'Workflow van A', $2::jsonb)`,
+        [tenantA.id, '{"version":1,"nodes":[],"edges":[]}'],
       ),
     );
     await context.database.withTenant(tenantB.id, (tx) =>
       tx.execute(
-        `INSERT INTO workflows (tenant_id, engine_workflow_id, name) VALUES ($1, $2, 'Workflow van B')`,
-        [tenantB.id, `n8n-b-${tenantB.slug}`],
+        `INSERT INTO workflows (tenant_id, name, graph) VALUES ($1, 'Workflow van B', $2::jsonb)`,
+        [tenantB.id, '{"version":1,"nodes":[],"edges":[]}'],
       ),
     );
 

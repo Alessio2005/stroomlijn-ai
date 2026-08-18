@@ -13,7 +13,7 @@ import {
  * De ingebouwde nodetypes.
  *
  * Dit is de eerste set: genoeg om de automatiseringen te draaien die Stroomlijn
- * vandaag met de hand in n8n bouwt (webhook binnen → filteren → boekhouding
+ * vandaag met de hand in een automatiseringstool bouwt (webhook binnen → filteren → boekhouding
  * bijwerken → eventueel iemand laten meekijken). Elke connector die erbij komt
  * is een parameterset op `connector.request`, geen nieuw stuk motor.
  */
@@ -218,7 +218,7 @@ export const connectorRequestNode: NodeType = {
    * Let op wat hier *niet* staat: geen token, geen client secret, geen
    * autorisatieheader. De graaf bevat alleen het id van de koppeling. Het
    * Control Plane haalt het verse access token uit de kluis en zet het pas op
-   * de uitgaande call — precies zoals de connector-proxy dat voor n8n doet,
+   * de uitgaande call — precies zoals de connector-proxy dat doet,
    * maar zonder de omweg over een tweede proces.
    */
   execute: async (input, context) => {

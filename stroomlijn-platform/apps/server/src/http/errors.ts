@@ -1,7 +1,7 @@
 import { ConnectorError } from '@stroomlijn/connectors';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { TenantContextError } from '../db/pool.js';
-import { N8nError } from '../n8n/client.js';
+import { UnknownEngineError } from '../engine/index.js';
 import { OAuthError } from '../oauth/manager.js';
 import { PasswordPolicyError } from '../security/password.js';
 import { VaultError } from '../security/vault.js';
@@ -52,6 +52,18 @@ export class ApiError extends Error {
   static conflict(message: string, details?: Readonly<Record<string, unknown>>): ApiError {
     return new ApiError(409, 'conflict', message, details);
   }
+
+  /**
+   * Dit adres bestond, en is bewust weg.
+   *
+   * Het verschil met 404 is precies wat een integratie moet weten: bij 404 is
+   * de eerste gedachte "ik typ het adres verkeerd" en blijft iemand zoeken. 410
+   * zegt dat het klopte en dat er iets veranderd is — dus dat het antwoord in
+   * de melding staat en niet in de documentatie van vorig jaar.
+   */
+  static gone(message: string, details?: Readonly<Record<string, unknown>>): ApiError {
+    return new ApiError(410, 'gone', message, details);
+  }
 }
 
 interface ErrorBody {
@@ -87,15 +99,12 @@ function classify(error: unknown): { status: number; code: string; message: stri
       message: error.message,
     };
   }
-  if (error instanceof N8nError) {
-    return {
-      status: error.status === 404 ? 404 : 502,
-      code: 'engine_error',
-      message:
-        error.status === 404
-          ? 'De gevraagde workflow of executie bestaat niet in de motor'
-          : 'De executiemotor is tijdelijk niet beschikbaar',
-    };
+  if (error instanceof UnknownEngineError) {
+    // 409: de aanvraag is op zichzelf goed, maar de toestand van deze workflow
+    // laat hem niet toe. Een 500 zou suggereren dat het aan ons ligt en dat er
+    // niets aan te doen valt; hier is er wél iets te doen, en het bericht van
+    // de fout zegt precies wat.
+    return { status: 409, code: 'engine_unavailable', message: error.message };
   }
   if (error instanceof VaultError) {
     return { status: 500, code: 'vault_error', message: 'Een opgeslagen geheim kon niet gelezen worden' };

@@ -24,8 +24,6 @@ export interface OAuth2ProviderDefinition {
   readonly refreshSkewSeconds: number;
   /** Levenduur die geldt wanneer de provider geen `expires_in` teruggeeft. */
   readonly fallbackExpiresInSeconds: number | null;
-  /** Het n8n-credentialtype waarin het access token geïnjecteerd wordt. */
-  readonly n8nCredentialType: 'httpHeaderAuth';
 }
 
 export const MONEYBIRD_OAUTH: OAuth2ProviderDefinition = {
@@ -42,7 +40,6 @@ export const MONEYBIRD_OAUTH: OAuth2ProviderDefinition = {
   // Moneybird geeft geen expires_in; de tokens zijn langlevend. We verversen
   // pas wanneer een call een 401 geeft (zie HttpClient.onUnauthorized).
   fallbackExpiresInSeconds: null,
-  n8nCredentialType: 'httpHeaderAuth',
 };
 
 export const EXACT_ONLINE_OAUTH: OAuth2ProviderDefinition = {
@@ -61,7 +58,6 @@ export const EXACT_ONLINE_OAUTH: OAuth2ProviderDefinition = {
   rotatesRefreshToken: true,
   refreshSkewSeconds: 60,
   fallbackExpiresInSeconds: 600,
-  n8nCredentialType: 'httpHeaderAuth',
 };
 
 export const OAUTH2_PROVIDERS: Readonly<Record<string, OAuth2ProviderDefinition>> = {

@@ -26,7 +26,7 @@ import {
  *
  * Ontwerpbesluiten die hier het verschil maken:
  *
- *  - **Klanttokens komen n8n nooit binnen.** De motor krijgt alleen een
+ *  - **Klanttokens komen de motor nooit binnen.** Die krijgt alleen een
  *    servicesleutel voor het Control Plane; het verse access token wordt pas
  *    ingevoegd op het moment dat de uitgaande call het platform verlaat (zie
  *    `routes/connectorProxy.ts`). Zo blijft het beheer van vervallen, roteren

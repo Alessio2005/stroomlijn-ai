@@ -270,57 +270,41 @@ export function registerSecretRoutes(app: FastifyInstance, services: Services): 
       });
       if (removed === null) throw ApiError.notFound('Koppeling bestaat niet');
 
-      // De servicesleutel in n8n hoort niet langer te bestaan dan de koppeling.
-      if (removed.n8n_credential_id !== null) {
-        try {
-          await services.n8n.deleteCredential(removed.n8n_credential_id);
-        } catch (error) {
-          request.log.warn({ err: error, id }, 'opruimen van de motor-credential mislukte');
-        }
-      }
       return reply.code(204).send();
     },
   });
 
-  /** Interne servicesleutel voor de motor, gekoppeld aan één verbinding. */
+  /**
+   * De koppeling die de motor aan een verbinding hing.
+   *
+   * Deze route maakte een servicesleutel aan in de externe motor die tot Fase 6
+   * naast het platform draaide. Die motor is verwijderd — zijn licentie stond
+   * betalende klanten niet toe, zie DEC-008 in docs/00_meta/decisions.md — en
+   * de eigen motor draait in dit proces. Er is dus niets meer om te koppelen:
+   * de proxy is direct bereikbaar.
+   *
+   * De route blijft bestaan in plaats van te verdwijnen, omdat een 404 een
+   * bestaande integratie laat raden of het adres fout is of de koppeling. 410
+   * zegt: dit adres klopte, en het is er bewust niet meer.
+   */
   app.post('/api/oauth/connections/:id/link-engine', {
     preHandler: requireAuth(authenticator, 'credentials:write'),
-    handler: async (request) => {
+    handler: async (request, reply) => {
       const auth = authOf(request);
       const id = requireUuid((request.params as { id?: unknown }).id, 'koppeling-id');
 
       const connection = await database.withTenant(auth.tenantId, (tx) => getOAuthConnection(tx, id));
       if (connection === undefined) throw ApiError.notFound('Koppeling bestaat niet');
 
-      const credentialId = await services.n8n.createCredential({
-        name: `stroomlijn-${connection.provider}-${connection.id.slice(0, 8)}`,
-        // Vaste header-auth: de motor krijgt uitsluitend het interne
-        // servicetoken. Het klanttoken voegt het Control Plane pas toe in de
-        // uitgaande call.
-        type: 'httpHeaderAuth',
-        data: { name: 'X-Stroomlijn-Internal-Token', value: config.internalToken },
-      });
-
-      await database.withTenant(auth.tenantId, async (tx) => {
-        await tx.execute('UPDATE oauth_connections SET n8n_credential_id = $2, updated_at = now() WHERE id = $1', [
-          id,
-          credentialId,
-        ]);
-        await writeAudit(tx, {
-          tenantId: auth.tenantId,
-          actorType: auth.actorType,
-          actorId: auth.actorId,
-          action: 'oauth.engine_linked',
-          subject: id,
-          metadata: { credentialId },
-        });
-      });
-
-      return {
-        connectionId: id,
-        engineCredentialId: credentialId,
+      return reply.code(410).send({
+        error: {
+          code: 'engine_link_not_needed',
+          message:
+            'Deze koppeling is niet meer nodig. De motor draait binnen het platform zelf en ' +
+            'gebruikt de connector-proxy rechtstreeks.',
+        },
         proxyBaseUrl: `${config.publicBaseUrl}/internal/connectors/${id}`,
-      };
+      });
     },
   });
 }

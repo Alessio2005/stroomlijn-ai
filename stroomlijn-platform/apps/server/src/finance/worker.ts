@@ -113,6 +113,11 @@ export class Worker {
     this.loop = this.run();
   }
 
+  /** Draait de lus? De gezondheidscontrole vraagt dit; niets anders. */
+  isRunning(): boolean {
+    return this.running;
+  }
+
   async stop(): Promise<void> {
     this.running = false;
     await this.loop?.catch(() => undefined);

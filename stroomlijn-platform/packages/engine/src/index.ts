@@ -1,12 +1,13 @@
 /**
  * @stroomlijn/engine — de executiekern van het platform.
  *
- * Waarom dit pakket bestaat: n8n's Sustainable Use License staat niet toe dat
- * klanten zélf workflows bouwen in een omgeving die wij aanbieden. Deze motor
- * is volledig eigen code en legt daarmee geen enkele beperking op aan wat we
- * onze klanten mogen laten doen.
+ * Waarom dit pakket bestaat: de externe motor die hier ooit naast stond, viel
+ * onder een licentie die het niet toestond klanten zélf workflows te laten
+ * bouwen in een omgeving die wij tegen betaling aanbieden. Deze motor is
+ * volledig eigen code en legt daarmee geen enkele beperking op aan wat we onze
+ * klanten mogen laten doen. Sinds migratie 011 is het de enige.
  *
- * Twee eigenschappen die bewust anders zijn dan in de bestaande motoren:
+ * Twee eigenschappen die bewust anders zijn dan in de meeste bestaande motoren:
  *
  *  - **Geen code-uitvoering.** Geen `function`-node, geen `eval`, geen
  *    `node:vm`. Een workflow is data. Node.js' `vm` is door zijn eigen

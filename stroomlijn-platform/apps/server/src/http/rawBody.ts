@@ -69,7 +69,6 @@ const SENSITIVE_HEADERS = new Set([
   'proxy-authorization',
   'cookie',
   'set-cookie',
-  'x-n8n-api-key',
   'x-stroomlijn-internal-token',
 ]);
 

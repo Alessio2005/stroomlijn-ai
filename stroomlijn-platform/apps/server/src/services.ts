@@ -2,10 +2,10 @@ import type { Config } from './config.js';
 import { Database } from './db/pool.js';
 import { BillingScheduler } from './billing/scheduler.js';
 import { StripeClient } from './billing/stripe.js';
-import { Engines, N8nEngine, StroomlijnEngine, type EngineLogger } from './engine/index.js';
+import { Engines, StroomlijnEngine, type EngineLogger } from './engine/index.js';
 import { LoggingMailer, PostmarkMailer, type Mailer } from './mail/mailer.js';
+import { SmtpMailer } from './mail/smtp.js';
 import { MailService } from './mail/service.js';
-import { N8nClient } from './n8n/client.js';
 import { OAuthManager } from './oauth/manager.js';
 import { Authenticator } from './auth/context.js';
 import { CredentialVault } from './security/vault.js';
@@ -23,13 +23,7 @@ export interface Services {
   readonly config: Config;
   readonly database: Database;
   readonly vault: CredentialVault;
-  /**
-   * De rauwe n8n-cliënt. Alleen nog voor de gezondheidscontrole en het
-   * aanmaken van de servicecredential; alles wat met workflows te maken heeft
-   * loopt via `engines`.
-   */
-  readonly n8n: N8nClient;
-  /** De motoren, met de keuze per workflow. Zie `engine/port.ts`. */
+  /** De motor. Zie `engine/port.ts`. */
   readonly engines: Engines;
   /** Transactionele e-mail, inclusief het verzendlogboek. */
   readonly mail: MailService;
@@ -73,37 +67,42 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
 
   const vault = new CredentialVault(config.masterKey);
 
-  const n8n = new N8nClient({
-    baseUrl: config.n8nBaseUrl,
-    webhookBaseUrl: config.n8nWebhookBaseUrl,
-    apiKey: config.n8nApiKey,
-    timeoutMs: config.n8nRequestTimeoutMs,
-    fetch: fetchImpl,
-  });
-
   const oauth = new OAuthManager(config, database, vault, fetchImpl);
   const authenticator = new Authenticator({ config, database });
 
+  /**
+   * Welk kanaal de post neemt, in volgorde van uitgesprokenheid.
+   *
+   * Postmark eerst: wie een token invult, kiest daar bewust voor. Daarna een
+   * eigen SMTP-server, het pad waarmee dit product zonder commerciele dienst
+   * draait. Zonder allebei gaat de post naar het log in plaats van stilzwijgend
+   * te mislukken -- lokaal is dat precies wat je wilt, en in productie is het
+   * zichtbaar fout.
+   */
   const mailer: Mailer =
     overrides.mailer ??
-    (config.postmark === undefined
-      ? new LoggingMailer((message) => {
-          // Zonder kanaal is dit de enige plek waar de herstellink te vinden is;
-          // in ontwikkeling is dat precies wat je nodig hebt.
-          process.stdout.write(`\n[e-mail → ${message.to}] ${message.subject}\n${message.textBody}\n`);
-        })
-      : new PostmarkMailer({
+    (config.postmark !== undefined
+      ? new PostmarkMailer({
           token: config.postmark.token,
           from: config.postmark.from,
           replyTo: config.postmark.replyTo,
           messageStream: config.postmark.messageStream,
           fetch: fetchImpl,
-        }));
+        })
+      : config.smtp !== undefined
+        ? new SmtpMailer(config.smtp)
+        : new LoggingMailer((message) => {
+            // Zonder kanaal is dit de enige plek waar de herstellink te vinden
+            // is; in ontwikkeling is dat precies wat je nodig hebt.
+            process.stdout.write(`
+[e-mail -> ${message.to}] ${message.subject}
+${message.textBody}
+`);
+          }));
 
   const mail = new MailService({ mailer, database });
 
   const engines = new Engines(
-    new N8nEngine(n8n),
     new StroomlijnEngine({
       config,
       database,
@@ -144,7 +143,6 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     config,
     database,
     vault,
-    n8n,
     engines,
     mail,
     stripe,

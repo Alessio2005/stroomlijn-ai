@@ -10,15 +10,16 @@ import type { Services } from '../services.js';
 /**
  * De binnenkant: routes die alleen de executiemotor aanroept.
  *
- * n8n authenticeert zich met één statisch servicetoken (`httpHeaderAuth` in de
- * motor). Die routes staan bewust niet onder `/api`, zodat ze in de reverse
- * proxy in één regel afgeschermd kunnen worden van het publieke internet.
+ * De motor authenticeert zich met één statisch servicetoken. Deze routes staan
+ * bewust niet onder `/api`, zodat ze in de reverse proxy in één regel
+ * afgeschermd kunnen worden van het publieke internet.
  *
  * **De connector-proxy is het hart van de token-injectie.** Een workflow roept
  * `/internal/connectors/{koppeling}/…` aan; het Control Plane haalt daar een
  * vers access token bij, ververst het zo nodig, en zet het pas op het laatste
- * moment op de uitgaande call. Gevolg: klanttokens staan nergens in n8n, en
- * intrekken of roteren werkt onmiddellijk zonder één workflow aan te raken.
+ * moment op de uitgaande call. Gevolg: klanttokens staan nergens in een
+ * workflowdefinitie, en intrekken of roteren werkt onmiddellijk zonder één
+ * workflow aan te raken.
  */
 
 const BLOCKED_FORWARD_HEADERS = new Set([
@@ -43,9 +44,9 @@ export function registerInternalRoutes(app: FastifyInstance, services: Services)
   }
 
   /**
-   * Een workflow vraagt om menselijke goedkeuring. De `resumeUrl` is n8n's
-   * eigen resume-adres van de wachtende node; het Control Plane roept die aan
-   * zodra iemand in het dashboard beslist.
+   * Een workflow vraagt om menselijke goedkeuring. De `resumeUrl` is het
+   * hervat-adres van de wachtende node; het Control Plane roept dat aan zodra
+   * iemand in het dashboard beslist.
    */
   app.post('/internal/approvals', {
     config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
@@ -131,7 +132,7 @@ export function registerInternalRoutes(app: FastifyInstance, services: Services)
           method: request.method,
           headers,
           ...(hasBody && rawBody.length > 0 ? { body: new Uint8Array(rawBody) } : {}),
-          signal: AbortSignal.timeout(config.n8nRequestTimeoutMs),
+          signal: AbortSignal.timeout(config.outboundRequestTimeoutMs),
         });
       } catch (error) {
         request.log.error({ err: error, provider: resolved.provider }, 'uitgaande call mislukte');

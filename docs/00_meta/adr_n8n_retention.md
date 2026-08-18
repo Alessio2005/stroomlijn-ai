@@ -1,14 +1,31 @@
 ---
-title: ADR — n8n is retained as an internal adapter, not removed
-status: active
+title: ADR (historical) — n8n was retained as an internal adapter
+status: superseded
 owner: engineering
-last_updated: 2026-08-13
-source_of_truth: true
+last_updated: 2026-08-18
+superseded_by: adr_n8n_removal.md
+source_of_truth: false
 ---
 
-# ADR-N8N-001 — n8n stays, behind the port, and is not purged
+> ## SUPERSEDED — 2026-08-18
+>
+> **This document is history. Do not act on it.**
+>
+> The current decision is **[ADR-N8N-002 — n8n is removed](adr_n8n_removal.md)**,
+> recorded as [DEC-008](decisions.md#dec-008). n8n, its adapter, its
+> infrastructure and the message broker that existed only to serve it are all
+> gone; `StroomlijnEngine` is the only engine.
+>
+> **The reasoning below was correct on 2026-08-13.** It is kept because it names
+> its own expiry condition — *"the first paying customer is signed"* — and that
+> condition is precisely what fired. An audit that measures before it acts, and
+> then states the circumstance under which its own conclusion stops holding, is
+> the kind of record worth keeping intact rather than editing into agreement with
+> the present.
 
-**Status:** DECIDED · 2026-08-13 · Supersedes nothing · Constrains [DEC-003](decisions.md#dec-003) · Does **not** resolve [DEC-008](decisions.md)
+# ADR-N8N-001 — n8n stays, behind the port, and is not purged (HISTORICAL)
+
+**Status:** SUPERSEDED by [ADR-N8N-002](adr_n8n_removal.md) · Decided 2026-08-13 · Superseded 2026-08-18 · Constrained [DEC-003](decisions.md#dec-003)
 
 ## Context
 

@@ -10,16 +10,20 @@ import type { Tx } from '../db/pool.js';
 /*  Workflows                                                                  */
 /* -------------------------------------------------------------------------- */
 
-export type EngineId = 'n8n' | 'stroomlijn';
+export type EngineId = 'stroomlijn';
 
 export interface WorkflowRow {
   id: string;
   tenant_id: string;
-  /** Wie deze workflow uitvoert. Zie migratie 002. */
+  /** Wie deze workflow uitvoert. Sinds migratie 011 altijd de eigen motor. */
   engine: EngineId;
-  /** Id in de externe motor. NULL bij een workflow op de eigen motor. */
+  /**
+   * Historisch id uit de externe motor die tot Fase 6 naast het platform
+   * draaide. Altijd NULL voor alles wat sindsdien is aangemaakt; blijft staan
+   * als audit-spoor tot een latere migratie hem opruimt.
+   */
   engine_workflow_id: string | null;
-  /** Nodegraaf voor de eigen motor. NULL bij engine = 'n8n'. */
+  /** Nodegraaf voor de motor: { version, nodes, edges }. Sinds 011 verplicht. */
   graph: unknown;
   graph_updated_at: Date | null;
   name: string;
@@ -49,40 +53,12 @@ export async function getWorkflowByEngineId(tx: Tx, engineWorkflowId: string): P
   return tx.queryOne<WorkflowRow>('SELECT * FROM workflows WHERE engine_workflow_id = $1', [engineWorkflowId]);
 }
 
-/** Koppelt een workflow die al in de externe motor bestaat aan deze tenant. */
-export async function upsertWorkflow(
-  tx: Tx,
-  input: {
-    tenantId: string;
-    engineWorkflowId: string;
-    name: string;
-    description?: string;
-    active: boolean;
-  },
-): Promise<WorkflowRow> {
-  const row = await tx.queryOne<WorkflowRow>(
-    `INSERT INTO workflows (tenant_id, engine, engine_workflow_id, name, description, active)
-     VALUES ($1, 'n8n', $2, $3, COALESCE($4, ''), $5)
-     -- Het predicaat hoort erbij: de unieke index is partieel (alleen waar
-     -- engine_workflow_id NOT NULL is), en zonder deze WHERE kan PostgreSQL
-     -- hem niet als conflictdoel herkennen — dat geeft 42P10.
-     ON CONFLICT (engine_workflow_id) WHERE engine_workflow_id IS NOT NULL DO UPDATE
-        SET name = EXCLUDED.name,
-            active = EXCLUDED.active,
-            updated_at = now()
-     RETURNING *`,
-    [input.tenantId, input.engineWorkflowId, input.name, input.description ?? null, input.active],
-  );
-  if (row === undefined) throw new Error('Workflow opslaan leverde geen rij op');
-  return row;
-}
-
 /**
  * Maakt een workflow op de eigen motor aan.
  *
- * Het verschil met `upsertWorkflow` is fundamenteel: daar wordt iets gekoppeld
- * dat elders al bestaat, hier ontstáát de workflow. Dit is de route die klanten
- * straks zelf gebruiken — en precies wat n8n's licentie niet toestaat.
+ * Sinds Fase 6 de enige manier waarop een workflow ontstaat. De variant
+ * ernaast koppelde een definitie die al in een externe motor bestond; die
+ * motor is weg, en daarmee die route ook.
  */
 export async function createWorkflowWithGraph(
   tx: Tx,
@@ -259,100 +235,6 @@ export async function getExecution(tx: Tx, id: string): Promise<ExecutionListRow
        FROM executions e LEFT JOIN workflows w ON w.id = e.workflow_id
       WHERE e.id = $1`,
     [id],
-  );
-}
-
-/**
- * Koppelt een executie uit de motor aan het bij ontvangst aangemaakte record.
- *
- * Bij een webhook antwoordt n8n direct met `202` en meldt daarbij géén
- * executie-id — dat ontstaat pas in de worker. De koppeling wordt daarom
- * achteraf gelegd: per workflow krijgt de oudste nog niet-gekoppelde executie
- * de oudste nog niet-geclaimde executie uit de motor. Omdat beide kanten op
- * volgorde van starttijd lopen, komt dat één-op-één uit, en de unieke index op
- * `n8n_execution_id` sluit dubbele claims uit.
- *
- * Levert `undefined` wanneer er niets te koppelen viel — dan is de executie in
- * de motor buiten het Control Plane om gestart.
- */
-export async function claimExecution(
-  tx: Tx,
-  input: {
-    workflowId: string;
-    engineExecutionId: string;
-    status: ExecutionStatus;
-    finished: boolean;
-    errorMessage: string | null;
-    /** Tijdstempels van de motor; die bepalen de gerapporteerde looptijd. */
-    engineStartedAt: string | null;
-    engineStoppedAt: string | null;
-  },
-): Promise<string | undefined> {
-  const row = await tx.queryOne<{ id: string }>(
-    `UPDATE executions
-        SET engine_execution_id = $2,
-            status = $3,
-            error_message = $5,
-            finished_at = CASE WHEN $4::boolean THEN COALESCE($7::timestamptz, now()) ELSE finished_at END,
-            duration_ms = CASE
-              WHEN $6::timestamptz IS NOT NULL AND $7::timestamptz IS NOT NULL
-                THEN (EXTRACT(EPOCH FROM ($7::timestamptz - $6::timestamptz)) * 1000)::integer
-              ELSE duration_ms END,
-            updated_at = now()
-      WHERE id = (
-        SELECT id FROM executions
-         WHERE workflow_id = $1
-           AND engine_execution_id IS NULL
-           AND status IN ('accepted', 'queued')
-         ORDER BY started_at
-         LIMIT 1
-      )
-      RETURNING id`,
-    [
-      input.workflowId,
-      input.engineExecutionId,
-      input.status,
-      input.finished,
-      input.errorMessage,
-      input.engineStartedAt,
-      input.engineStoppedAt,
-    ],
-  );
-  return row?.id;
-}
-
-/** Bijwerken van statussen die het Control Plane uit de motor heeft opgehaald. */
-export async function syncExecutionFromEngine(
-  tx: Tx,
-  input: {
-    engineExecutionId: string;
-    status: ExecutionStatus;
-    finished: boolean;
-    errorMessage: string | null;
-    engineStartedAt: string | null;
-    engineStoppedAt: string | null;
-  },
-): Promise<number> {
-  return tx.execute(
-    `UPDATE executions
-        SET status = $2,
-            error_message = COALESCE($4, error_message),
-            finished_at = CASE WHEN $3::boolean AND finished_at IS NULL
-                               THEN COALESCE($6::timestamptz, now()) ELSE finished_at END,
-            duration_ms = CASE
-              WHEN $5::timestamptz IS NOT NULL AND $6::timestamptz IS NOT NULL
-                THEN (EXTRACT(EPOCH FROM ($6::timestamptz - $5::timestamptz)) * 1000)::integer
-              ELSE duration_ms END,
-            updated_at = now()
-      WHERE engine_execution_id = $1`,
-    [
-      input.engineExecutionId,
-      input.status,
-      input.finished,
-      input.errorMessage,
-      input.engineStartedAt,
-      input.engineStoppedAt,
-    ],
   );
 }
 

@@ -34,7 +34,7 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
 | DEC-002 | Pricing €750/€1,500/€2,500 | — | **SUPERSEDED by DEC-013** |
 | DEC-006 | Docs/UI language (Dutch/English) | Pricing €99/€199/€399 · "provider-agnostic architecture" | Language decision keeps DEC-006; pricing → **DEC-013** |
 | DEC-007 | This knowledge base replaces the old docs | Wedge restatement to Mollie → Exact | Docs decision keeps DEC-007; wedge → **DEC-014** |
-| DEC-008 | *OPEN* — n8n licence question | "Sell exception resolution" | Licence question keeps DEC-008; positioning → **DEC-015** |
+| DEC-008 | n8n licence question (**now DECIDED**, 2026-08-18) | "Sell exception resolution" | Licence question keeps DEC-008; positioning → **DEC-015** |
 
 ---
 
@@ -227,11 +227,56 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
 
 ---
 
+## DEC-008 — The external workflow engine is removed; there is one engine {#dec-008}
+- **Date:** 2026-08-18 · **Status:** DECIDED · **Decided by:** founder
+- **Was OPEN since:** 2026-08-11, blocking on "first invoice"
+- **Context:** The platform ran a pinned external workflow engine under the
+  **Sustainable Use Licence**. Verified against its own `LICENSE.md`, that licence
+  permits use *"for your own internal business purposes or for non-commercial or
+  personal use"* and permits distribution *"only if you do so free of charge for
+  non-commercial purposes."* While the company had no customers this was
+  compliant, and [ADR-N8N-001](adr_n8n_retention.md) recorded exactly that,
+  naming its own expiry: *"the first paying customer is signed."*
+- **Options considered:**
+  1. Buy a commercial licence from the vendor.
+  2. Obtain written confirmation that the architecture qualifies as internal use.
+  3. Remove the engine entirely and run only `StroomlijnEngine`.
+  4. Keep deferring.
+- **Chosen:** Option 3.
+- **Why:** The engine was no longer load-bearing. Every new workflow already ran
+  on `StroomlijnEngine` (DEC-003), the PostgreSQL `SKIP LOCKED` queue (migration
+  009) carried all financial work, and the reconciliation product never touched
+  the external engine at all. Options 1 and 2 both cost money or legal time to
+  keep something the product had already outgrown, and both leave a licence that
+  must be re-checked at every pricing or packaging change. Option 4 puts a legal
+  exposure on the critical path of the first invoice — the worst possible moment
+  to discover it.
+- **What changed:** the adapter, its client, its infrastructure directory and the
+  vendored source are deleted; migration 011 reduces `workflows.engine` to a
+  single value; the health check now reports the real engine (worker + scheduler)
+  and the real queue (PostgreSQL) instead of a message broker that existed only
+  for the external engine and that the Control Plane never spoke to.
+- **Trade-offs:** Workflows that only ever existed inside the external engine
+  cannot be recovered from this repository. Migration 011 therefore keeps
+  `workflows.engine_workflow_id` as an audit trail and converts orphaned rows to
+  an archived, inactive state rather than deleting them. Legacy webhook endpoints
+  without a workflow now answer `410 Gone` with an actionable message instead of
+  silently accepting deliveries they cannot process.
+- **Enforcement:** two CI steps in the `guard` job. One fails if the engine's name
+  reappears in application code; the other fails on any dependency whose licence
+  falls outside the permissive allowlist. Both were verified to fail on a
+  deliberate regression before being relied on.
+- **Revisit if:** a customer needs a workflow capability that `StroomlijnEngine`
+  cannot express. That is an argument for extending our own engine, not for
+  re-adding someone else's under a licence that forbids selling it.
+- **Detail:** [ADR-N8N-002](adr_n8n_removal.md) · supersedes [ADR-N8N-001](adr_n8n_retention.md)
+
+---
+
 ## Decisions still OPEN
 
 | ID | Question | Blocks | Owner |
 |---|---|---|---|
-| DEC-008 | n8n licence: commercial agreement, full migration, or written confirmation that the current architecture qualifies as internal use? | First invoice | founder + counsel |
 | DEC-009 | Shopify public app (review required) or custom app per merchant? | Shopify connector design | founder |
 | DEC-010 | Hosting provider and data residency; who is the processor? | DPA, GDPR record, deployment | founder |
 | DEC-011 | Legal entity: B.V. now, or sole trader until revenue? | DPA signing, liability | founder |

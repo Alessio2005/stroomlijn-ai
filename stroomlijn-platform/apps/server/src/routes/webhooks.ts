@@ -45,7 +45,7 @@ import type { Services } from '../services.js';
  *  3. dubbele levering afvangen op de idempotency-key;
  *  4. executie en gebeurtenis **direct wegschrijven**, vóór het antwoord;
  *  5. `202 Accepted` terugsturen;
- *  6. daarna pas doorzetten naar n8n, met alle headers en de originele bytes.
+ *  6. daarna pas doorzetten naar de motor, met alle headers en de originele bytes.
  *
  * Stap 4 vóór stap 5 is het punt waar het om draait: als het doorzetten
  * mislukt, is de ontvangst nog steeds vastgelegd en zichtbaar in het dashboard.
@@ -190,6 +190,34 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
         });
       }
 
+      // Een endpoint zonder gekoppelde workflow wees naar een pad in de externe
+      // motor die tot Fase 6 naast het platform draaide (DEC-008). Die motor is
+      // er niet meer, dus dit endpoint kan zijn levering nergens meer heen
+      // brengen.
+      //
+      // Deze controle staat bewust *na* de handtekeningcontrole. Ervoor zou hij
+      // aan iedere anonieme beller vertellen welke endpoints in welke toestand
+      // verkeren, en dat is precies het soort detail dat de 404 hierboven ook
+      // niet prijsgeeft.
+      //
+      // Hier weigeren en niet verderop stukgaan: zouden we `202` geven en pas
+      // daarna ontdekken dat er geen motor is, dan denkt de leverancier dat het
+      // gelukt is, stuurt hij niets opnieuw, en staat het verlies alleen bij ons
+      // in een foutrecord. `410` zegt tegen elke webhook-implementatie hetzelfde:
+      // stop met opnieuw proberen, dit adres komt niet terug.
+      if (endpoint.workflow_id === null) {
+        webhookMetric.inc({ source: endpoint.source, outcome: 'rejected' });
+        request.log.warn({ slug, source: endpoint.source }, 'webhook-endpoint zonder workflow - motor bestaat niet meer');
+        return reply.code(410).send({
+          error: {
+            code: 'endpoint_without_workflow',
+            message:
+              'Dit webhook-adres hoorde bij een workflow in een externe motor die niet meer bestaat. ' +
+              'Maak in het dashboard een nieuwe workflow en koppel daar een nieuw webhook-adres aan.',
+          },
+        });
+      }
+
       let recorded: { executionId: string; eventId: string };
       try {
         recorded = await database.withTenant(endpoint.tenant_id, async (tx) => {
@@ -231,15 +259,13 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
 
       const query = request.url.includes('?') ? request.url.slice(request.url.indexOf('?') + 1) : '';
       try {
-        // Welke motor dit wordt, hangt aan de gekoppelde workflow. Een endpoint
-        // zonder workflow is de oude n8n-inrichting: daar is het pad de enige
-        // aanwijzing en blijft alles zoals het was.
+        // De workflow is hierboven al verplicht gesteld; bestaat de rij niet,
+        // dan geeft `engines.for(null)` een UnknownEngineError en belandt dat
+        // als leesbare fout op de executie in plaats van als stilte.
         const workflow =
-          endpoint.workflow_id === null
-            ? null
-            : ((await database.withTenant(endpoint.tenant_id, (tx) =>
-                getWorkflow(tx, endpoint.workflow_id as string),
-              )) ?? null);
+          (await database.withTenant(endpoint.tenant_id, (tx) =>
+            getWorkflow(tx, endpoint.workflow_id as string),
+          )) ?? null;
 
         const outcome = await engines.for(workflow).deliverWebhook({
           tenantId: endpoint.tenant_id,
@@ -310,11 +336,14 @@ export function registerWebhookRoutes(app: FastifyInstance, services: Services):
       const signingSecret = optionalString(body, 'signingSecret', { maxLength: 512 });
       const requireSignature = optionalBoolean(body, 'requireSignature') ?? getWebhookSpec(source) !== undefined;
 
-      // Eén van de twee moet er zijn: een pad in de externe motor, of een
-      // workflow op de eigen motor. Zonder allebei komt de levering nergens aan.
-      if (engineWebhookPath === undefined && workflowId === undefined) {
+      // Een workflow is verplicht. Tot Fase 6 mocht hier ook alleen een pad in
+      // de externe motor staan; die motor is verwijderd (DEC-008) en zo'n
+      // endpoint zou dus vanaf het eerste moment onbezorgbaar zijn. Een API die
+      // je iets laat aanmaken dat nooit kan werken, verplaatst het probleem naar
+      // het moment waarop er echt geld binnenkomt.
+      if (workflowId === undefined) {
         throw ApiError.badRequest(
-          'Geef "workflowId" op om een eigen workflow te starten, of "engineWebhookPath" voor een workflow in de afgeschermde motor.',
+          'Geef "workflowId" op: een webhook-adres levert af bij een workflow, en zonder workflow komt de levering nergens aan.',
         );
       }
 

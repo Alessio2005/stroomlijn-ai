@@ -62,20 +62,55 @@ jobs:
 
       - name: Geen ingevulde sleutels in de broncode
         run: |
-          if git grep -nIE 'STROOMLIJN_(MASTER_KEY|JWT_SECRET|INTERNAL_TOKEN|N8N_API_KEY)=[A-Za-z0-9+/=_-]{16,}' \
+          if git grep -nIE 'STROOMLIJN_(MASTER_KEY|JWT_SECRET|INTERNAL_TOKEN)=[A-Za-z0-9+/=_-]{16,}' \
                -- . ':!*.example' ':!.github/**'; then
             echo "::error::Er staat een ingevulde sleutel in de broncode."
             exit 1
           fi
           echo "✓ geen ingevulde sleutels gevonden"
 
-      - name: vendor/n8n hoort niet in de repository
+      - name: Geen externe motor meer in de broncode
+        # De externe executiemotor stond onder de Sustainable Use License: gebruik
+        # mag alleen "for your own internal business purposes or for non-commercial
+        # or personal use". Zodra er een klant betaalt, mag dat niet meer. Hij is in
+        # Fase 6 verwijderd (DEC-008) en deze stap zorgt dat hij niet terugsluipt
+        # via een afhankelijkheid, een script of een gekopieerd voorbeeld.
+        #
+        # Drie uitzonderingen, en het zijn er bewust maar drie:
+        #
+        #  - infra/db/migrations/**  Migraties zijn een historisch verslag. 001, 002
+        #    en 005 zijn bevroren en noemen de oude motor in kolomnamen en
+        #    commentaar; 011 moet hem noemen om de oude CHECK-constraint te kunnen
+        #    vinden (`LIKE '%n8n%'`). Die tekst weghalen zou de migratie kapotmaken.
+        #  - apps/server/test/migrations.test.ts  Toetst dat de oude motorwaarde
+        #    geweigerd wordt. Die test kan zijn onderwerp niet niet-noemen.
+        #  - docs/** en CHANGELOG  Daar hoort de geschiedenis juist wel te staan.
         run: |
-          if git ls-files --error-unmatch stroomlijn-platform/vendor >/dev/null 2>&1; then
-            echo "::error::vendor/ staat in versiebeheer — dat is andermans code onder de Sustainable Use License."
+          hits="$(git grep -nI -i -e 'n8n' --             'stroomlijn-platform/apps'             'stroomlijn-platform/packages'             'stroomlijn-platform/infra'             'stroomlijn-platform/scripts'             ':!stroomlijn-platform/infra/db/migrations/*'             ':!stroomlijn-platform/apps/server/test/migrations.test.ts'             ':!*/dist/*' || true)"
+          if [ -n "$hits" ]; then
+            echo "::error::De verwijderde executiemotor wordt weer genoemd in de broncode:"
+            echo "$hits"
             exit 1
           fi
-          echo "✓ vendor/ is uitgesloten"
+          echo "OK geen verwijzingen naar de verwijderde motor"
+
+      - name: Geen vendor-map in versiebeheer
+        run: |
+          if git ls-files --error-unmatch stroomlijn-platform/vendor >/dev/null 2>&1; then
+            echo "::error::vendor/ staat in versiebeheer."
+            exit 1
+          fi
+          echo "OK vendor/ is uitgesloten"
+
+      - name: Geen restrictieve licenties
+        # Faalt op elk pakket met een licentie buiten de allowlist in
+        # scripts/licence-audit.mjs. Draait bewust in de guard-job en niet na de
+        # tests: een licentieprobleem is geen testfout maar een blokkade op het
+        # verdienmodel, en dat wil je binnen een minuut weten.
+        working-directory: stroomlijn-platform
+        run: |
+          npm ci --ignore-scripts
+          node scripts/licence-audit.mjs
 
   build-test:
     name: Typecheck, tests en build
