@@ -99,6 +99,13 @@ export {
   type FinancialException,
   type ResolutionKind,
 } from './exceptions.js';
+export {
+  datumInWoorden,
+  explainException,
+  narratedCodes,
+  type ExceptionNarrative,
+  type NarrativeInput,
+} from './narrative.js';
 
 export {
   CORE_POLICY_RULES,

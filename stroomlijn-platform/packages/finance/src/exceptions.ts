@@ -20,7 +20,7 @@
  */
 
 import type { Money } from './money.js';
-import { formatMoney } from './money.js';
+import { formatMoneyHuman } from './money.js';
 
 /**
  * De codes. Bewust een gesloten verzameling: een nieuwe soort uitzondering is
@@ -360,8 +360,21 @@ export function evidence(label: string, value: string): Evidence {
   return Object.freeze({ label, value });
 }
 
+/**
+ * Een bedrag als bewijsstuk, in de notatie die een boekhouder leest.
+ *
+ * Bewust `formatMoneyHuman` en niet `formatMoney`. Die laatste geeft
+ * `149.00 EUR` -- de machinevorm, met een punt als decimaalteken. Dat is precies
+ * de vorm die een Nederlandse lezer verkeerd leest: `149.00` ziet eruit als
+ * honderdnegenveertigduizend, en bij een uitzondering over geld is dat geen
+ * cosmetisch probleem.
+ *
+ * Bewijsstukken belanden ongewijzigd in de wachtrij en in de uitleg bij een
+ * uitzondering. Ze zijn dus tekst voor een mens, niet voor een parser; wie een
+ * bedrag machinaal nodig heeft, leest `financialImpact`.
+ */
 export function moneyEvidence(label: string, value: Money): Evidence {
-  return evidence(label, `${formatMoney(value)} ${value.currency}`);
+  return evidence(label, formatMoneyHuman(value));
 }
 
 const SEVERITY_ORDER: Readonly<Record<ExceptionSeverity, number>> = {

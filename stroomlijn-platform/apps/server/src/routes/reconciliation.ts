@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
   defineException,
+  explainException,
   sortByUrgency,
   type BankBooking,
   type ExceptionCode,
@@ -10,7 +11,13 @@ import {
 import { ApiError } from '../http/errors.js';
 import { asObject, optionalString, parseLimit, requireUuid } from '../http/validate.js';
 import { authOf, requireAuth } from '../auth/context.js';
-import { findException, listExceptions, type ExceptionRow } from '../repositories/finance.js';
+import {
+  findException,
+  getReconciliationSettings,
+  listExceptions,
+  weeklyBookedSummary,
+  type ExceptionRow,
+} from '../repositories/finance.js';
 import {
   findFinancialApproval,
   deferApproval,
@@ -25,6 +32,7 @@ import {
   type FinancialApprovalRow,
 } from '../repositories/integration.js';
 import { approveAction, rejectAction } from '../finance/services/execute.js';
+import { resolveBookingSettings } from '../finance/services/propose.js';
 import type { Services } from '../services.js';
 
 /**
@@ -156,18 +164,48 @@ function presentException(row: ExceptionRow): Record<string, unknown> {
     definition = null;
   }
 
+  const impact =
+    row.impact_amount === null || row.impact_currency === null
+      ? null
+      : { amount: Number(row.impact_amount), currency: row.impact_currency };
+
+  /**
+   * Probleem, oorzaak, actie en gevolg -- met de bedragen en datums van dít
+   * voorval erin.
+   *
+   * `title` en `whatHappened` horen bij de code en zijn daarom algemeen. Ze
+   * blijven bestaan voor wie ze al uitleest, maar wat de wachtrij bruikbaar
+   * maakt zijn deze vier: ze noemen welke facturen, van welke klant, voor
+   * hoeveel, en wat er gebeurt als iemand niets doet.
+   *
+   * Faalt dit, dan valt de UI terug op de algemene uitleg. Dat is zichtbaar
+   * minder goed en dus iets om op te lossen -- niet iets om te verbergen.
+   */
+  let narrative: ReturnType<typeof explainException> | null = null;
+  try {
+    narrative = explainException({
+      code: row.code as ExceptionCode,
+      impact: impact === null ? null : { amount: impact.amount, currency: impact.currency },
+      evidence: Array.isArray(row.evidence) ? (row.evidence as { label: string; value: string }[]) : [],
+      detectedAt: row.detected_at,
+    });
+  } catch {
+    narrative = null;
+  }
+
   return {
     id: row.id,
     code: row.code,
     severity: row.severity,
     status: row.status,
     subject: { type: row.subject_type, id: row.subject_id },
-    impact:
-      row.impact_amount === null || row.impact_currency === null
-        ? null
-        : { amount: Number(row.impact_amount), currency: row.impact_currency },
+    impact,
     title: definition?.title ?? row.code,
     whatHappened: definition?.explanation ?? null,
+    probleem: narrative?.probleem ?? definition?.title ?? null,
+    oorzaak: narrative?.oorzaak ?? definition?.explanation ?? null,
+    actie: narrative?.actie ?? null,
+    gevolg: narrative?.gevolg ?? null,
     allowedResolutions: definition?.allowedResolutions ?? [],
     autoResolvable: definition?.autoResolvable ?? false,
     evidence: row.evidence,
@@ -213,6 +251,22 @@ export function registerReconciliationRoutes(app: FastifyInstance, services: Ser
           if (!byException.has(approval.exception_id)) byException.set(approval.exception_id, approval);
         }
 
+        /**
+         * Waarom er misschien geen voorstellen zijn.
+         *
+         * Zonder bankdagboek en tegenrekening slaat `resolveBookingSettings`
+         * het voorstellen over. Dat is de juiste keuze -- die twee waarden
+         * volgen uit het rekeningschema van de klant en er is geen zinnige
+         * standaard -- maar tot nu toe was het een *stille* keuze: de
+         * uitzonderingen stonden er wel, de knoppen niet, en niets vertelde
+         * waarom. Dat is de ergste vorm: het lijkt alsof het product niets doet.
+         */
+        const settings = await getReconciliationSettings(tx, auth.tenantId);
+        const setup = resolveBookingSettings({
+          bankJournalCode: settings.exact_bank_journal_code,
+          suspenseGLAccount: settings.exact_suspense_gl_account,
+        });
+
         return {
           items: page.items.map((row) => {
             const approval = byException.get(row.id);
@@ -222,6 +276,13 @@ export function registerReconciliationRoutes(app: FastifyInstance, services: Ser
             };
           }),
           nextCursor: page.nextCursor,
+          setup: {
+            complete: setup.ok,
+            reason: setup.ok ? null : setup.reason,
+          },
+          // Voor de lege staat: "geen items" zegt niets, "47 betalingen
+          // verwerkt deze week" zegt of het product werkt of stilstaat.
+          lastWeek: await weeklyBookedSummary(tx),
         };
       });
     },

@@ -180,6 +180,10 @@ label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px
 }
 .alert.ok { background: var(--ok-soft); color: #86efac; border-color: rgba(74, 222, 128, 0.28); }
 .alert.info { background: rgba(255, 255, 255, 0.05); color: var(--muted); border-color: var(--line-strong); }
+/* Waarschuwing: er gaat niets mis, maar er blijft wel werk liggen. */
+.alert.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(251, 191, 36, 0.3); }
+.alert strong { display: block; margin-bottom: 4px; }
+.alert p { margin: 0; opacity: 0.92; }
 
 .row { display: flex; align-items: center; gap: 10px; }
 .row.wrap { flex-wrap: wrap; }

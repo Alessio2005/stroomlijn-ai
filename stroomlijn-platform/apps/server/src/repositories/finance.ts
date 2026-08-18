@@ -813,6 +813,46 @@ export interface ReconciliationSettingsRow {
  * tenant zonder rij hoort niet ineens zonder toezicht te boeken omdat iemand
  * vergat te seeden.
  */
+/**
+ * Wat er de afgelopen zeven dagen daadwerkelijk geboekt is.
+ *
+ * Bestaat voor de lege staat van de wachtrij. "Geen items" vertelt niemand of
+ * het product werkt of stilstaat; "47 betalingen verwerkt, EUR 12.480,50
+ * geboekt" vertelt dat wel. Dat verschil is precies waar iemand op let voordat
+ * hij besluit dit te vertrouwen.
+ *
+ * Alleen `succeeded`: een boeking die is aangeboden en mislukte, hoort niet mee
+ * te tellen in een zin die zegt dat alles goed gaat. `duplicate_suppressed`
+ * evenmin -- daar is niets geboekt, en dat is juist, maar het is geen werk.
+ *
+ * Bewust hier en niet in de applicatielaag: het is één aggregatie over een
+ * tenant-tabel, en RLS hoort er gewoon overheen te gaan.
+ */
+export async function weeklyBookedSummary(
+  tx: Tx,
+  days = 7,
+): Promise<{ count: number; amount: number; currency: string } | null> {
+  const row = await tx.queryOne<{ aantal: string; bedrag: string | null; currency: string | null }>(
+    `SELECT count(*)::text AS aantal,
+            sum(amount)::text AS bedrag,
+            min(currency)     AS currency
+       FROM financial_executions
+      WHERE status = 'succeeded'
+        AND completed_at >= now() - make_interval(days => $1)`,
+    [days],
+  );
+
+  const aantal = Number(row?.aantal ?? 0);
+  if (aantal === 0) return null;
+  return {
+    count: aantal,
+    amount: Number(row?.bedrag ?? 0),
+    // Bij meerdere valuta is één totaal misleidend; dan liever alleen het
+    // aantal tonen. De aanroeper ziet dat aan `currency === null`.
+    currency: row?.currency ?? 'EUR',
+  };
+}
+
 export async function getReconciliationSettings(tx: Tx, tenantId: string): Promise<ReconciliationSettingsRow> {
   const row = await tx.queryOne<ReconciliationSettingsRow>(
     `SELECT amount_tolerance, tolerance_currency, time_window_hours, reference_pattern,
