@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
   clearSession,
@@ -15,22 +15,36 @@ import { EXTERNAL_LINK, SITE } from './site.js';
 import { AcceptInvitation, ForgotPassword, ResetPassword, VerifyEmail } from './views/AccountFlows.js';
 import { Login } from './views/Login.js';
 import { Register } from './views/Register.js';
-import { Activity } from './views/Activity.js';
-import { Billing } from './views/Billing.js';
-import { Security } from './views/Security.js';
-import { Settings } from './views/Settings.js';
-import { Team } from './views/Team.js';
-import { Templates } from './views/Templates.js';
 import { Overview } from './views/Overview.js';
 import { Workflows } from './views/Workflows.js';
-import { WorkflowEditor } from './views/WorkflowEditor.js';
-import { Executions } from './views/Executions.js';
 import { Approvals } from './views/Approvals.js';
-import { Exceptions } from './views/Exceptions.js';
-import { ReconciliationSetup } from './views/ReconciliationSetup.js';
-import { Connections } from './views/Connections.js';
-import { SystemStatus } from './views/SystemStatus.js';
 import { Spinner } from './components/ui.js';
+
+/**
+ * Schermen die pas geladen worden wanneer iemand ze opent.
+ *
+ * Zonder dit zat álles in één bundel van 528 kB (162 kB gzipped), inclusief de
+ * workflow-editor van 662 regels die de meeste gebruikers nooit openen. Iedereen
+ * betaalde bij elke eerste pagina voor code die hij niet gebruikt.
+ *
+ * De keuze is niet "splits alles". Het overzicht, inloggen en de workflowlijst
+ * blijven in de eerste chunk: dat is waar een sessie begint, en die achteraf
+ * laden ruilt bundelgrootte in voor een lege pagina op het moment dat het het
+ * meest opvalt. Wat hier staat is wat groot is én zelden als eerste geopend
+ * wordt.
+ */
+const WorkflowEditor = lazy(async () => ({ default: (await import('./views/WorkflowEditor.js')).WorkflowEditor }));
+const Executions = lazy(async () => ({ default: (await import('./views/Executions.js')).Executions }));
+const Templates = lazy(async () => ({ default: (await import('./views/Templates.js')).Templates }));
+const Connections = lazy(async () => ({ default: (await import('./views/Connections.js')).Connections }));
+const Security = lazy(async () => ({ default: (await import('./views/Security.js')).Security }));
+const ReconciliationSetup = lazy(async () => ({ default: (await import('./views/ReconciliationSetup.js')).ReconciliationSetup }));
+const Exceptions = lazy(async () => ({ default: (await import('./views/Exceptions.js')).Exceptions }));
+const Billing = lazy(async () => ({ default: (await import('./views/Billing.js')).Billing }));
+const Activity = lazy(async () => ({ default: (await import('./views/Activity.js')).Activity }));
+const Settings = lazy(async () => ({ default: (await import('./views/Settings.js')).Settings }));
+const Team = lazy(async () => ({ default: (await import('./views/Team.js')).Team }));
+const SystemStatus = lazy(async () => ({ default: (await import('./views/SystemStatus.js')).SystemStatus }));
 
 /**
  * Het klantdashboard.
@@ -389,6 +403,13 @@ export function App(): JSX.Element {
         </header>
         <div className="content">
           <div className={editorPath === null ? 'content-inner' : 'content-inner wide'}>
+            {/*
+              Eén grens om alle luie schermen heen. De fallback is dezelfde
+              spinner die de rest van het dashboard gebruikt, zodat een scherm
+              dat nog binnenkomt er niet anders uitziet dan een scherm dat nog
+              gegevens ophaalt -- voor de gebruiker is dat hetzelfde wachten.
+            */}
+            <Suspense fallback={<Spinner />}>
             {editorPath !== null ? (
               <WorkflowEditor
                 key={editorPath}
@@ -429,6 +450,7 @@ export function App(): JSX.Element {
                 {active?.id === 'systeem' && <SystemStatus />}
               </>
             )}
+            </Suspense>
           </div>
         </div>
       </main>

@@ -172,6 +172,64 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
   }));
 
   /**
+   * Klaar om werk aan te nemen?
+   *
+   * Dit is een andere vraag dan `/api/health`, en het onderscheid is precies
+   * waar een rollende deploy op stukgaat. `/api/health` zegt "het proces leeft"
+   * -- dat is wat een container-orchestrator moet weten om hem niet te
+   * herstarten. Readiness zegt "stuur er verkeer heen", en dat mag pas als:
+   *
+   *  - de migraties zijn toegepast (anders faalt de eerste query op een kolom
+   *    die er nog niet is);
+   *  - de tenant-isolatie aantoonbaar geldt;
+   *  - de worker draait, wanneer hij hoort te draaien.
+   *
+   * Eén endpoint voor beide betekent óf dat een startende instantie verkeer
+   * krijgt dat hij niet aankan, óf dat een gezonde instantie herstart wordt
+   * omdat hij nog aan het migreren was. Beide zijn een keer per deploy raak.
+   */
+  app.get('/api/ready', async (_request, reply) => {
+    const redenen: string[] = [];
+
+    let migratiesToegepast = false;
+    try {
+      const rijen = await services.database.withSystem((tx) =>
+        tx.query<{ naam: string }>('SELECT name AS naam FROM schema_migrations ORDER BY name DESC LIMIT 1'),
+      );
+      migratiesToegepast = rijen.length > 0;
+      if (!migratiesToegepast) redenen.push('er zijn nog geen migraties toegepast');
+    } catch (error) {
+      // De tabel bestaat niet, of de database is er niet. In beide gevallen is
+      // dit proces niet klaar om verkeer te ontvangen.
+      redenen.push(`schema_migrations niet leesbaar: ${(error as Error).message}`);
+    }
+
+    let isolatie = false;
+    try {
+      await services.database.assertRowLevelSecurity();
+      isolatie = true;
+    } catch (error) {
+      redenen.push(`tenant-isolatie niet gegarandeerd: ${(error as Error).message}`);
+    }
+
+    // Alleen eisen wanneer hij hoort te draaien: in tests en in een instantie
+    // die bewust alleen de API serveert, is een stilstaande worker geen fout.
+    const workerVereist = config.schedulerEnabled;
+    const workerDraait = services.worker.isRunning();
+    if (workerVereist && !workerDraait) redenen.push('de worker draait niet');
+
+    const klaar = redenen.length === 0;
+    return reply.code(klaar ? 200 : 503).send({
+      ready: klaar,
+      checkedAt: new Date().toISOString(),
+      migrationsApplied: migratiesToegepast,
+      tenantIsolation: isolatie,
+      worker: workerVereist ? (workerDraait ? 'draait' : 'staat stil') : 'niet vereist',
+      reasons: redenen,
+    });
+  });
+
+  /**
    * Diepe controle: database, tenant-isolatie, motor en wachtrij.
    *
    * Bewust zonder authenticatie, want dit is precies wat het opstartscript en

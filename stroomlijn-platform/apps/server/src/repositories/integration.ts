@@ -381,6 +381,34 @@ export async function claimJob(
   );
 }
 
+/**
+ * Geeft de leases van één worker terug bij een nette afsluiting.
+ *
+ * Het verschil met `reclaimExpiredJobs` is het wachten. Die ruimt op ná het
+ * verlopen van de lease, en die staat standaard op vijf minuten -- terecht,
+ * want een worker die even niets zegt is niet meteen dood. Maar bij een
+ * geplande herstart weten we wél dat hij weggaat, en dan is vijf minuten
+ * stilstand per instantie precies de reden dat een rollende deploy voelt als
+ * een storing.
+ *
+ * Wordt aangeroepen nadat de lus is gestopt en de lopende job is afgerond, dus
+ * normaal gesproken staat er niets meer open. Hij bestaat voor het geval dat
+ * wél zo is: een handler die halverwege afbrak, een verbinding die wegviel
+ * tussen het afronden en het wegschrijven.
+ */
+export async function releaseWorkerLeases(tx: Tx, workerId: string): Promise<number> {
+  return tx.execute(
+    `UPDATE job_queue
+        SET state = CASE WHEN attempt >= max_attempts THEN 'dead_letter' ELSE 'retrying' END,
+            locked_by = NULL,
+            locked_until = NULL,
+            last_error = coalesce(last_error, 'De worker is netjes afgesloten voordat deze job af was.'),
+            run_after = now()
+      WHERE state = 'running' AND locked_by = $1`,
+    [workerId],
+  );
+}
+
 /** Jobs waarvan de lease verliep terwijl ze 'running' stonden: dode workers. */
 export async function reclaimExpiredJobs(tx: Tx): Promise<number> {
   return tx.execute(

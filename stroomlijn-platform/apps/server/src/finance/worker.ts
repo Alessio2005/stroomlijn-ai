@@ -1,6 +1,13 @@
 import { retryDelayMs } from '@stroomlijn/finance';
 import type { Database } from '../db/pool.js';
-import { claimJob, completeJob, failJob, reclaimExpiredJobs, type JobRow } from '../repositories/integration.js';
+import {
+  claimJob,
+  completeJob,
+  failJob,
+  reclaimExpiredJobs,
+  releaseWorkerLeases,
+  type JobRow,
+} from '../repositories/integration.js';
 
 /**
  * De duurzame worker.
@@ -118,10 +125,35 @@ export class Worker {
     return this.running;
   }
 
+  /**
+   * Netjes stoppen: de lopende job afmaken, dan de eigen leases teruggeven.
+   *
+   * Dat tweede is het verschil tussen een herstart die niemand merkt en een
+   * herstart waarbij het werk vijf minuten stilligt. `reclaimExpiredJobs` pakt
+   * een achtergelaten job pas op nadat de lease verloopt; bij een geplande
+   * afsluiting hoeven we daar niet op te wachten.
+   */
   async stop(): Promise<void> {
     this.running = false;
     await this.loop?.catch(() => undefined);
     this.loop = null;
+
+    try {
+      const teruggegeven = await this.db.withQueueWorker((tx) => releaseWorkerLeases(tx, this.workerId));
+      if (teruggegeven > 0) {
+        this.onEvent({
+          kind: 'reclaimed',
+          detail: `${teruggegeven} job(s) teruggegeven bij het afsluiten.`,
+        });
+      }
+    } catch (error) {
+      // Afsluiten mag nooit klappen op het opruimen. Lukt dit niet, dan valt de
+      // job alsnog terug via de lease -- trager, maar niet verloren.
+      this.onEvent({
+        kind: 'error',
+        detail: `leases teruggeven mislukte: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
   }
 
   private async run(): Promise<void> {

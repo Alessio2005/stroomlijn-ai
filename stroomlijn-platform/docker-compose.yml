@@ -2,9 +2,11 @@
 # proxy die TLS regelt.
 #
 # Gebruik:
-#   cp apps/server/.env.example apps/server/.env   # en vul hem
+#   cp apps/server/.env.production.example apps/server/.env.production   # en vul hem
 #   docker compose run --rm control-plane npm run db:prepare
 #   docker compose up -d
+#
+# Een ander bestand aanwijzen kan met STROOMLIJN_ENV_FILE.
 #
 # Zie docs/08_operations/implementation.md voor de volledige volgorde, inclusief
 # de stappen die u zelf bij DNS en Stripe moet zetten.
@@ -45,7 +47,11 @@ services:
       postgres:
         condition: service_healthy
     env_file:
-      - apps/server/.env
+      # Bewust NIET apps/server/.env. Dat is het ontwikkelbestand en daarin wijst
+      # alles naar 127.0.0.1 -- binnen dit netwerk is dat de container zelf, niet
+      # de database. Zie apps/server/.env.production.example. Het Control Plane
+      # weigert overigens te starten als het toch gebeurt.
+      - ${STROOMLIJN_ENV_FILE:-apps/server/.env.production}
     environment:
       NODE_ENV: production
       STROOMLIJN_HOST: 0.0.0.0

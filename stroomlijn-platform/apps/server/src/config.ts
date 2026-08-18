@@ -388,6 +388,92 @@ function parseUrl(env: Env, key: string, fallback?: string): string {
   }
 }
 
+
+/**
+ * Weigert te starten wanneer productie naar de eigen machine wijst.
+ *
+ * De aanleiding is een concrete fout die al een keer is gemaakt.
+ * `docker-compose.yml` laadde `apps/server/.env` in -- het ontwikkelbestand, met
+ * `127.0.0.1` als database-adres. Binnen een compose-netwerk is dat niet de
+ * host en niet de database-container, maar **de container zelf**. Het Control
+ * Plane zoekt PostgreSQL dan in zijn eigen container, vindt niets, en meldt
+ * "connection refused" op een adres waar niemand iets verwacht.
+ *
+ * Waarom dit een harde stop is en geen waarschuwing: een waarschuwing in een
+ * containerlog leest niemand op het moment dat het ertoe doet, en het proces
+ * draait dan door in een stand waarin niets werkt. Een proces dat weigert te
+ * starten en zegt welke variabele het is, kost een minuut.
+ *
+ * Alleen bij `NODE_ENV=production`. Lokaal en in tests is localhost juist goed,
+ * en daar moet deze controle dus niets doen.
+ *
+ * Bewust GEEN uitzondering via een omgevingsvariabele. Een ontsnappingsluik dat
+ * "ik weet wat ik doe" heet, staat binnen een jaar in elke deployment aan.
+ */
+function assertProductionAddresses(env: Env, config: Config): void {
+  if (config.env !== 'production') return;
+
+  const teControleren: readonly [string, string][] = [
+    ['STROOMLIJN_DATABASE_URL', config.databaseUrl],
+    ['STROOMLIJN_APP_DATABASE_URL', config.appDatabaseUrl],
+    ['STROOMLIJN_PUBLIC_BASE_URL', config.publicBaseUrl],
+    ['STROOMLIJN_DASHBOARD_URL', config.dashboardUrl],
+    ...config.corsOrigins.map((origin, index): [string, string] => [
+      `STROOMLIJN_CORS_ORIGINS[${index}]`,
+      origin,
+    ]),
+  ];
+
+  const admin = optional(env, 'STROOMLIJN_ADMIN_DATABASE_URL');
+  const alles = admin === undefined ? teControleren : [...teControleren, ['STROOMLIJN_ADMIN_DATABASE_URL', admin] as [string, string]];
+
+  const fout = alles.filter(([, waarde]) => isLoopbackAddress(waarde));
+  if (fout.length === 0) return;
+
+  const regels = fout.map(([sleutel, waarde]) => `  ${sleutel} = ${maskCredentials(waarde)}`);
+  throw new ConfigError(
+    [
+      `In productie mag geen enkel adres naar deze machine wijzen, maar ${fout.length === 1 ? 'dit adres doet dat' : 'deze adressen doen dat'}:`,
+      ...regels,
+      '',
+      'Binnen een container betekent 127.0.0.1 de container zelf, niet de host en niet de database.',
+      'Gebruik de servicenaam uit docker-compose.yml (bijvoorbeeld `postgres`) en de publieke',
+      'hostnaam voor de URL-velden. Zie apps/server/.env.production.example.',
+    ].join('\n'),
+  );
+}
+
+/** Wijst deze URL naar de machine waarop het proces zelf draait? */
+export function isLoopbackAddress(value: string): boolean {
+  let host: string;
+  try {
+    host = new URL(value).hostname.toLowerCase();
+  } catch {
+    // Geen geldige URL: dan valt er niets over te zeggen, en er is elders al
+    // een controle die daarover klaagt.
+    return false;
+  }
+  // Node houdt de blokhaken om een IPv6-adres in `hostname`; zonder deze regel
+  // glipt `http://[::1]:4000` er ongemerkt doorheen.
+  const kaal = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  if (kaal === 'localhost' || kaal === '::1' || kaal === '0:0:0:0:0:0:0:1') return true;
+  // Het hele 127.0.0.0/8-blok, niet alleen 127.0.0.1.
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(kaal)) return true;
+  // `.localhost` is per RFC 6761 gereserveerd voor de eigen machine.
+  return kaal.endsWith('.localhost');
+}
+
+/** Wachtwoord uit een URL halen voordat hij in een foutmelding belandt. */
+function maskCredentials(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.password !== '') url.password = '***';
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const nodeEnv = optional(env, 'NODE_ENV') ?? 'development';
   if (nodeEnv !== 'development' && nodeEnv !== 'test' && nodeEnv !== 'production') {
@@ -404,7 +490,7 @@ export function loadConfig(env: Env = process.env): Config {
     throw new ConfigError('STROOMLIJN_INTERNAL_TOKEN moet minstens 32 tekens lang zijn');
   }
 
-  return {
+  const config: Config = {
     env: nodeEnv,
     host: optional(env, 'STROOMLIJN_HOST') ?? '127.0.0.1',
     port: integer(env, 'PORT', 4000, 1, 65_535),
@@ -460,4 +546,7 @@ export function loadConfig(env: Env = process.env): Config {
     snelstartBaseUrl: optional(env, 'STROOMLIJN_SNELSTART_BASE_URL'),
     snelstartTokenUrl: optional(env, 'STROOMLIJN_SNELSTART_TOKEN_URL'),
   };
+
+  assertProductionAddresses(env, config);
+  return config;
 }
