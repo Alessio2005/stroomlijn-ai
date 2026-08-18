@@ -85,9 +85,13 @@ jobs:
         #    vinden (`LIKE '%n8n%'`). Die tekst weghalen zou de migratie kapotmaken.
         #  - apps/server/test/migrations.test.ts  Toetst dat de oude motorwaarde
         #    geweigerd wordt. Die test kan zijn onderwerp niet niet-noemen.
+        #  - scripts/docs-check.mjs  Bevat de allowlist van documenten die de
+        #    geschiedenis mogen beschrijven, en noemt die bij hun bestandsnaam
+        #    (adr_n8n_removal.md). Zonder deze uitzondering valt de controle over
+        #    zijn eigen configuratie.
         #  - docs/** en CHANGELOG  Daar hoort de geschiedenis juist wel te staan.
         run: |
-          hits="$(git grep -nI -i -e 'n8n' --             'stroomlijn-platform/apps'             'stroomlijn-platform/packages'             'stroomlijn-platform/infra'             'stroomlijn-platform/scripts'             ':!stroomlijn-platform/infra/db/migrations/*'             ':!stroomlijn-platform/apps/server/test/migrations.test.ts'             ':!*/dist/*' || true)"
+          hits="$(git grep -nI -i -e 'n8n' --             'stroomlijn-platform/apps'             'stroomlijn-platform/packages'             'stroomlijn-platform/infra'             'stroomlijn-platform/scripts'             ':!stroomlijn-platform/infra/db/migrations/*'             ':!stroomlijn-platform/apps/server/test/migrations.test.ts'             ':!stroomlijn-platform/scripts/docs-check.mjs'             ':!*/dist/*' || true)"
           if [ -n "$hits" ]; then
             echo "::error::De verwijderde executiemotor wordt weer genoemd in de broncode:"
             echo "$hits"
