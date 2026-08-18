@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": null,
+      "matchedReference": null,
+      "paymentId": "pay-0",
+      "rules": [],
+      "tier": "none"
+    }
+  ],
+  "scenario": "PAYMENT_WITHOUT_OPEN_ITEM",
+  "seed": 27121651,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 10209,
+    "matched": 0,
+    "settlement": 10209,
+    "unmatched": 10209
+  }
+}

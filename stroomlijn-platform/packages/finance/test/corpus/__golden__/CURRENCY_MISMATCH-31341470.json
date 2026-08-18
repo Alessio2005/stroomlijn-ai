@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": null,
+      "matchedReference": null,
+      "paymentId": "pay-0",
+      "rules": [],
+      "tier": "none"
+    }
+  ],
+  "scenario": "CURRENCY_MISMATCH",
+  "seed": 31341470,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 77045,
+    "matched": 0,
+    "settlement": 77045,
+    "unmatched": 77045
+  }
+}

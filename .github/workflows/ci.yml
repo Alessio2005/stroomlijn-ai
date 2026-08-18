@@ -191,6 +191,13 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Validatiecorpus
+        # Aparte stap, want hij bewaakt iets anders dan de suite: dat de
+        # matchingregels nog dezelfde uitkomst geven als toen ze zijn beoordeeld,
+        # en dat er geen cent onverklaard blijft. De golden files worden hier
+        # bewust NIET bijgewerkt -- dat zou de bewaking opheffen.
+        run: npm run test:corpus
+
       - name: Dashboard bouwen
         run: npm run build:web
 

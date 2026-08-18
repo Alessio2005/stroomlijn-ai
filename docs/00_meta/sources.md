@@ -261,4 +261,30 @@ before external use.
 | "71.6% of non-users cite lack of experience" | D-02 | Plausibly CBS but the exact table was not located. Mark unverified. |
 | "SAM = 150,000–200,000 businesses" | D-01, D-02 | **No derivation exists.** Not a source, an assertion. |
 | "Errors down 90%+", "5–20 hours/week saved" | D-01, D-02, website | **No measurement basis.** Zero customers. See [audit.md HIGH-04](audit.md). |
+### SRC-034 — Mollie: business-operations endpoints have no test mode
+- **URL:** https://docs.mollie.com/reference/testing
+- **Retrieved:** 2026-08-18 · **Reliability:** Primary (the vendor's own API documentation)
+- **Supports, verbatim:** *"Please note that all API endpoints which are related to business operations, do not support test mode."*
+- **Why this matters more than it looks.** Settlements and Balances are business-operations endpoints. **The reconciliation unit of this product therefore cannot be exercised end-to-end in a Mollie sandbox at all** — not partially, not with reduced fidelity, not at all. Every "we will validate it in test mode first" plan is void. This is the reason the validation corpus in `packages/finance/test/corpus/` exists, and the reason no amount of corpus work substitutes for the first live run.
+
+### SRC-035 — Mollie Settlements API: the settlement object schema
+- **URL:** https://docs.mollie.com/reference/get-settlement · https://docs.mollie.com/reference/settlements-api
+- **Retrieved:** 2026-08-18 · **Reliability:** Primary
+- **Supports:** The settlement resource carries `id` (`stl_` prefix), `reference` (bank reference, e.g. `1234567.2404.03`), `status` (`open` · `pending` · `processing-at-bank` · `paidout` · `failed`), `settledAt`, `balanceId`, `invoiceId`, and `periods`. `periods` is **keyed hierarchically by year then month** (`periods["2026"]["08"]`), not a list. Each period holds `revenue[]` and `costs[]`; each entry has `description`, `method`, `count`, `amountNet`, `amountVat`, `amountGross`, and costs additionally carry `rate` with `fixed` and `percentage`.
+- **Correction to an internal assumption:** **Mollie amounts are string decimals, not integer minor units.** The wire format is `{ "currency": "EUR", "value": "39.75" }`. `AGENTS.md` rule 4 (integer minor units) applies to *our* canonical model; the boundary conversion happens in `apps/server/src/finance/adapters/mollie.ts`. A fixture corpus that used integer minor units on the wire would be testing a schema Mollie does not have, and would skip the exact string→integer conversion where a rounding bug would enter.
+
+### SRC-036 — Dutch Payments Association, CAMT.053 implementation guideline
+- **URL:** https://www.betaalvereniging.nl/en/focus/giro-based-payments/sepa-standards/
+- **Retrieved:** 2026-08-18 · **Reliability:** Primary (the scheme owner Dutch banks follow)
+- **Status:** **Referenced, not vendored.** The guideline is a PDF published by the Betaalvereniging under its own terms; it is not redistributable from this repository. The corpus does not depend on it — bank statement parsing is not in the reconciliation path today (Mollie settlements are the input, not CAMT files). Recorded here so the reference exists when a bank-statement importer is built.
+- **Caveat:** the exact document URL has moved between revisions. Treat the landing page as canonical and locate the current IG from there, rather than deep-linking a version that will 404.
+
+### SRC-037 — OpenPEPPOL BIS Billing 3.0 example invoices
+- **URL:** https://github.com/OpenPEPPOL/peppol-bis-invoice-3
+- **Retrieved:** 2026-08-18 · **Reliability:** Primary (the standards body)
+- **Licence:** the repository is published under a permissive licence, but the examples are **not used** in the corpus.
+- **Why not used:** UBL invoice XML describes an invoice document. The reconciliation engine matches a *payment* against an *open item*, and never parses UBL. Adding a UBL corpus would produce fixtures that no code path reads — coverage theatre. Recorded so the choice is visible rather than looking like an oversight.
+
+---
+
 | Mollie's exact numeric rate limits | — | Deliberately not published as fixed numbers (SRC-005). Read the headers. |

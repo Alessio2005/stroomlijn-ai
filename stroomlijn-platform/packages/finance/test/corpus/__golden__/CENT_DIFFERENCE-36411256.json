@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": 1,
+      "matchedReference": "2026-0656",
+      "paymentId": "pay-0",
+      "rules": [
+        "REF_EXACT",
+        "SOLE_CANDIDATE",
+        "TIME_WINDOW"
+      ],
+      "tier": "high"
+    }
+  ],
+  "scenario": "CENT_DIFFERENCE",
+  "seed": 36411256,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 83111,
+    "matched": 0,
+    "settlement": 83111,
+    "unmatched": 83111
+  }
+}

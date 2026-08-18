@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 2,
+      "differenceMinorUnits": null,
+      "matchedReference": null,
+      "paymentId": "pay-0",
+      "rules": [],
+      "tier": "none"
+    }
+  ],
+  "scenario": "MULTIPLE_CANDIDATES",
+  "seed": 26859913,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 151409,
+    "matched": 0,
+    "settlement": 151409,
+    "unmatched": 151409
+  }
+}

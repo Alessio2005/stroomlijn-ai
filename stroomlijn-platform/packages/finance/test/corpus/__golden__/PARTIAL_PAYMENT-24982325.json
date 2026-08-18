@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": 55351,
+      "matchedReference": "2026-0525",
+      "paymentId": "pay-0",
+      "rules": [
+        "REF_EXACT",
+        "SOLE_CANDIDATE",
+        "TIME_WINDOW"
+      ],
+      "tier": "high"
+    }
+  ],
+  "scenario": "PARTIAL_PAYMENT",
+  "seed": 24982325,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 55350,
+    "matched": 0,
+    "settlement": 55350,
+    "unmatched": 55350
+  }
+}

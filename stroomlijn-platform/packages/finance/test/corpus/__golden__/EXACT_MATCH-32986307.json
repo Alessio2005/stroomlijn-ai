@@ -1,0 +1,26 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": 0,
+      "matchedReference": "2026-0507",
+      "paymentId": "pay-0",
+      "rules": [
+        "AMOUNT_EQUAL",
+        "REF_EXACT",
+        "SOLE_CANDIDATE",
+        "TIME_WINDOW"
+      ],
+      "tier": "exact"
+    }
+  ],
+  "scenario": "EXACT_MATCH",
+  "seed": 32986307,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 204390,
+    "matched": 204390,
+    "settlement": 204390,
+    "unmatched": 0
+  }
+}

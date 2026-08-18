@@ -1,0 +1,26 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": 0,
+      "matchedReference": "2026-0631",
+      "paymentId": "pay-0",
+      "rules": [
+        "AMOUNT_EQUAL",
+        "REF_EXACT",
+        "SOLE_CANDIDATE",
+        "TIME_WINDOW"
+      ],
+      "tier": "exact"
+    }
+  ],
+  "scenario": "EXACT_MATCH",
+  "seed": 32954631,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 109981,
+    "matched": 109981,
+    "settlement": 109981,
+    "unmatched": 0
+  }
+}

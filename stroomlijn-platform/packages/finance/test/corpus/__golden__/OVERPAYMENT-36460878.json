@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": -279,
+      "matchedReference": "2026-0478",
+      "paymentId": "pay-0",
+      "rules": [
+        "REF_EXACT",
+        "SOLE_CANDIDATE",
+        "TIME_WINDOW"
+      ],
+      "tier": "high"
+    }
+  ],
+  "scenario": "OVERPAYMENT",
+  "seed": 36460878,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 234681,
+    "matched": 0,
+    "settlement": 234681,
+    "unmatched": 234681
+  }
+}

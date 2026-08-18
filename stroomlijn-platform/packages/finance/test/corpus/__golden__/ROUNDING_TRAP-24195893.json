@@ -1,0 +1,37 @@
+{
+  "results": [
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": null,
+      "matchedReference": null,
+      "paymentId": "pay-0",
+      "rules": [],
+      "tier": "none"
+    },
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": null,
+      "matchedReference": null,
+      "paymentId": "pay-1",
+      "rules": [],
+      "tier": "none"
+    },
+    {
+      "ambiguousCount": 0,
+      "differenceMinorUnits": null,
+      "matchedReference": null,
+      "paymentId": "pay-2",
+      "rules": [],
+      "tier": "none"
+    }
+  ],
+  "scenario": "ROUNDING_TRAP",
+  "seed": 24195893,
+  "totals": {
+    "fees": 0,
+    "grossPayments": 9999,
+    "matched": 0,
+    "settlement": 9999,
+    "unmatched": 9999
+  }
+}
