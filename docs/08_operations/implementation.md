@@ -33,7 +33,7 @@ a tag, so a rollback target exists.
 ## 3. Generate secrets
 
 `STROOMLIJN_MASTER_KEY` · JWT signing key · database password · webhook secrets ·
-`N8N_ENCRYPTION_KEY` · backup keypair.
+backup keypair.
 
 > **Immediately** store the master key in the password manager **and** print it.
 > Everything encrypted with it is unrecoverable without it (T14,
@@ -57,7 +57,8 @@ key differs from the master key.
 
 ## 6. Start
 
-Bring up the stack. Confirm `/api/health/deep` returns 200. Confirm n8n is
+Bring up the stack. Confirm `/api/health/deep` returns 200 and `/api/ready`
+returns 200. Confirm the database is
 reachable **only** on `127.0.0.1` — verify from outside, do not assume.
 
 ## 7. Stripe webhook **[FOUNDER]**
@@ -69,7 +70,7 @@ a test event. Confirm `billing_events` deduplicates a replayed event.
 
 - [ ] `https://app.stroomlijn.ai` serves the dashboard over valid TLS
 - [ ] Registration, login, 2FA enrolment all work
-- [ ] n8n is unreachable from the internet
+- [ ] PostgreSQL is unreachable from the internet
 - [ ] Database is unreachable from the internet
 - [ ] A backup has run **and a restore has been performed**
 - [ ] Sentry receives a test error

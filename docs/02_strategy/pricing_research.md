@@ -268,7 +268,7 @@ enrichment layer, would:
 - remove the largest engineering gap from the critical path;
 - match what the market already understands and buys;
 - expand the addressable market by roughly an order of magnitude — see
-  [customer_value.md](customer_value.md) and the revised sizing below;
+  [unit_economics.md](../09_finance/unit_economics.md) and the revised sizing below;
 - make a €99–€199 price viable on volume rather than impossible on scarcity.
 
 **Revised market sizing, Mollie + Exact Online (no Shopify requirement):**

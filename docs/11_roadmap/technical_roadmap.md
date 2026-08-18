@@ -15,7 +15,7 @@ interest.
 
 | # | Item | Why | Reference |
 |---|---|---|---|
-| T-1 | **Resolve the n8n licence** | Blocks the first invoice | [CRIT-02](../00_meta/audit.md#crit-02) |
+| ~~T-1~~ | ~~**Resolve the engine licence**~~ | **DONE 2026-08-18** — removed, not licensed | [DEC-008](../00_meta/decisions.md#dec-008) |
 | T-2 | Move all new workflows to `StroomlijnEngine` | Mitigates T-1 at zero cost on greenfield | DEC-003 |
 | T-3 | Deploy production (host, DNS, TLS, secrets) | Nothing is live | OQ-P0-005 |
 | T-4 | **Perform a restore** | RPO/RTO are unproven claims | [disaster_recovery.md](../04_technical/disaster_recovery.md) |

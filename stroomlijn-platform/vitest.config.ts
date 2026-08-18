@@ -16,7 +16,9 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
-    reporters: ['default'],
+    // De tweede reporter schrijft het werkelijke testaantal weg; docs-check
+    // leest dat en faalt op elk document dat iets anders beweert.
+    reporters: ['default', './scripts/vitest-count-reporter.mjs'],
     projects: [
       {
         test: {

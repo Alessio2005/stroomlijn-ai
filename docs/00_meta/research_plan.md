@@ -292,7 +292,7 @@ Ordered by decision value, not by effort.
   [competitive_analysis.md](../02_strategy/competitive_analysis.md). The A2X
   anchor was pulled forward because it changes the pricing conversation.
 - **Accountant economics.** Deferred to
-  [accountant_strategy.md](../10_sales_marketing/accountant_strategy.md).
+  [go_to_market.md](../02_strategy/go_to_market.md).
   Nothing should be built for accountants before RF-01 and OQ-P0-003 resolve.
 - **Shopify app-model decision** (public vs. custom). OQ-P0-004 is unchanged;
   custom app per merchant remains almost certainly right for the first three

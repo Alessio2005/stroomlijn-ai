@@ -8,6 +8,10 @@ source_of_truth: true
 
 # Audit
 
+> **Prices quoted below are as they stood when this audit ran.** Both the DEC-002
+> tiers and the DEC-013 hypothesis appear here. The canonical figures are in
+> [pricing.md](../02_strategy/pricing.md).
+
 Findings from checking the documentation against the code, the code against
 external reality, and the numbers against arithmetic.
 

@@ -13,9 +13,9 @@ source_of_truth: true
 
 ## Current
 
-Development only, on a single Windows desktop. Postgres and Redis on a local
+Development only, on a single Windows desktop. PostgreSQL on a local
 drive. `npm run dev:start` brings up the whole stack, runs migrations, verifies
-RLS and opens a browser. n8n runs natively, pinned to `2.33.4`.
+RLS and opens a browser. `infra/dev/docker-compose.yml` provides the database.
 
 `app.stroomlijn.ai` has no DNS record. The marketing site has never been deployed.
 
@@ -30,8 +30,7 @@ sales argument for customers sharing bookkeeping data.
   ├── Control Plane    container
   ├── Dashboard        container (static, served by nginx)
   ├── PostgreSQL 18       container or managed
-  ├── Redis            container
-  └── n8n              127.0.0.1 only — until migration completes
+  └── (nothing else)   one engine, in-process; no broker
 Object storage (separate provider) → encrypted backups
 Secrets manager or password manager with shared emergency access
 ```

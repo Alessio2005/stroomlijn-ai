@@ -313,7 +313,7 @@ Record it in `decisions.md` as DEC-006 with the reasoning visible. Per the
 2026-08-12 direction, the working answer is **B with the MVP frozen** — broad
 architecture, narrow build, evidence-driven expansion order. That choice must be
 justified by the numbers above rather than by preference, and
-[scale_strategy.md](../02_strategy/scale_strategy.md) must state what would have
+[growth_strategy.md](../02_strategy/growth_strategy.md) must state what would have
 to be true for it to work.
 
 **Confidence warning.** Every multiplier above is *derived, not measured*. The

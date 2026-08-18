@@ -149,7 +149,7 @@ primary target, not as a milestone on the way to something else.
 | Phase | MRR | Customers | What must be true first |
 |---|---:|---:|---|
 | **0** | €0 | 0 | G0 passes: ≥5 of 10 merchants call reconciliation acute. Pricing test run |
-| **1** | €0–2k | 1–13 | One real Mollie→Exact reconciliation, correct and audited. n8n licence answered |
+| **1** | €0–2k | 1–13 | One real Mollie→Exact reconciliation, correct and audited |
 | **2** | €2–5k | 13–33 | ≥3 paying at list price. Support measured ≤1 hr/customer/mo |
 | **3** | €5–15k | 33–100 | Self-service onboarding works. Churn measured, <5%/mo |
 | **4** | €15–50k | 100–330 | First hire made. Second PSP or accounting system shipped on demand |

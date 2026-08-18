@@ -8,6 +8,11 @@ source_of_truth: true
 
 # Financial Model
 
+> **Prices in this model are the RETIRED DEC-002 tiers (EUR 750 / 1,500 / 2,500).**
+> They are kept so the model's arithmetic stays readable, not because they are
+> current. The live figures are in [pricing.md](../02_strategy/pricing.md); every
+> revenue line below is wrong by that difference until this model is rebuilt.
+
 > **Zero customers. Zero revenue.** Every figure below is a *model*, not a
 > forecast. The archived plan's €165k → €865k projection was built from agency
 > line items that are no longer the business ([CRIT-04](../00_meta/audit.md)), and

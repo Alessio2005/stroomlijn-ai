@@ -28,7 +28,7 @@ and a restore path. Tested in `apps/server/test/backup.test.ts`.
 ## The failure mode specific to this architecture
 
 `STROOMLIJN_MASTER_KEY` encrypts every OAuth token, webhook secret and credential.
-`N8N_ENCRYPTION_KEY` does the same inside n8n.
+There is no second key: the platform holds all secrets in its own vault.
 
 > A database backup **without** those keys is worthless.
 > A backup **containing** those keys is a breach in waiting.

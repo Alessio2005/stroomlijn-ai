@@ -17,8 +17,8 @@ Verified against `package.json`, lockfiles and source on 2026-08-11.
 | Frontend | React 18.3 + Vite | `apps/web` — no framework beyond the router |
 | Editor | React Flow (`@xyflow/react`, MIT) | Frozen capability |
 | Database | PostgreSQL 18.4 | RLS is the isolation boundary |
-| Cache/queue | Redis | Used by n8n only. The Control Plane's job queue is **PostgreSQL `FOR UPDATE SKIP LOCKED`** (migration 009), not Redis |
-| Engine | Own `@stroomlijn/engine` + n8n `2.33.4` (pinned, external process) | Two implementations behind one port. n8n is not an npm dependency and has no `docker-compose` service — see [adr_n8n_retention.md](../00_meta/adr_n8n_retention.md) |
+| Job queue | PostgreSQL `FOR UPDATE SKIP LOCKED` (migration 009) | No message broker. There was a reference to one until Phase 6; it existed only for the external engine and the Control Plane never spoke to it. See DEC-008 |
+| Engine | Own `@stroomlijn/engine`, in-process | One engine. The external engine that ran alongside it was removed in Phase 6 because its licence does not permit serving paying customers — see [adr_n8n_removal.md](../00_meta/adr_n8n_removal.md) |
 | Auth | JWT + rotating refresh tokens + TOTP 2FA | Reuse detection revokes all sessions |
 | Secrets | Envelope encryption, master key outside the DB | Rotation implemented and tested |
 | Billing | Stripe Billing | Fixed + metered price per plan |
@@ -42,8 +42,10 @@ nothing else. A workflow is data. This is why customer-authored graphs are safe.
 **Money as integer cents** in billing tables. Extend this to a real `Money` type
 (integer minor units + ISO-4217) before the reconciliation core (MED-06).
 
-**n8n pinned and vendored, and excluded from git.** `vendor/` is gitignored and CI
-fails if it appears.
+**No dependency carries a restrictive licence.** `node scripts/licence-audit.mjs`
+walks the installed tree and fails the build on anything outside a permissive
+allowlist; it runs in CI. The current inventory is 291 packages, all permissive —
+see [licence_inventory.md](../07_security_compliance/licence_inventory.md).
 
 ## Additions needed for the wedge
 

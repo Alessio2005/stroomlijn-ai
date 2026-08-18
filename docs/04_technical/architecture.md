@@ -32,17 +32,16 @@ not exist. Verified against the codebase on 2026-08-11.
        │  RBAC · rate limiting · webhook ingress (raw body + HMAC)      │
        │  OAuth manager + credential vault                              │
        │  billing (Stripe) · scheduler · mail · metrics · Sentry        │
-       │  WorkflowEngine port ──┬── StroomlijnEngine (in-process)       │
-       │                        └── N8nEngine (adapter)                 │
+       │  WorkflowEngine port ───── StroomlijnEngine (in-process)       │
+       │                           finance worker + sync scheduler      │
        └────┬───────────────────────────────┬──────────────────┬───────┘
             │                               │                  │
             ▼                               ▼                  ▼
-   ┌─────────────────┐            ┌──────────────────┐   ┌───────────┐
-   │ PostgreSQL 18.4 │            │  n8n  127.0.0.1  │   │  Redis    │
-   │ RLS on every    │            │  main + workers  │   │           │
-   │ tenant table    │            │  + webhook procs │   └───────────┘
-   │ app role ≠ owner│            │  NOT PUBLIC      │
-   └─────────────────┘            └──────────────────┘
+   ┌─────────────────────────────────────────────────┐
+   │ PostgreSQL 18.4                                 │
+   │ RLS on every tenant table · app role ≠ owner    │
+   │ job queue: FOR UPDATE SKIP LOCKED (migration 009)│
+   └─────────────────────────────────────────────────┘
                                           │
                           outbound calls go back through the
                           Control Plane so tokens are injected
@@ -54,14 +53,15 @@ not exist. Verified against the codebase on 2026-08-11.
 
 ### The three ideas worth preserving
 
-**1. The customer never touches n8n.** It binds to `127.0.0.1` only. Customers have
-no n8n account and never see the editor. Webhooks arrive at the Control Plane,
+**1. There is one engine, and it runs in this process.** Until Phase 6 a second,
+external engine ran alongside it; it was removed because its licence does not
+permit serving paying customers (DEC-008). Webhooks arrive at the Control Plane,
 which verifies the signature and forwards byte-for-byte.
 
-**2. Tokens never enter the engine.** n8n calls
+**2. Tokens never enter a workflow definition.** A workflow calls
 `/internal/connectors/{id}/…` and the Control Plane injects a fresh OAuth token on
 the outbound call, against a host allowlist (`apps/server/src/oauth/outbound.ts`).
-So: revocation is instant, rotation touches no workflow, compromising n8n yields
+So: revocation is instant, rotation touches no workflow, and a leaked workflow yields
 no customer credentials, and the proxy is not an open SSRF hole.
 
 **3. Isolation the application cannot bypass.** RLS on all tenant tables, and the

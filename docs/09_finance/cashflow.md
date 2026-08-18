@@ -17,16 +17,18 @@ in OQ-P0-003 is answered.
 |---|---|---|
 | Incorporation (B.V., KvK, notary) | €800–1,500 | — |
 | Legal: terms, DPA, review | €1,500–3,000 | — |
-| **n8n licence opinion** | €500–1,500 | — |
+| ~~Engine licence opinion~~ | **€0** | Resolved 2026-08-18 by removing the engine, not licensing it (DEC-008) |
 | Insurance | — | €50–150 |
 | Hosting, backups, monitoring, mail | — | €55–110 |
 | Accounting | — | €75–150 |
 | Domain, tooling | — | €30 |
 | **Total to launch** | **€2,800–6,000** | **€210–440/month** |
 
-The n8n opinion is the highest-value line item on this page. A few hundred euros
-resolves [CRIT-02](../00_meta/audit.md#crit-02), which currently blocks the first
-invoice.
+That line used to be the highest-value item on this page: a few hundred euros of
+legal advice to resolve [CRIT-02](../00_meta/audit.md#crit-02), which blocked the
+first invoice. It cost nothing in the end. The exposure was removed on 2026-08-18
+by taking the engine out rather than licensing it ([DEC-008](../00_meta/decisions.md#dec-008)),
+which is cheaper than any opinion and does not need renewing.
 
 Personal living costs sit on top and are the real burn.
 

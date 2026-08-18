@@ -1,15 +1,16 @@
 name: CI
 
-# De build moet dezelfde dingen bewijzen als een lokale oplevering:
-# types kloppen, de 716 servertests + 17 webtests draaien tegen een échte
-# PostgreSQL (want row level security bestaat alleen daar), en het dashboard
-# bouwt. Een groene CI zonder database zou precies het onderdeel overslaan dat de
-# tenant-isolatie draagt.
+# De build moet dezelfde dingen bewijzen als een lokale oplevering: types
+# kloppen, de tests draaien tegen een échte PostgreSQL (want row level security
+# bestaat alleen daar), de documentatie spreekt de code niet tegen, het corpus
+# laat geen cent onverklaard, en het dashboard bouwt.
 #
-# Het aantal hierboven is geen decoratie: het is op 2026-08-15 opnieuw gemeten
-# (733 passed, 0 skipped, 45 bestanden: 716 server in 40 bestanden, 17 web in 5)
-# en stond eerder drie keer verkeerd in de documentatie (235 hier, 436 en 452 in
-# current_state.md). Verander het mee als je tests toevoegt.
+# **Er staat hier bewust geen testaantal meer.** Dat getal heeft in de
+# documentatie vier keer verkeerd gestaan (235, 436, 452, 711), telkens omdat
+# iemand het overtypte en niemand het naliep. Het wordt nu gemeten: de
+# testrunner schrijft `.vitest-count.json` en `scripts/docs-check.mjs` faalt op
+# elk document dat iets anders beweert. Een getal dat hier óók stond, zou de
+# vijfde plek zijn waar het verouderd raakt.
 #
 # De applicatie verbindt hier bewust als niet-superuser rol. Een eerdere poging
 # met een WASM-PostgreSQL was groen terwijl elke RLS-assertie werd overgeslagen:
@@ -190,6 +191,13 @@ jobs:
 
       - name: Tests
         run: npm test
+
+      - name: Documentatie liegt niet
+        # Kapotte links, verouderde testaantallen, een tweede prijslijst, de
+        # verwijderde motor buiten de historische documenten, ontbrekende
+        # front-matter. Draait ná de tests, want het testaantal wordt gemeten
+        # uit de laatste run (.vitest-count.json) en niet overgetypt.
+        run: node scripts/docs-check.mjs
 
       - name: Validatiecorpus
         # Aparte stap, want hij bewaakt iets anders dan de suite: dat de

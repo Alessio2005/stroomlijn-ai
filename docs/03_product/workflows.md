@@ -11,7 +11,7 @@ source_of_truth: true
 ## Two meanings of the word — do not confuse them
 
 1. **Platform workflow** — a node graph executed by `StroomlijnEngine` or
-   `N8nEngine`. Generic, exists today, frozen (DEC-001).
+   the frozen generic platform (DEC-001).
 2. **Reconciliation workflow** — the fixed business process of the wedge. Not
    customer-configurable and not built as a graph.
 
@@ -62,5 +62,5 @@ ask whether it serves one real Shopify→Mollie→Exact reconciliation. If not, 
 ## Engine choice for new work
 
 All reconciliation work runs on `StroomlijnEngine`, or as plain application code.
-**Nothing new goes on n8n** — that is the mitigation for
+**There is one engine and it is ours** — that was the mitigation for
 [CRIT-02](../00_meta/audit.md#crit-02) and it costs nothing on greenfield work.

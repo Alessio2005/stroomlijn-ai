@@ -28,6 +28,8 @@
     "test": "vitest run",
     "test:corpus": "vitest run --project server packages/finance/test/corpus.test.ts packages/finance/test/corpus-golden.test.ts && node scripts/validate-corpus.mjs",
     "licence:audit": "node scripts/licence-audit.mjs",
+    "docs:check": "node scripts/docs-check.mjs",
+    "docs:inventory": "node scripts/docs-inventory.mjs",
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "finance:preflight": "tsx apps/server/src/finance/preflight.ts"

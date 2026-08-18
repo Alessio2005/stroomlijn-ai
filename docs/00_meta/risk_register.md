@@ -333,7 +333,7 @@ mood.
   requires product development, sales, discovery, support, operations,
   compliance, infrastructure and documentation. No capacity model exists.
 - **Mitigation:** build
-  [founder_capacity.md](../09_finance/founder_capacity.md) with an explicit
+  [solo_founder_model.md](../09_finance/solo_founder_model.md) with an explicit
   weekly budget and a stated list of what gets dropped. Until there is revenue,
   the honest answer is that one track runs at a time.
 - **Trigger:** onboarding exceeds ~16 hours per customer → self-service is a
@@ -474,5 +474,5 @@ risk.
 **Not yet written:** kill criteria — the conditions under which the wedge,
 pricing, connector priority, architecture, distribution strategy or the company
 itself must change. That belongs in
-[validation_plan.md](../02_strategy/validation_plan.md) and is Phase 2 work.
+[go_to_market.md](../02_strategy/go_to_market.md) and is Phase 2 work.
 Several triggers above are kill criteria in draft form.

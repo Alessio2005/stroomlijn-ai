@@ -1,3 +1,13 @@
+---
+title: Production-Ready Agent Roadmap (archived)
+status: archived
+owner: founder
+last_updated: 2026-08-18
+---
+
+> **Archived.** Superseded by the roadmap in `/docs/11_roadmap/`. Kept because it
+> records what was planned before the reconciliation wedge was chosen (DEC-001).
+
 # STROOMLIJN AI — Production-Ready Agent Engineering Roadmap
 
 **Documenttype:** Technical implementation plan / agent handoff  

@@ -31,8 +31,7 @@ code staan in [`../AGENTS.md`](../AGENTS.md).
 | `infra/deploy` | Caddy en nginx voor de productieopstelling |
 | `infra/backup` | Versleutelde back-ups met PITR |
 | `infra/observability` | Prometheus-regels en het Grafana-dashboard |
-| `infra/n8n` | Configuratie van de afgeschermde executiemotor (zie *Over n8n*) |
-| `vendor/n8n` | Versie-gepinde n8n-broncode, **niet in git** — reproduceerbaar via het commando in `../.gitignore` |
+| `infra/dev` | Docker-compose met alleen PostgreSQL, voor lokaal werk |
 
 ## Snel starten
 
@@ -107,27 +106,21 @@ Elk script hieronder bestaat, is bereikbaar en heeft één duidelijke taak.
 
 | Script | Doet |
 |---|---|
-| `npm run n8n:apikey` | Een API-sleutel voor de afgeschermde motor aanmaken |
+| `npm run test:corpus` | Het validatiecorpus draaien en het rapport afdrukken |
+| `npm run licence:audit` | Controleren dat geen enkele afhankelijkheid een restrictieve licentie heeft |
 | `node scripts/clean-test-tenants.mjs` | Testtenants opruimen. Handmatig gereedschap, bewust niet in `package.json` — het verwijdert gegevens |
 
-## Over n8n
+## Eén motor
 
-n8n is een **afgeschermde, interne** executiemotor achter de `WorkflowEngine`-poort.
-Het is géén npm-afhankelijkheid, staat **niet** in `docker-compose.yml`, en de
-financiële reconciliatie raakt het nergens aan — nul referenties in
-`packages/finance/` en `apps/server/src/finance/`.
+De workflow-motor is `@stroomlijn/engine` en die draait binnen het Control Plane
+zelf. Er is er precies één.
 
-Het is wél nog dragend: `workflows.engine` heeft `'n8n'` als default onder een
-CHECK-constraint in migratie 002. Verwijderen is dus een geplande migratie, geen
-opruimactie.
+Tot Fase 6 stond er een tweede, externe motor naast onder de Sustainable Use
+License. Die staat gebruik toe "for your own internal business purposes or for
+non-commercial or personal use" en distributie alleen "free of charge for
+non-commercial purposes" — wat ophoudt te kloppen zodra er een klant betaalt.
+Hij is verwijderd; zie DEC-008 in `docs/00_meta/decisions.md`.
 
-`STROOMLIJN_N8N_API_KEY` is sinds Phase 5.3 **optioneel**. Ontbreekt de sleutel,
-dan start de server gewoon en meldt de diepe gezondheidscontrole de motor als
-`status: "not_configured"` — niet als storing, en niet meetellend in het
-eindoordeel. Dat is dezelfde behandeling als een niet-ingerichte Redis-wachtrij.
-De sleutel wordt ín n8n aangemaakt (`npm run n8n:apikey`), dus hem verplicht
-stellen bij het opstarten maakte van de eerste deploy een kip-en-ei-vraag.
-De licentievraag (DEC-008) staat nog **open**. Volledige analyse:
-[`adr_n8n_retention.md`](../docs/00_meta/adr_n8n_retention.md).
-
-**Nieuwe workflows draaien op `StroomlijnEngine`, nooit op n8n.**
+Twee CI-stappen houden het zo: één faalt wanneer de naam van die motor terugkeert
+in de broncode, één faalt op elke afhankelijkheid met een licentie buiten een
+permissieve allowlist (`npm run licence:audit`).

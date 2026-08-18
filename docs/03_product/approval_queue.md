@@ -18,7 +18,7 @@ financial automation is allowed to touch a ledger at all.
 |---|---|---|
 | Table | `approvals` exists (migration 001) | Same, extended |
 | Content | `title`, `description`, free-form `payload` | Typed action, amount, risk level, policy version, evidence |
-| Trigger | An n8n `Wait` node pauses and stores a `resume_url` | An `Action` in state `APPROVAL_REQUIRED` |
+| Trigger | A workflow pauses and stores a `resume_url` | An `Action` in state `APPROVAL_REQUIRED` |
 | On approve | HTTP GET the stored resume URL | Revalidate current state → execute → verify → audit |
 | Expiry | `expires_at` column, **nothing sets it** (MED-04) | A job expires them and notifies |
 | Financial context | None — no amount, no currency, no target | Required |

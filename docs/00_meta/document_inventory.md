@@ -1,238 +1,199 @@
 ---
 title: Document Inventory
-status: active
+status: generated
 owner: documentation
-last_updated: 2026-08-11
-source_of_truth: true
+last_updated: 2026-08-18
 ---
 
 # Document Inventory
 
-Every pre-existing artefact found in the repository on 2026-08-11, what it
-contained, how much it can be trusted, and what happened to it.
+> **Generated file — do not edit by hand.**
+> Regenerate with `node scripts/docs-inventory.mjs`.
+>
+> A hand-maintained index is the first thing to fall behind: it is the file you
+> have to remember to update, so it ends up pointing at documents that no longer
+> exist while new ones are missing. This one is derived from what is actually there.
 
-## Method
+**111 documents**, generated on 2026-08-18.
 
-Scanned: all Markdown, PDF, SQL, YAML, TypeScript, TSX and HTML outside
-`node_modules/` and `vendor/n8n/`. Git history read (14 commits, single `main`
-branch). PDFs text-extracted with `pdfplumber`. Claims cross-checked against the
-code that was supposed to implement them.
+## 00_meta
 
-## Source documents
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`adr_n8n_removal.md`](../00_meta/adr_n8n_removal.md) | ADR — n8n is removed; StroomlijnEngine is the only engine | active | engineering | 2026-08-18 |
+| [`adr_n8n_retention.md`](../00_meta/adr_n8n_retention.md) | ADR (historical) — n8n was retained as an internal adapter | superseded | engineering | 2026-08-18 |
+| [`adr_phase4.md`](../00_meta/adr_phase4.md) | Phase 4 Architecture Decision Records | active | engineering | 2026-08-12 |
+| [`assumptions.md`](../00_meta/assumptions.md) | Assumption Register | active | founder | 2026-08-11 |
+| [`audit_2026_08_13_readiness.md`](../00_meta/audit_2026_08_13_readiness.md) | Repository audit and readiness sign-off — 2026-08-13 | active | engineering | 2026-08-13 |
+| [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-08-11 |
+| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-11 |
+| [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | ACTIVE | founder | 2026-08-12 |
+| [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-11 |
+| [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-11 |
+| [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-08-18 |
+| [`documentation_audit_report.md`](../00_meta/documentation_audit_report.md) | Documentation Audit Report | active | founder | 2026-08-11 |
+| [`glossary.md`](../00_meta/glossary.md) | Glossary | active | documentation | 2026-08-11 |
+| [`MASTER_PROMPT_PHASE_6.md`](../00_meta/MASTER_PROMPT_PHASE_6.md) | 00_meta/MASTER_PROMPT_PHASE_6.md | — | — | — |
+| [`open_questions.md`](../00_meta/open_questions.md) | Open Questions | active | founder | 2026-08-11 |
+| [`phase3_final_report.md`](../00_meta/phase3_final_report.md) | Phase 3 — Final Report | active | founder | 2026-08-12 |
+| [`phase3_gap_analysis.md`](../00_meta/phase3_gap_analysis.md) | Phase 3 — Gap Analysis & Architecture Health Report | active | founder | 2026-08-12 |
+| [`phase4_final_report.md`](../00_meta/phase4_final_report.md) | Phase 4 Final Report | active | engineering | 2026-08-12 |
+| [`phase5_final_report.md`](../00_meta/phase5_final_report.md) | Phase 5 Final Report | active | engineering | 2026-08-13 |
+| [`phase6_final_report.md`](../00_meta/phase6_final_report.md) | Phase 6 Final Report | active | founder | 2026-08-18 |
+| [`pricing_decisions.md`](../00_meta/pricing_decisions.md) | Pricing Decision Memo | ACTIVE | founder | 2026-08-12 |
+| [`research_plan.md`](../00_meta/research_plan.md) | Research Plan and Findings | ACTIVE | research | 2026-08-12 |
+| [`risk_register.md`](../00_meta/risk_register.md) | Risk Register | ACTIVE | founder | 2026-08-12 |
+| [`sources.md`](../00_meta/sources.md) | Source Register | active | research | 2026-08-11 |
 
-| # | Document | Date | Type | Topic | Reliability | Canonical? | Action |
-|---|---|---|---|---|---|---|---|
-| D-01 | `Bedrijfsplan_Stroomlijn_AI.pdf` | 2026-07 | PDF, 25 pp | Full business plan, agency model | **Low** — superseded product, unsourced market maths | No | Deleted (in git @ `b798708`) |
-| D-02 | `Managementsamenvatting.pdf` | 2026-08-10 | PDF, 20 pp | Narrative business plan | **Low–Medium** — newer, but repeats D-01's errors and adds a contradictory company count | No | **Kept in `99_archive/`** — not in git |
-| D-03 | `stroomlijn_ai_production_ready_agent_roadmap.md` | 2026-08-11 | MD, 39 KB | Engineering plan for the Shopify wedge | **High** — most current, internally consistent, correctly cautious | Partly — sourced into `03_*`, `04_*`, `06_*` | **Kept in `99_archive/`** — not in git |
-| D-04 | `GO_TO_MARKET_AUDIT.md` | 2026-08-06 | MD, 58 KB | Code-verified gap & profitability audit | **High** for its date — explicitly verification-based | No — largely overtaken by 5 days of commits | Deleted (in git) |
-| D-05 | `Stroomlijn-platform-strategisch-advies.md` | 2026-08-05 | MD, 29 KB | Platform review, connector priorities | Medium — predates the engine and billing work | No | Deleted (in git) |
-| D-06 | `MIGRATION_REPORT.md` | 2026-08-06 | MD, 50 KB | Architecture + env vars + test results | Medium–High, partly stale | No — content split into `04_technical/` | Deleted (in git) |
-| D-07 | `NAAR_PRODUCTIE.md` | 2026-08-09 | MD, 10 KB | Production runbook | High — operationally accurate | No — became `08_operations/implementation.md` | Deleted (in git) |
-| D-08 | `CONNECTOREN_ONDERZOEK.md` | 2026-08-09 | MD, 10 KB | e-Boekhouden + SnelStart API research | High | No — split into `05_integrations/` | Deleted (in git) |
-| D-09 | `WORKFLOW_ENGINE.md` | 2026-08-08 | MD, 10 KB | Engine choice and migration | High | No — became `04_technical/architecture.md` §Engines | Deleted (in git) |
-| D-10 | `docs/README.md` | 2026-08-09 | MD, 5 KB | Repo readme | High | No | Deleted (in git) |
-| D-11 | `stroomlijn-ai-enterprise-architecture.pdf` | 2026-07-04 | PDF, 3 pp | Early architecture sketch | **Very low** — superseded | No | Deleted (in git) |
+## 01_company
 
-**Recovery:** every deleted file is retrievable with
-`git show b798708:<path>`. D-02 and D-03 were never committed, so they are
-preserved in `99_archive/` instead of deleted.
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`business_model.md`](../01_company/business_model.md) | Business Model | active | founder | 2026-08-11 |
+| [`company_overview.md`](../01_company/company_overview.md) | Company Overview | active | founder | 2026-08-11 |
+| [`legal_structure.md`](../01_company/legal_structure.md) | Legal Structure | draft | founder | 2026-08-11 |
+| [`mission_vision.md`](../01_company/mission_vision.md) | Mission, Vision & Values | active | founder | 2026-08-11 |
 
-## Code and configuration read as primary evidence
+## 02_strategy
 
-Where documents and code disagreed, **code won**. These were treated as fact:
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`business_plan.md`](../02_strategy/business_plan.md) | Business Plan — summary | active | founder | 2026-08-11 |
+| [`competitive_analysis.md`](../02_strategy/competitive_analysis.md) | Competitive Analysis | research | founder | 2026-08-11 |
+| [`competitive_pricing.md`](../02_strategy/competitive_pricing.md) | Competitive Price Ladder and Feature Matrix | ACTIVE | founder | 2026-08-12 |
+| [`differentiation.md`](../02_strategy/differentiation.md) | Differentiation and Moat | ACTIVE | founder | 2026-08-12 |
+| [`go_to_market.md`](../02_strategy/go_to_market.md) | Go-to-Market | draft | founder | 2026-08-11 |
+| [`growth_strategy.md`](../02_strategy/growth_strategy.md) | Growth Strategy & Founder Capacity | draft | founder | 2026-08-11 |
+| [`icp.md`](../02_strategy/icp.md) | Ideal Customer Profile | active | founder | 2026-08-11 |
+| [`market_analysis.md`](../02_strategy/market_analysis.md) | Market Analysis | research | founder | 2026-08-11 |
+| [`positioning.md`](../02_strategy/positioning.md) | Positioning | draft | founder | 2026-08-11 |
+| [`pricing_research.md`](../02_strategy/pricing_research.md) | Pricing Research — raw competitor evidence | ACTIVE | research | 2026-08-12 |
+| [`pricing_strategy.md`](../02_strategy/pricing_strategy.md) | Pricing Strategy | ACTIVE | founder | 2026-08-12 |
+| [`pricing.md`](../02_strategy/pricing.md) | Pricing (SUPERSEDED) | SUPERSEDED | founder | 2026-08-12 |
 
-| Artefact | What it establishes |
-|---|---|
-| `infra/db/migrations/001–005*.sql` | 23 tables, RLS policies, money as integer cents, plan prices |
-| `packages/connectors/src/*` | Exactly 7 connectors exist; **no Shopify** |
-| `packages/connectors/src/oauth2.ts` | Only 2 OAuth2 providers: `moneybird`, `exactonline` |
-| `apps/server/src/routes/*` | Live API surface |
-| `apps/server/src/engine/*` | Two engines behind one port; default is `n8n` |
-| `apps/server/src/oauth/outbound.ts` | Host allowlist — the anti-SSRF boundary |
-| `.github/workflows/ci.yml` | Secrets gate, typecheck, tests, RLS verification, image build |
-| `stroomlijn-website/*.html` | Prices actually published: €750 / €1,500 / €2,500 |
-| `git log` | 14 commits; work between 2026-08-06 and 2026-08-11 closed most D-04 blockers |
+## 03_product
 
-## Conflicts found
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`approval_queue.md`](../03_product/approval_queue.md) | Approval Queue | draft | product | 2026-08-11 |
+| [`feature_specs/README.md`](../03_product/feature_specs/README.md) | Feature Specifications | active | product | 2026-08-11 |
+| [`product_requirements.md`](../03_product/product_requirements.md) | Product Requirements | active | product | 2026-08-11 |
+| [`product_strategy.md`](../03_product/product_strategy.md) | Product Strategy & MVP Discipline | active | product | 2026-08-11 |
+| [`product_vision.md`](../03_product/product_vision.md) | Product Vision | active | product | 2026-08-11 |
+| [`roi_engine.md`](../03_product/roi_engine.md) | ROI Engine | active | product | 2026-08-11 |
+| [`user_flows.md`](../03_product/user_flows.md) | User Flows | draft | product | 2026-08-11 |
+| [`user_personas.md`](../03_product/user_personas.md) | User Personas | draft | product | 2026-08-11 |
+| [`workflows.md`](../03_product/workflows.md) | Workflows | active | product | 2026-08-11 |
 
-Detailed in [audit.md](audit.md); summarised here for traceability.
+## 04_technical
 
-| ID | Conflict | Documents | Resolution |
-|---|---|---|---|
-| CF-01 | Product is a Shopify reconciliation tool **vs.** a generic automation platform | D-03 vs. code + D-04/D-05 | DEC-001: platform = foundation, Shopify = first vertical |
-| CF-02 | Prices €3,500–15,000 projects **vs.** €249/€649/€1,499 **vs.** €750/€1,500/€2,500 | D-01/D-02 vs. D-04 vs. code + site | Code + site win (newest, and they agree) → DEC-002 |
-| CF-03 | NL business count: 1.1M **vs.** 1.5M **vs.** CBS's actual figures | D-01 vs. D-02 vs. CBS | Both wrong as used; see [market_analysis.md](../02_strategy/market_analysis.md) |
-| CF-04 | ICP "all NL SME, 5–100 staff, 6 sectors" **vs.** "Shopify+Mollie+Exact webshops" | D-01/D-02 vs. D-03 | Narrow wins → [icp.md](../02_strategy/icp.md) |
-| CF-05 | "Break-even month 9, €165k year 1" **vs.** zero customers and no live product | D-01/D-02 vs. reality | Forecast reclassified as ASSUMPTION |
-| CF-06 | D-04 lists email/2FA/CI/backups as missing | D-04 vs. code | All shipped since; D-04 is stale |
-| CF-07 | "EU AI Act phased 2025–2027" | D-01/D-02 vs. AI Act Omnibus | Outdated; see [eu_ai_act.md](../07_security_compliance/eu_ai_act.md) |
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`api.md`](../04_technical/api.md) | API | active | engineering | 2026-08-11 |
+| [`architecture.md`](../04_technical/architecture.md) | Architecture | active | engineering | 2026-08-11 |
+| [`authentication.md`](../04_technical/authentication.md) | Authentication | active | engineering | 2026-08-11 |
+| [`authorization.md`](../04_technical/authorization.md) | Authorization | active | engineering | 2026-08-11 |
+| [`database.md`](../04_technical/database.md) | Database | active | engineering | 2026-08-11 |
+| [`disaster_recovery.md`](../04_technical/disaster_recovery.md) | Disaster Recovery | draft | engineering | 2026-08-11 |
+| [`infrastructure.md`](../04_technical/infrastructure.md) | Infrastructure | draft | engineering | 2026-08-11 |
+| [`integration_layer.md`](../04_technical/integration_layer.md) | Integration Layer — sync engine, job queue, execution engine | active | engineering | 2026-08-12 |
+| [`multi_tenancy.md`](../04_technical/multi_tenancy.md) | Multi-Tenancy | active | engineering | 2026-08-11 |
+| [`observability.md`](../04_technical/observability.md) | Observability | active | engineering | 2026-08-11 |
+| [`reconciliation_engine.md`](../04_technical/reconciliation_engine.md) | Reconciliation Engine | active | founder | 2026-08-12 |
+| [`security.md`](../04_technical/security.md) | Security | active | engineering | 2026-08-11 |
+| [`tech_stack.md`](../04_technical/tech_stack.md) | Tech Stack | active | engineering | 2026-08-11 |
 
-## Migration delta — 2026-08-12
+## 04_testing
 
-The 2026-08-11 migration replaced the "AI automation agency" concept with the
-Shopify→Mollie→Exact reconciliation wedge and did so well. This second pass is a
-**delta migration**, not a repeat: it keeps what is already evidence-backed and
-changes only what the revised strategic direction and new external research
-require.
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`first_end_to_end_run.md`](../04_testing/first_end_to_end_run.md) | First end-to-end run | BLOCKED on credentials only — the chain is complete and tested end to end | engineering | 2026-08-13 |
 
-**What the revised direction changes.** The architecture becomes explicitly
-provider-agnostic (commerce × PSP × accounting), the wedge becomes customer
-configuration #1 rather than the permanent market boundary, and the MVP stays
-frozen to one combination until evidence justifies expansion:
+## 05_integrations
 
-```text
-Architecture = broad
-MVP          = narrow
-Roadmap      = evidence-driven
-```
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`exact_online.md`](../05_integrations/exact_online.md) | Exact Online Integration | research | engineering | 2026-08-11 |
+| [`mollie.md`](../05_integrations/mollie.md) | Mollie Integration | research | engineering | 2026-08-11 |
+| [`peppol.md`](../05_integrations/peppol.md) | Peppol / e-invoicing | research | founder | 2026-08-11 |
+| [`README.md`](../05_integrations/README.md) | Integrations Overview | active | engineering | 2026-08-11 |
+| [`shopify.md`](../05_integrations/shopify.md) | Shopify Integration | research | engineering | 2026-08-11 |
+| [`stripe.md`](../05_integrations/stripe.md) | Stripe (Stroomlijn's own billing) | active | engineering | 2026-08-11 |
 
-**What the research changes.** [RF-01](research_plan.md#rf-01) sizes the wedge
-at ~70–440 businesses, which bounds every revenue document.
-[RF-02](research_plan.md#rf-02) introduces A2X at $29–79/month as the price
-anchor. [RF-03](research_plan.md#rf-03) casts doubt on the load-bearing matching
-assumption. [RF-04](research_plan.md#rf-04) hardens the n8n exposure.
+## 06_ai
 
-Status vocabulary:
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`agent_architecture.md`](../06_ai/agent_architecture.md) | Agent Architecture | active | engineering | 2026-08-11 |
+| [`ai_architecture.md`](../06_ai/ai_architecture.md) | AI Architecture | active | engineering | 2026-08-11 |
+| [`evaluation.md`](../06_ai/evaluation.md) | Evaluation | draft | engineering | 2026-08-11 |
+| [`guardrails.md`](../06_ai/guardrails.md) | AI Guardrails | draft | engineering | 2026-08-11 |
+| [`human_in_the_loop.md`](../06_ai/human_in_the_loop.md) | Human in the Loop | active | product | 2026-08-11 |
+| [`model_strategy.md`](../06_ai/model_strategy.md) | Model Strategy | draft | engineering | 2026-08-11 |
+| [`prompts.md`](../06_ai/prompts.md) | Prompts | draft | engineering | 2026-08-11 |
 
-```text
-KEEP      correct and evidence-backed; no change needed
-AMEND     largely correct; specific claims must change
-REBUILD   structurally wrong for the revised strategy; rewrite
-CREATE    required by the revised strategy and does not exist
-ARCHIVE   historical value only
-```
+## 07_security_compliance
 
-### 00_meta (10 docs → 15)
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`access_control.md`](../07_security_compliance/access_control.md) | Access Control (operational) | draft | founder | 2026-08-11 |
+| [`data_processing.md`](../07_security_compliance/data_processing.md) | Data Processing | draft | founder | 2026-08-11 |
+| [`eu_ai_act.md`](../07_security_compliance/eu_ai_act.md) | EU AI Act | research | founder | 2026-08-11 |
+| [`gdpr.md`](../07_security_compliance/gdpr.md) | GDPR / AVG | draft | founder | 2026-08-11 |
+| [`incident_response.md`](../07_security_compliance/incident_response.md) | Incident Response | draft | founder | 2026-08-11 |
+| [`licence_inventory.md`](../07_security_compliance/licence_inventory.md) | Licence Inventory | generated | founder | 2026-08-18 |
+| [`retention.md`](../07_security_compliance/retention.md) | Data Retention | draft | founder | 2026-08-11 |
+| [`threat_model.md`](../07_security_compliance/threat_model.md) | Threat Model | draft | engineering | 2026-08-11 |
 
-| Document | Status | Change required |
-|---|---|---|
-| `current_state.md` | AMEND | Add provider-agnostic framing; bound revenue claims by RF-01; add OQ-P0-SHOPIFY-MOLLIE-REFERENCE to P0; reclassify connectors per CON-06 |
-| `audit.md` | KEEP | Findings stand. CRIT-03 is now answered by RF-01; add the cross-reference |
-| `assumptions.md` | AMEND | ASM-002 gains the A2X anchor; ASM-007 raised per RF-04; ASM-009 threshold reconciled per CON-01; add ASM-013 (pain generalises across combinations) |
-| `open_questions.md` | AMEND | Add OQ-P0-SHOPIFY-MOLLIE-REFERENCE as P0; OQ-P2-004 resolved by CON-06 vocabulary |
-| `decisions.md` | AMEND | DEC-002 reclassified as a pricing hypothesis (CON-04); add DEC-006 (provider-agnostic architecture, frozen MVP) |
-| `sources.md` | KEEP | SRC-015–025 appended 2026-08-12 |
-| `document_inventory.md` | AMEND | This section |
-| `documentation_audit_report.md` | ARCHIVE | Superseded by `documentation_migration_report.md` |
-| `changelog.md` | AMEND | Record the 2026-08-12 pass |
-| `glossary.md` | AMEND | Add: canonical model, connector abstraction, expansion asset, exception, guarded execution |
-| `contradictions.md` | **CREATED** | 8 contradictions, 4 BLOCKING |
-| `research_plan.md` | **CREATED** | 6 findings, 10 open items |
-| `risk_register.md` | **CREATED** | 11 categories, 24 risks |
-| `source_of_truth.md` | CREATE | Subject → canonical document map |
-| `product_technical_gap.md` | CREATE | Capability × BUILT/WORKING/TESTED/PRODUCTION-READY |
+## 08_operations
 
-### 01_company (4 → 5)
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`connector_failures.md`](../08_operations/connector_failures.md) | Runbook — connector failures and stuck financial work | active | engineering | 2026-08-12 |
+| [`customer_onboarding.md`](../08_operations/customer_onboarding.md) | Customer Onboarding | draft | founder | 2026-08-11 |
+| [`implementation.md`](../08_operations/implementation.md) | Implementation / Deployment Runbook | active | engineering | 2026-08-11 |
+| [`incident_management.md`](../08_operations/incident_management.md) | Incident Management (operational) | draft | founder | 2026-08-11 |
+| [`monitoring.md`](../08_operations/monitoring.md) | Monitoring (operational) | draft | engineering | 2026-08-11 |
+| [`self_hosting.md`](../08_operations/self_hosting.md) | Self-Hosting Without Commercial Services | active | founder | 2026-08-18 |
+| [`sla.md`](../08_operations/sla.md) | Service Level Agreement | draft | founder | 2026-08-11 |
+| [`support.md`](../08_operations/support.md) | Support | draft | founder | 2026-08-11 |
 
-| Document | Status | Change required |
-|---|---|---|
-| `company_overview.md` | AMEND | Reposition to the reconciliation and controlled-execution layer |
-| `mission_vision.md` | KEEP | Already appropriately restrained |
-| `business_model.md` | REBUILD | Recurring software core; implementation optional; accountant portfolio and enterprise as future, evidence-gated |
-| `legal_structure.md` | AMEND | Separate legal readiness from the critical path per CON-02 |
-| `investor_thesis.md` | CREATE | Investor memo, not a pitch deck. Must include what kills the thesis |
+## 09_finance
 
-### 02_strategy (8 → 11)
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`cashflow.md`](../09_finance/cashflow.md) | Cashflow | draft | founder | 2026-08-11 |
+| [`financial_model.md`](../09_finance/financial_model.md) | Financial Model | draft | founder | 2026-08-11 |
+| [`funding.md`](../09_finance/funding.md) | Funding | draft | founder | 2026-08-11 |
+| [`revenue_model.md`](../09_finance/revenue_model.md) | Revenue Model | active | founder | 2026-08-11 |
+| [`scenarios.md`](../09_finance/scenarios.md) | Scenarios | draft | founder | 2026-08-11 |
+| [`solo_founder_model.md`](../09_finance/solo_founder_model.md) | Solo Founder Model and Unit Economics | ACTIVE | founder | 2026-08-12 |
+| [`unit_economics.md`](../09_finance/unit_economics.md) | Unit Economics | draft | founder | 2026-08-11 |
 
-| Document | Status | Change required |
-|---|---|---|
-| `positioning.md` | REBUILD | Current product / current wedge / strategic direction / long-term vision as four separate sections |
-| `icp.md` | AMEND | Add RF-01's bottom-up derivation and the honest size range |
-| `market_analysis.md` | REBUILD | Replace the TAM assertion with RF-01, weaknesses visible |
-| `pricing.md` | REBUILD | A2X anchor, incumbent anchor, manual-alternative cost; all prices as falsifiable hypotheses |
-| `competitive_analysis.md` | REBUILD | Full competitor set with the required 14-field schema and VERIFIED/INFERRED/HYPOTHESIZED/UNKNOWN grading. A2X mandatory |
-| `go_to_market.md` | AMEND | Gate thresholds aligned to CON-01 |
-| `growth_strategy.md` | AMEND | Bound by founder capacity |
-| `business_plan.md` | AMEND | Match-rate language aligned to CON-01 |
-| `validation_plan.md` | CREATE | Hypotheses A–F with evidence, confidence, test, success/failure thresholds, decision — plus **kill criteria** |
-| `scale_strategy.md` | CREATE | What would have to be true for €10M / €50M / €100M ARR. Conditions, never forecasts |
-| `positioning_history.md` | CREATE (optional) | Why the agency model was abandoned — decision evolution |
+## 10_sales_marketing
 
-### 03_product (9), 04_technical (11), 06_ai (7)
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`content_strategy.md`](../10_sales_marketing/content_strategy.md) | Content Strategy | draft | founder | 2026-08-11 |
+| [`messaging.md`](../10_sales_marketing/messaging.md) | Messaging | draft | founder | 2026-08-11 |
+| [`outbound.md`](../10_sales_marketing/outbound.md) | Outbound | draft | founder | 2026-08-11 |
+| [`partnerships.md`](../10_sales_marketing/partnerships.md) | Partnerships | research | founder | 2026-08-11 |
+| [`sales_process.md`](../10_sales_marketing/sales_process.md) | Sales Process | draft | founder | 2026-08-11 |
+| [`website.md`](../10_sales_marketing/website.md) | Website | draft | founder | 2026-08-11 |
 
-| Document | Status | Change required |
-|---|---|---|
-| `product_strategy.md` | AMEND | Phase 6 gate aligned to CON-01 |
-| `product_requirements.md` | AMEND | Mark each stage of Observe→Quantify→Simulate→Approve→Automate→Monitor as existing / partial / planned / unvalidated |
-| `04_technical/architecture.md` | REBUILD | Provider-agnostic target architecture; state explicitly that **a new connector must not require a new reconciliation engine** |
-| `04_technical/*` (10 others) | KEEP | Accurate. Security and multi-tenancy foundations are genuinely good — do not "improve" them |
-| `06_ai/evaluation.md` | KEEP | Already holds the correct three-band framework; it becomes canonical for CON-01 |
-| `06_ai/*` (6 others) | KEEP | Deterministic-vs-AI split is correct and credible |
-| Other `03_product/*` | KEEP | — |
+## 11_roadmap
 
-### 05_integrations (6)
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`go_to_market_roadmap.md`](../11_roadmap/go_to_market_roadmap.md) | Go-to-Market Roadmap | draft | founder | 2026-08-11 |
+| [`master_roadmap.md`](../11_roadmap/master_roadmap.md) | Master Roadmap | active | founder | 2026-08-11 |
+| [`milestones.md`](../11_roadmap/milestones.md) | Milestones | active | founder | 2026-08-11 |
+| [`product_roadmap.md`](../11_roadmap/product_roadmap.md) | Product Roadmap | active | product | 2026-08-11 |
+| [`technical_roadmap.md`](../11_roadmap/technical_roadmap.md) | Technical Roadmap | active | engineering | 2026-08-11 |
 
-| Document | Status | Change required |
-|---|---|---|
-| `README.md` | AMEND | Introduce the connector status vocabulary from CON-06 |
-| `shopify.md` | AMEND | Add OQ-P0-SHOPIFY-MOLLIE-REFERENCE; the crux question it already raises is now a P0 research item |
-| `mollie.md` | AMEND | Add SRC-015/016; add Mollie's own reconciliation direction as platform risk |
-| `exact_online.md` | AMEND | Confirm rate limits (SRC-025); add the base-vs-Premium edition question |
-| `peppol.md` | AMEND | Reclassify as regulatory monitoring with a Q4 2026 review date (CON-08) |
-| `stripe.md` | KEEP | — |
+## 99_archive
 
-### 07_security_compliance (6), 08_operations (6)
+| Document | Title | Status | Owner | Last updated |
+|---|---|---|---|---|
+| [`stroomlijn_ai_production_ready_agent_roadmap.md`](../99_archive/stroomlijn_ai_production_ready_agent_roadmap.md) | Production-Ready Agent Roadmap (archived) | archived | founder | 2026-08-18 |
 
-| Document | Status | Change required |
-|---|---|---|
-| `eu_ai_act.md` | AMEND | Omnibus in force 2026-07-27; Article 50 applies now; watermarking 2026-12-02 (SRC-024) |
-| All others | KEEP | Threat model, GDPR, retention, incident response, SLA and onboarding are accurate |
-
-### 09_finance (6 → 8)
-
-| Document | Status | Change required |
-|---|---|---|
-| `financial_model.md` | REBUILD | Three scenarios (solo bootstrap / scalable SaaS / extreme upside, explicitly labelled NOT BASE CASE). Top line bounded by RF-01 |
-| `revenue_model.md` | REBUILD | Recurring software core |
-| `unit_economics.md` | AMEND | CAC, CAC payback, churn and gross margin must be derived, not asserted |
-| `scenarios.md` | REBUILD | Real scenarios with independent cost behaviour, not ±30% on the top line |
-| `cashflow.md`, `funding.md` | AMEND | Follow the rebuilt model |
-| `founder_capacity.md` | CREATE | Weekly hours across product / sales / research / support / ops / admin / documentation, and what gets dropped |
-| `arr_model_3m.md` | CREATE | The €3M ARR = €250k MRR model, with the RF-01 feasibility check stated plainly |
-
-### 10_sales_marketing (6 → 7), 11_roadmap (5)
-
-| Document | Status | Change required |
-|---|---|---|
-| `website.md` | REBUILD | Messaging hierarchy: pain → proof → how it works → supported systems → exceptions → approval → result. Lead with the financial problem, not AI |
-| `messaging.md` | REBUILD | Remove AI-forward framing from the primary sales page |
-| `accountant_strategy.md` | CREATE | Option, not plan. Needs, workflow, economics, channel conflict, product requirements |
-| Other `10_*` | AMEND | Follow positioning |
-| `master_roadmap.md` | REBUILD | Parallel tracks per CON-02; three-outcome G2 per CON-01 |
-| `product_roadmap.md` | REBUILD | Phases 0–7 from the revised direction |
-| `technical_roadmap.md` | AMEND | Canonical model and connector abstraction as first-class items |
-| `go_to_market_roadmap.md`, `milestones.md` | AMEND | Gate alignment |
-
-### Root
-
-| File | Status | Change required |
-|---|---|---|
-| `AGENTS.md` | AMEND | Must lead with the provider-agnostic principle and the frozen MVP, so a coding agent does not build connectors |
-
-### Summary
-
-```text
-86 documents inventoried
- 3 created 2026-08-12 (contradictions, research_plan, risk_register)
-11 to create
-19 to rebuild
-34 to amend
-32 to keep unchanged
- 1 to archive
-```
-
-**The pass is not complete.** Phase 1 produced the meta layer and the research.
-Phase 2 rebuilds strategy, product, technical, finance, roadmap and GTM, then
-runs the cross-document consistency audit and writes
-`documentation_migration_report.md`.
-
-## Gaps — subjects with no source document at all
-
-These were written from scratch, from code and external research:
-
-threat model · data retention · incident response · DPA / processor mapping ·
-subprocessor register · unit economics per customer · SLA definition · support
-process · KPI framework · assumption register · decision log · Shopify /
-Stripe / Peppol integration specs · AI guardrails and evaluation · disaster
-recovery targets.

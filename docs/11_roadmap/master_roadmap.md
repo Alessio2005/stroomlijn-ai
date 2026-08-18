@@ -18,7 +18,7 @@ fiction. Gates instead.
 G0  10 discovery interviews
      │ gate: ≥5 of 10 recognise the pain as acute (ASM-001)
      ▼
-G1  Legal + hosting + n8n licence resolved
+G1  Legal + hosting resolved (engine licence: done 2026-08-18)
      │ gate: entity exists, DPA signable, production deployed, CRIT-02 answered
      ▼
 G2  Match rate validated offline on real data
@@ -64,7 +64,7 @@ information-per-hour activity available and it is currently nowhere in any plan.
 |---|---|---|
 | Sign a pilot | — | Legal entity, DPA, production environment |
 | Onboard pilot 1 | Connectors, matching, exceptions, approvals | Queue, backfill, monitoring |
-| Invoice pilot 1 | Billing (exists) | **n8n licence resolved** (CRIT-02) |
+| Invoice pilot 1 | Billing (exists) | ~~Engine licence~~ **resolved 2026-08-18** (DEC-008) |
 | Accountant channel | Accountant views | Delegated cross-tenant access (does not exist) |
 | Self-service | Templates, onboarding flow | Ledger-mapping library |
 | Second combination | Provider-agnostic canonical model | Proof the abstraction holds |

@@ -16,7 +16,7 @@ validated demand. Gates, not deadlines.
 | M1 | 10 discovery interviews completed | Notes for all 10, with quotes | — |
 | M2 | Pain confirmed or refuted | ASM-001 marked CONFIRMED or FALSIFIED | M1 |
 | M3 | Match rate measured on real data | A number, from a real merchant export | A merchant willing to share |
-| M4 | n8n licence question answered | Written opinion or n8n confirmation | — |
+| ~~M4~~ | ~~Engine licence question answered~~ | **DONE 2026-08-18** — removed rather than licensed (DEC-008) | — |
 | M5 | Legal entity exists | KvK number | — |
 | M6 | Production deployed | `app.stroomlijn.ai` serves the dashboard over TLS | M5, hosting decision |
 | M7 | **Restore performed** | A tenant reconstructed from backup, including decrypting its OAuth tokens, with the elapsed time recorded | M6 |

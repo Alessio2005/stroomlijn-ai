@@ -7,3 +7,6 @@ dist/
 .env
 apps/server/.env
 infra/n8n/.env
+
+# Gemeten testaantal; wordt bij elke run opnieuw geschreven.
+.vitest-count.json

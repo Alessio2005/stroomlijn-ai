@@ -7,6 +7,55 @@ last_updated: 2026-08-11
 
 # Changelog
 
+## 2026-08-18 — Phase 6B–E: corpus, production hardening, product clarity
+
+**Validation corpus.** Mollie's Settlements API has no test mode (SRC-034,
+verbatim), so the reconciliation unit cannot be rehearsed in a sandbox at all.
+`packages/finance/test/corpus/` generates settlements in the documented Mollie
+shape from a seed — deterministic, reproducible from the seed alone. Property
+tests assert that matched + unmatched + fees equals the settlement total exactly,
+in integer minor units. **Unexplained is exactly €0,00.** Golden files are never
+auto-updated and CI cannot write them.
+
+Two corrections the corpus forced: Mollie amounts are **string decimals**, not
+integer minor units (SRC-035), and `periods` is keyed by year then month. A
+corpus using minor units on the wire would test a schema Mollie does not have.
+
+**Production.** `docker-compose.yml` loaded the development `.env`, whose
+`127.0.0.1` addresses mean *the container itself* inside a compose network.
+Added `apps/server/.env.production.example`, `${STROOMLIJN_ENV_FILE}`, and a boot
+guard that refuses to start when `NODE_ENV=production` and any database or base
+URL points at the local machine — the whole `127.0.0.0/8` block, `::1` and
+`.localhost`, with passwords masked in the message. `/api/ready` is now separate
+from `/api/health`. `Worker.stop()` releases its own leases instead of leaving
+work stalled for the lease duration on every restart.
+
+**Performance, measured.** Web initial chunk 528.33 kB → 244.79 kB
+(162.30 → **74.89 kB gzipped**) via route-level `React.lazy`. Test suite
+96.04 s → 70.09 s. Both before/after in
+[observability.md](../04_technical/observability.md).
+
+**Product clarity.** Every exception now returns `probleem` / `oorzaak` / `actie`
+/ `gevolg` with the amounts and dates of that occurrence, enforced by tests that
+reject internal codes, UUIDs and stack traces. `moneyEvidence` was rendering
+`149.00 EUR` — the machine format — straight into the queue; now `€ 149,00`. The
+Exact REST afletteren limitation (ADR-P4-002) appears at the moment of approval.
+The silent skip when the bank journal and suspense account are unset is now
+stated out loud.
+
+**Documentation.** `scripts/docs-check.mjs` fails on broken links, stale test
+counts, a restated price list, the removed engine outside a historical allowlist,
+and missing front-matter. The test count is now **measured** — a vitest reporter
+writes `.vitest-count.json` — rather than retyped, which is how it came to be
+wrong four times. `document_inventory.md` is generated.
+
+**Not done, stated plainly:** the Docker images were not built (Docker Desktop's
+WSL backend would not start here), no `EXPLAIN ANALYZE` was run and no indexes
+added, and the backup restore round-trip was not automated. See
+[phase6_final_report.md](phase6_final_report.md) §6.
+
+**733 → 985 tests, 52 files, 0 skipped.**
+
 ## 2026-08-18 — Phase 6A: licence liberation
 
 **Removed n8n entirely.** Its Sustainable Use Licence permits use only *"for your
