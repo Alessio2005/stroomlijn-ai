@@ -155,7 +155,11 @@ const VANDAAG = new Date().toISOString().slice(0, 10);
  * halen levert meldingen op over de opdracht in plaats van over het product.
  */
 const GEEN_DOCUMENTATIE = new Set(
-  ['docs/00_meta/MASTER_PROMPT_PHASE_6.md', 'docs/00_meta/MASTER_PROMPT_PHASE_7.md'],
+  [
+    'docs/00_meta/MASTER_PROMPT_PHASE_6.md',
+    'docs/00_meta/MASTER_PROMPT_PHASE_7.md',
+    'docs/00_meta/MASTER_PROMPT_WEBSITE.md',
+  ],
 );
 
 function alleDocumenten(map = DOCS) {

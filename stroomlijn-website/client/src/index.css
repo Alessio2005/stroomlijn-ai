@@ -1048,7 +1048,8 @@ h3 {
   text-transform: uppercase;
   display: block;
   margin-top: 3px;
-  color: #7a7c74;
+  /* Stond op #7a7c74: 3,84:1 op papier, en dit is 10px-tekst. */
+  color: #62655d;
 }
 
 .flow-lines {

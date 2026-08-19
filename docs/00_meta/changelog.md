@@ -2,10 +2,58 @@
 title: Documentation Changelog
 status: active
 owner: documentation
-last_updated: 2026-08-11
+last_updated: 2026-08-19
 ---
 
 # Changelog
+
+## 2026-08-19 — De website: twee versies worden er één
+
+Er stonden twee sites in deze repository. De ene was met de hand geschreven en
+had het betere vakmanschap; de andere kwam van een leverancier, had de betere
+vormtaal, en was hier nog nooit geïnstalleerd of gebouwd. Ze zijn samengevoegd
+tot één project in `stroomlijn-website/`.
+
+**Wat er kapot was, en niet zichtbaar.** Alle acht beelden ontbraken: de URL's
+wezen naar een map die niet bestond, dus elke donkere sectie viel terug op een
+vlak zwart veld. Dat was de belangrijkste reden dat de site "te zwart" las — geen
+smaakkwestie maar een 404. De gebouwde `index.html` was 368 kB, waarvan 367 kB
+één inline debug-script met een tweede kopie van React erin. Beide formulieren
+zetten "verzonden" en verstuurden niets.
+
+**Wat er niet waar was.** De site claimde "98,7% automatisch gecontroleerd" en
+toonde een accountantsweergave met 42 klanten. Er zijn nul klanten en er is nog
+nooit een echte transactie verwerkt. De prijzen kwamen uit niets — niet uit
+`pricing_strategy.md`, dat de enige plek is waar een prijs mag staan. De
+accountantspagina verkocht een portefeuilleweergave waarvan §3 van datzelfde
+document vaststelt dat de benodigde cross-tenant toegang **niet in het product
+bestaat**.
+
+Alles daarvan is weg of herschreven. Elk productpaneel draagt nu zichtbaar
+"Voorbeeldweergave". Het enige getal dat als eigenschap wordt gepresenteerd is
+21, en dat is te tellen in `packages/finance/src/exceptions.ts`.
+
+**Wat erbij kwam.** `/uitzonderingen` bouwt het voorbeeld uit `website.md` —
+uitbetaling #12842, €47,31 onverklaard over 43 betalingen — als middelpunt van de
+site. Dat is volgens dat document het ding dat verkoopt. En er staan nu een
+privacyverklaring, voorwaarden en een subverwerkerslijst, alle drie eerlijk over
+het feit dat er nog geen rechtspersoon is die iets kan tekenen.
+
+**Gemeten, niet aangenomen.** JS van 163,5 naar 82,1 kB gzip, CSS van 20,3 naar
+8,1 kB, `index.html` van 368 naar 24 kB, npm-pakketten van 60 naar 11, verzoeken
+naar derden van 3 naar 0. Twaalf routes met een eigen titel in de geprerenderde
+HTML. Contrast nagemeten over 828 tekstknooppunten op alle routes: nul gevallen
+onder AA, waar de eyebrow — de meest herhaalde tekst van de site — eerst op
+2,23:1 stond.
+
+**Wat er niet gehaald is.** Het JS-budget van 60 kB gzip. React 19 is op zichzelf
+al 72,3 kB; alle eigen code samen is 6,2 kB. Er valt niets te schrappen dat dit
+oplost, en de enige knop is het framework — dat ligt vast. Het staat als
+zichtbare afwijking in `check:budget` en als openstaand punt in het rapport, niet
+als stilletjes opgehoogd getal.
+
+Verantwoording, inclusief de bugtabel en de lijst met wat er nog niet waar is:
+[website_merge_report.md](website_merge_report.md).
 
 ## 2026-08-18 — Phase 7: the documentation truth pass
 

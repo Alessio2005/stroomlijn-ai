@@ -301,3 +301,90 @@ jobs:
           curl -fsS http://127.0.0.1:8080/facturatie >/dev/null \
             && echo "✓ de SPA-fallback werkt"
           docker rm -f dashboard-ci
+
+  website:
+    name: Marketingsite bouwen en meten
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # Staat los van de andere jobs. De site deelt geen code met apps/* of
+    # packages/*, heeft geen PostgreSQL nodig en zit bewust niet in de
+    # npm-workspaces van het platform — zo sleept Vite niets de
+    # platform-dependencytree in.
+    defaults:
+      run:
+        working-directory: stroomlijn-website
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: stroomlijn-website/package-lock.json
+
+      - name: Afhankelijkheden installeren
+        run: npm ci
+
+      - name: Typecheck en lint
+        run: npm run lint
+
+      - name: Bouwen, inclusief beeldpijplijn en prerender
+        run: npm run build
+
+      - name: Budget bewaken
+        # Faalt wanneer een bundel, de CSS, de lettertypen of de HTML per route
+        # boven de vastgelegde grens komt, of wanneer er een verzoek naar een
+        # derde partij in de HTML staat.
+        run: npm run check:budget
+
+      - name: Elke route levert eigen titel en een echte 404
+        # Bewijst zonder browser wat §9 en W-14 vragen: de titel staat in de
+        # geprerenderde HTML (dus ook met JavaScript uit) en een onbekend adres
+        # geeft status 404, geen 200.
+        run: |
+          node server/index.js &
+          server_pid=$!
+          trap 'kill $server_pid' EXIT
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/ >/dev/null 2>&1 && break
+            sleep 1
+          done
+
+          fout=0
+          for route in "" hoe-het-werkt uitzonderingen integraties prijzen \
+                       beveiliging over-ons contact privacy voorwaarden subverwerkers; do
+            titel="$(curl -fsS "http://127.0.0.1:3000/$route" | grep -o '<title>[^<]*</title>')"
+            if [ -z "$titel" ]; then
+              echo "::error::/$route heeft geen <title> in de geprerenderde HTML"
+              fout=1
+            else
+              echo "✓ /$route  $titel"
+            fi
+          done
+
+          status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/bestaat-echt-niet)"
+          if [ "$status" != "404" ]; then
+            echo "::error::Een onbekend adres gaf $status in plaats van 404"
+            fout=1
+          else
+            echo "✓ onbekend adres geeft 404"
+          fi
+
+          exit $fout
+
+      - name: Alle titels zijn uniek
+        run: |
+          dubbel="$(grep -rho '<title>[^<]*</title>' dist --include=index.html | sort | uniq -d)"
+          if [ -n "$dubbel" ]; then
+            echo "::error::Twee routes delen een titel:"
+            echo "$dubbel"
+            exit 1
+          fi
+          echo "OK elke route heeft een eigen titel"
+
+      - name: Build-uitvoer bewaren
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-dist
+          path: stroomlijn-website/dist
+          retention-days: 7

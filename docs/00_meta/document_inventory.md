@@ -2,7 +2,7 @@
 title: Document Inventory
 status: generated
 owner: documentation
-last_updated: 2026-08-18
+last_updated: 2026-08-19
 ---
 
 # Document Inventory
@@ -14,7 +14,7 @@ last_updated: 2026-08-18
 > have to remember to update, so it ends up pointing at documents that no longer
 > exist while new ones are missing. This one is derived from what is actually there.
 
-**115 documents**, generated on 2026-08-18.
+**117 documents**, generated on 2026-08-19.
 
 ## 00_meta
 
@@ -26,7 +26,7 @@ last_updated: 2026-08-18
 | [`assumptions.md`](../00_meta/assumptions.md) | Assumption Register | active | founder | 2026-08-11 |
 | [`audit_2026_08_13_readiness.md`](../00_meta/audit_2026_08_13_readiness.md) | Repository audit and readiness sign-off — 2026-08-13 | active | engineering | 2026-08-13 |
 | [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-08-11 |
-| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-11 |
+| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-19 |
 | [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | active | founder | 2026-08-12 |
 | [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-11 |
 | [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-11 |
@@ -35,6 +35,7 @@ last_updated: 2026-08-18
 | [`glossary.md`](../00_meta/glossary.md) | Glossary | active | documentation | 2026-08-11 |
 | [`MASTER_PROMPT_PHASE_6.md`](../00_meta/MASTER_PROMPT_PHASE_6.md) | 00_meta/MASTER_PROMPT_PHASE_6.md | — | — | — |
 | [`MASTER_PROMPT_PHASE_7.md`](../00_meta/MASTER_PROMPT_PHASE_7.md) | 00_meta/MASTER_PROMPT_PHASE_7.md | — | — | — |
+| [`MASTER_PROMPT_WEBSITE.md`](../00_meta/MASTER_PROMPT_WEBSITE.md) | 00_meta/MASTER_PROMPT_WEBSITE.md | — | — | — |
 | [`open_questions.md`](../00_meta/open_questions.md) | Open Questions | active | founder | 2026-08-11 |
 | [`phase3_final_report.md`](../00_meta/phase3_final_report.md) | Phase 3 — Final Report | active | founder | 2026-08-12 |
 | [`phase3_gap_analysis.md`](../00_meta/phase3_gap_analysis.md) | Phase 3 — Gap Analysis & Architecture Health Report | active | founder | 2026-08-12 |
@@ -47,6 +48,7 @@ last_updated: 2026-08-18
 | [`research_plan.md`](../00_meta/research_plan.md) | Research Plan and Findings | active | research | 2026-08-12 |
 | [`risk_register.md`](../00_meta/risk_register.md) | Risk Register | active | founder | 2026-08-12 |
 | [`sources.md`](../00_meta/sources.md) | Source Register | active | research | 2026-08-11 |
+| [`website_merge_report.md`](../00_meta/website_merge_report.md) | Website Merge Report | active | founder | 2026-08-19 |
 
 ## 01_company
 
@@ -183,7 +185,7 @@ last_updated: 2026-08-18
 | [`outbound.md`](../10_sales_marketing/outbound.md) | Outbound | draft | founder | 2026-08-11 |
 | [`partnerships.md`](../10_sales_marketing/partnerships.md) | Partnerships | research | founder | 2026-08-11 |
 | [`sales_process.md`](../10_sales_marketing/sales_process.md) | Sales Process | draft | founder | 2026-08-11 |
-| [`website.md`](../10_sales_marketing/website.md) | Website | draft | founder | 2026-08-11 |
+| [`website.md`](../10_sales_marketing/website.md) | Website | active | founder | 2026-08-19 |
 
 ## 11_roadmap
 

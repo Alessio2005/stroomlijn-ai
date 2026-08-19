@@ -92,10 +92,13 @@ export function Counter({ to, decimals = 0, prefix = "", suffix = "" }: CounterP
   useEffect(() => {
     const el = ref.current;
     if (!el || prefersReducedMotion()) return;
-    setValue(0);
     return onceInView(
       el,
       () => {
+        // Pas op nul zetten wanneer het tellen echt begint. Deed dit hierboven,
+        // buiten de callback, dan bleef er een nul staan zodra de observer nooit
+        // afgaat — en dan toont de pagina een getal dat niet klopt.
+        setValue(0);
         const duration = 1600;
         let t0 = 0;
         const frame = (t: number) => {

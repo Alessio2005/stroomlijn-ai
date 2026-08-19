@@ -1,61 +1,106 @@
 ---
 title: Website
-status: draft
+status: active
 owner: founder
-last_updated: 2026-08-11
+last_updated: 2026-08-19
 source_of_truth: true
 ---
 
 # Website
 
-**Built, never deployed.** Seven Dutch pages in `stroomlijn-website/`:
-`index`, `diensten`, `aanpak`, `hoe-het-werkt`, `cases`, `over-ons`, `contact`.
+**Gebouwd, niet uitgerold.** Eén React + Vite-project in `stroomlijn-website/`,
+geprerenderd naar statische HTML. Er is nog geen DNS en geen hosting: `dist/`
+draait op elke statische host, en `server/index.js` serveert hem lokaal met de
+juiste statuscodes.
 
-## Must be corrected before deployment
+De volledige verantwoording van de samenvoeging — bugtabel, metingen vooraf en
+achteraf, claimtabel en de openstaande punten — staat in
+[website_merge_report.md](../00_meta/website_merge_report.md).
 
-These are not stylistic notes. Several are claims that cannot be substantiated
-([HIGH-02](../00_meta/audit.md), [HIGH-04](../00_meta/audit.md)).
-
-| Page | Problem | Action |
-|---|---|---|
-| `aanpak.html` | "AVG & EU AI Act: geregeld" | **Remove.** No DPIA, no DPA, no privacy policy, no legal entity |
-| `index.html` | "Errors down 90%+" | **Remove.** Zero customers, no measurement |
-| `index.html` | "5–20 hours per week saved" | **Remove or qualify** as an illustrative estimate |
-| `cases.html` | Three "cases" with hours and euros | **Relabel as illustrative examples.** They describe customers that do not exist |
-| all | "First automation running within 30 days" | **Qualify.** Full historical reconciliation takes weeks (SRC-007) |
-| all | Positioning is generic SME automation | **Rewrite** for the Shopify+Mollie+Exact wedge (DEC-001) |
-| — | No privacy policy | **Add** — legally required |
-| — | No terms | **Add** |
-| — | No subprocessor list | **Add** |
-
-## Structure for the wedge
-
-The current site sells a generic automation service. It should sell one thing.
-
-```
-Home            The problem: your Mollie payouts don't tie out to your Shopify orders
-How it works    Connect three systems → match → exceptions → approve → booked
-Exceptions      The differentiator, shown concretely with a real payout example
-Pricing         Three plans, honest about the implementation fee and timeline
-Security        RLS, encryption, EU hosting, audit trail — this buyer cares
-About           Who is behind it
-Contact         Book a conversation
+```bash
+cd stroomlijn-website
+npm ci && npm run build     # beeldpijplijn, bundel, prerender
+npm run preview             # http://localhost:3000
 ```
 
-Drop: `cases` (until real ones exist) and `diensten` (agency framing).
+## Wat de site verkoopt
 
-## What sells to this buyer
+De reconciliatiewig, niet generieke SME-automatisering ([DEC-001](../00_meta/decisions.md)).
+De as van de site is de **uitzondering**: een uitbetaling die niet sluit,
+uitgesplitst tot op de cent, met de waarschijnlijke oorzaak erbij. Dat voorbeeld
+staat op `/uitzonderingen` en gebruikt de cijfers die eerder in dit document
+stonden — uitbetaling #12842, €47,31 onverklaard over 43 betalingen, €181,22
+transactiekosten, 2 terugbetalingen.
 
-A **screenshot of a real exception**. "Payout #12842 does not balance — €47.31
-unaccounted across 43 payments, €181.22 fees and 2 refunds. Here is what we think
-happened."
+De merknaam is **Stroomlijn**, zonder "AI": [messaging.md](messaging.md) is er
+duidelijk over dat deze koper geen AI naast zijn grootboek wil. Domein
+`stroomlijn.ai`, adres `info@stroomlijn.ai`.
 
-That is more persuasive than any claim, because the buyer recognises it
-immediately as the thing that ruins their Friday afternoon.
+## Routes
 
-## Priority
+| Route | Doel |
+|---|---|
+| `/` | Het probleem, het model, het bewijs, de uitzondering |
+| `/hoe-het-werkt` | Koppelen → normaliseren → afletteren → goedkeuren |
+| `/uitzonderingen` | De differentiator, één uitgewerkt voorbeeld |
+| `/integraties` | Per koppeling: gebouwd, in aanbouw of gepland |
+| `/prijzen` | De plannen uit [pricing_strategy.md](../02_strategy/pricing_strategy.md) §4 |
+| `/beveiliging` | Wat de code doet — geen certificeringen |
+| `/over-ons` | Wie erachter zit, en wat er nog niet is |
+| `/contact` | Eén gesprek, via een `mailto:`-overdracht |
+| `/privacy`, `/voorwaarden`, `/subverwerkers` | Juridisch, eerlijk over de status |
+| 404 | Nederlands, in de eigen vormtaal, échte HTTP 404 |
 
-**Low, until there is something to sell.** The site is a landing page for
-conversations the founder starts, not a lead engine — the market is a few hundred
-businesses ([go_to_market.md](../02_strategy/go_to_market.md)). Fix the false
-claims, publish something honest and minimal, then go and talk to people.
+Elke route heeft een eigen `<title>`, `meta description` en canonical in de
+**geprerenderde** HTML — dus ook met JavaScript uit. `sitemap.xml`, `robots.txt`
+en de 301's komen uit dezelfde routetabel als de router, zodat ze niet uit elkaar
+kunnen lopen.
+
+Oude adressen (`diensten.html`, `aanpak.html`, `cases.html`, `/product`,
+`/accountants`, `/inloggen`, `/aanmelden`) geven 301 naar hun opvolger.
+
+## De regels waar de copy aan vastzit
+
+Deze golden voor de herschrijving en gelden voor elke wijziging erna.
+
+1. **Geen ongekwalificeerd percentage, urenaantal of eurobesparing.** Verschijnt
+   er een getal, dan onderbouwt `sources.md` of de code het, óf de pagina zegt
+   van wie het is en wat het meet.
+2. **Een productafbeelding heet een voorbeeld.** Elk paneel draagt zichtbaar
+   "Voorbeeldweergave" en zegt in zijn `aria-label` dat de bedragen een
+   illustratie zijn. Er zijn nul klanten; een cijfer beschrijft dus nooit een
+   behaald resultaat.
+3. **"Volledig automatisch" is bewust fout.** Het argument van het product is dat
+   een mens de uitzonderingen goedkeurt. Dat staat er ook zo.
+4. **Niet openen met AI.** Het woord komt één keer voor, in een feitelijke zin
+   over wat er níet door AI wordt beslist ([DEC-004](../00_meta/decisions.md)).
+5. **Compliance blijft gedrag.** Beschrijf wat het product doet — rolgebaseerde
+   toegang, audittrail, goedkeuring vooraf — nooit een status die niet verdiend
+   is. Geen ISO, geen "AVG-proof", geen SOC 2.
+6. **Prijzen staan alleen op `/prijzen`**, komen uit `pricing_strategy.md` §4, en
+   de pagina zegt erbij dat het hypotheses zijn. Een lint-regel faalt op een
+   bedrag elders in de broncode.
+
+## Wat er is nagelaten, en waarom
+
+- **Geen cases.** Er zijn geen klanten. De "cases" van de vorige site
+  beschreven bedrijven die niet bestaan ([MED-08](../00_meta/audit.md)).
+- **Geen accountantsportefeuille.** `pricing_strategy.md` §3 model D stelt vast
+  dat die gedelegeerde cross-tenant toegang vraagt die **niet in het product
+  bestaat**. De route is verwijderd in plaats van herschreven.
+- **Geen klantportaal.** `/inloggen` en `/aanmelden` toonden een inlogkaart die
+  nergens heen ging. Verwijderd tot er een portaal is.
+- **Geen analytics en geen cookiebanner.** Er worden geen cookies gezet en er is
+  geen bezoekersstatistiek, dus er valt niets te melden. Nul verzoeken naar een
+  derde partij op elke route; de lettertypen staan op de eigen server.
+- **Geen contactformulier dat verstuurt.** Er is geen server. De knop opent het
+  e-mailprogramma van de bezoeker en heet ook zo. Een succesmelding verschijnt
+  alleen na iets dat werkelijk gelukt is.
+
+## Prioriteit
+
+**Laag, tot er iets te verkopen is.** De site is een landingsplek voor gesprekken
+die de oprichter zelf begint, geen leadmachine: de markt is een paar honderd
+bedrijven ([go_to_market.md](../02_strategy/go_to_market.md)). De valse claims
+zijn weg en er staat iets eerlijks — de volgende stap is praten met mensen, niet
+de site verder polijsten.
