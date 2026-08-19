@@ -314,13 +314,18 @@ geen pakket (W-25).
 tachtig regels die 301's en een echte 404 moet geven. Dat is minder code dan de
 afhankelijkheid die het zou oplossen.
 
-**9. Producttermen die Engels blijven.** Vier, allemaal omdat de Nederlandse
+**9. Producttermen die Engels blijven.** Vijf, allemaal omdat de Nederlandse
 vertaling in dit vakgebied niet gangbaar is: **Shopify**, **Mollie**,
-**Exact Online**, **bol.com** (merknamen) en **chargeback** (in de lijst met
+**Exact Online** en **bol.com** (merknamen) en **chargeback** (in de lijst met
 soorten verschil; "terugvordering" wordt door boekhouders niet gebruikt). Verder
 is alles Nederlands, inclusief wat versie B als producttaal presenteerde
 ("reconciliation" → afletteren, "exceptions" → uitzonderingen, "settlement" →
-uitbetaling).
+uitbetaling, "Good morning" → verwijderd met het paneel).
+
+**11. Het woord "AI" komt precies één keer voor.** §4 regel 4 staat één
+vermelding toe, in een feitelijke zin over wat er *niet* door AI wordt beslist.
+Dat is de zin op `/beveiliging`; overal elders staat "taalmodel". Geteld:
+`grep -roh "AI" client/src/pages/` geeft 1.
 
 **10. De teller telt 21, niet een percentage.** Er moest een teller komen (§2),
 maar elk getal dat een resultaat beschrijft is verboden (§4 regel 1). 21 is het

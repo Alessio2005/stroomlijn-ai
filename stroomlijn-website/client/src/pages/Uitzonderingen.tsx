@@ -40,8 +40,9 @@ const faq = [
       <>
         Nee. Het rekenwerk en de matching zijn gewone, deterministische code:
         dezelfde invoer geeft altijd dezelfde uitkomst, en die is na te rekenen.
-        AI mag hoogstens een toelichting in gewone taal schrijven bij iets dat al
-        besloten is. Een bedrag, een btw-tarief of een boeking komt er nooit uit.
+        Een taalmodel mag hoogstens een toelichting in gewone taal schrijven bij
+        iets dat al besloten is. Een bedrag, een btw-tarief of een boeking komt er
+        nooit uit.
       </>
     ),
   },

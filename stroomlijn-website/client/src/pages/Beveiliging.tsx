@@ -74,7 +74,7 @@ export default function Beveiliging() {
       <section className="section section--ink">
         <div className="shell split">
           <div className="light-copy">
-            <span className="eyebrow">Over AI</span>
+            <span className="eyebrow">Over taalmodellen</span>
             <h2>Geen model beslist over een bedrag.</h2>
             <p>
               Het afletteren, het rekenen en de matching zijn gewone
