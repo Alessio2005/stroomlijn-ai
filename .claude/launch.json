@@ -2,28 +2,11 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "stroomlijn-api",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d stroomlijn-platform && set PATH=C:\\Program Files\\nodejs;%PATH% && npm run dev:server"
-      ],
-      "port": 4000
-    },
-    {
-      "name": "stroomlijn-web",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "cd /d stroomlijn-platform && set PATH=C:\\Program Files\\nodejs;%PATH% && npm run dev:web"
-      ],
+      "name": "stroomlijn-website",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server/index.js"],
+      "cwd": "stroomlijn-website",
       "port": 3000
-    },
-    {
-      "name": "stroomlijn-site",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8123", "--directory", "stroomlijn-website"],
-      "port": 8123
     }
   ]
 }

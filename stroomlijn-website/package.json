@@ -1,0 +1,40 @@
+{
+  "name": "stroomlijn-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "Marketingsite van Stroomlijn. Staat los van stroomlijn-platform en deelt er geen code mee.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "images": "node scripts/build-images.mjs",
+    "dev": "npm run images && vite",
+    "build": "npm run images && vite build && node scripts/prerender.mjs",
+    "preview": "node server/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit && node scripts/lint.mjs",
+    "format": "prettier --write \"client/**/*.{ts,tsx,css}\" \"scripts/**/*.mjs\"",
+    "check:budget": "node scripts/check-budget.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
+    "wouter": "^3.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.7.0",
+    "@types/react": "^19.2.1",
+    "@types/react-dom": "^19.2.1",
+    "@vitejs/plugin-react": "^5.0.4",
+    "prettier": "^3.6.2",
+    "sharp": "^0.34.4",
+    "typescript": "^5.6.3",
+    "vite": "^7.1.7"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "sharp@0.34.5": true
+  }
+}

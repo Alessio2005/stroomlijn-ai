@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Afgeleide beeldvarianten: gegenereerd door scripts/build-images.mjs uit
+# assets/img/*.jpg. Bron staat in versiebeheer, output niet.
+client/public/img/
+*.local
+.DS_Store
