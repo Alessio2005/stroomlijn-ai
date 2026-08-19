@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- W-09: geen maximum-scale. Knijpzoomen blokkeren is een WCAG 1.4.4-fout. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      Zet `.js` vóór de eerste paint. Alles wat pas door JavaScript zichtbaar
+      wordt gemaakt hangt in de CSS achter deze klasse, zodat een geblokkeerd
+      of mislukt script tekst nooit verbergt (§6 regel 4).
+    -->
+    <script>document.documentElement.classList.add("js");</script>
+    <!--prerender:head-->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/manrope-latin.woff2"
+      crossorigin />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/dm-sans-latin.woff2"
+      crossorigin />
+  </head>
+  <body>
+    <div id="root"><!--prerender:app--></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,2662 @@
+/**
+ * Black Current — grafietvlakken, Current Silver-detail, warme papierzones en
+ * ragfijne lijnen die gecontroleerde stroom suggereren.
+ *
+ * Manrope draagt navigatie, labels en functionele copy; DM Sans de lopende
+ * tekst. Geen afgeronde-SaaS-behandeling.
+ *
+ * Tailwind is hier weg. De site gebruikte nul utility-klassen buiten de
+ * verwijderde shadcn-map, en het pakket was 84 kB van de 112 kB CSS (W-12).
+ */
+
+@import "./refinements.css";
+
+/* ------------------------------------------------------------------ */
+/* Lettertypen — zelf gehost, geen verbinding met een derde (W-19)      */
+/* ------------------------------------------------------------------ */
+
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tokens                                                              */
+/* ------------------------------------------------------------------ */
+
+:root {
+  /* §5.2 — #070808 had relatieve luminantie 0,0024: bijna puur zwart, en
+     daardoor een vlak dat geen verloop kan dragen zonder te banden. Grafiet
+     leest nog steeds donker maar houdt gradatie vast. */
+  --ink: #101113;
+  --ink-2: #16181a;
+  /* Eén bewust moment échte diepte: de afsluitende CTA. */
+  --ink-deep: #0a0b0c;
+  --paper: #f5f4f0;
+  --paper-2: #ecebe6;
+  --silver: #e7e7e3;
+
+  /* §5.5 — de eyebrow stond op #a4a6a3 op papier: 2,23:1. Dit is de
+     meest herhaalde tekst van de site en dus de belangrijkste reparatie. */
+  --eyebrow-on-paper: #5b5e59;
+  --eyebrow-on-ink: #b9bbb7;
+  --muted-on-paper: #5d605b;
+  --muted-on-ink: #b4b6b2;
+  --micro-on-paper: #55584f;
+
+  --line: rgba(231, 231, 227, 0.16);
+  --line-strong: rgba(231, 231, 227, 0.34);
+  --paper-line: #d7d7d1;
+  --green: #3f6b57;
+  --green-soft: #7ba993;
+  --coral: #9e564b;
+
+  --focus: #7fa894;
+  --radius: 4px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Basis                                                               */
+/* ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* W-23 — versie B had dit onvoorwaardelijk; versie A zette het achter een
+     media query (site.css:41). Dat laatste is juist. */
+  scroll-behavior: auto;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--silver);
+  font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+img,
+svg,
+picture,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+dl,
+dd {
+  margin-top: 0;
+}
+
+h1,
+h2,
+h3,
+.brand,
+.button,
+.eyebrow,
+.micro-brand {
+  font-family: "Manrope", system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.9rem, 6.1vw, 6.6rem);
+  font-weight: 600;
+}
+
+h2 {
+  font-size: clamp(2.1rem, 4.2vw, 4.3rem);
+  font-weight: 600;
+}
+
+h3 {
+  font-weight: 600;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: #d4d4d0;
+  color: #101012;
+}
+
+/* §5.6 — versie A had een globale ring (site.css:60), versie B geen enkele.
+   Deze is zichtbaar op papier én op grafiet. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.section--paper :focus-visible,
+.contact-hero :focus-visible,
+.page-hero--paper :focus-visible {
+  outline-color: #2f5f49;
+}
+
+.skip-link {
+  position: fixed;
+  top: -70px;
+  left: 16px;
+  z-index: 999;
+  background: var(--silver);
+  color: var(--ink);
+  padding: 11px 18px;
+  font: 600 13px "Manrope", sans-serif;
+  transition: top 0.2s var(--ease-out);
+}
+
+.skip-link:focus {
+  top: 14px;
+}
+
+.shell {
+  width: min(1240px, calc(100% - 56px));
+  margin-inline: auto;
+}
+
+/* ------------------------------------------------------------------ */
+/* Onthullen — rusttoestand is zichtbaar (§6 regel 4)                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Alles wat pas zichtbaar wordt doordat JavaScript een klasse zet, hangt achter
+ * `.js` — een klasse die een piepklein inline-script in <head> zet.
+ *
+ * Zonder die schakelaar zou een mislukt of geblokkeerd script de tekst
+ * onzichtbaar laten: `opacity: 0` staat er dan wel, maar `.is-in` komt nooit.
+ * De rusttoestand is dus zichtbaar, en JavaScript kiest voor de animatie —
+ * niet andersom (§6 regel 4).
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-reveal] {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 0.62s var(--ease-out) var(--d, 0ms),
+      transform 0.62s var(--ease-out) var(--d, 0ms);
+  }
+
+  .js [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Beeld                                                               */
+/* ------------------------------------------------------------------ */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.backdrop picture,
+.backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center right;
+}
+
+/* §7.2 stap 3 — de zware overlay van versie B bestond om een ontbrekend beeld
+   te verbergen. Het beeld is nu opgehaald én lichter gegradeerd, dus de sluier
+   mag veel dunner. */
+.backdrop__veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--ink) 0%,
+    color-mix(in srgb, var(--ink) 82%, transparent) 34%,
+    color-mix(in srgb, var(--ink) 30%, transparent) 72%,
+    color-mix(in srgb, var(--ink) 58%, transparent) 100%
+  );
+}
+
+.backdrop--quiet .backdrop__veil {
+  background: linear-gradient(
+    180deg,
+    var(--ink) 0%,
+    color-mix(in srgb, var(--ink) 70%, transparent) 45%,
+    var(--ink) 100%
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Kop                                                                 */
+/* ------------------------------------------------------------------ */
+
+.site-header {
+  height: 80px;
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 50;
+  color: var(--silver);
+  border-bottom: 1px solid transparent;
+  transition:
+    background 0.22s var(--ease-out),
+    border-color 0.22s var(--ease-out);
+}
+
+.site-header--solid {
+  background: color-mix(in srgb, var(--ink) 92%, transparent);
+  backdrop-filter: blur(18px);
+  border-color: var(--line);
+}
+
+.header-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.075em;
+}
+
+.brand-mark {
+  color: var(--silver);
+  flex: none;
+}
+
+.desktop-nav {
+  display: flex;
+  gap: 26px;
+  margin-left: auto;
+  margin-right: 34px;
+}
+
+.desktop-nav a {
+  font: 600 12px "Manrope", sans-serif;
+  color: #b7b9b5;
+  padding: 4px 0;
+  border-bottom: 1px solid transparent;
+  transition:
+    color 0.18s,
+    border-color 0.18s;
+}
+
+.desktop-nav a:hover {
+  color: var(--silver);
+}
+
+.desktop-nav a[aria-current="page"] {
+  color: var(--silver);
+  border-bottom-color: var(--line-strong);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.header-cta,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid transparent;
+  font: 600 12px "Manrope", sans-serif;
+  letter-spacing: -0.015em;
+  transition:
+    transform 0.16s var(--ease-out),
+    background 0.18s,
+    border-color 0.18s,
+    color 0.18s;
+}
+
+.header-cta {
+  background: var(--silver);
+  color: var(--ink);
+  height: 36px;
+  padding: 0 14px;
+}
+
+.header-cta:hover,
+.button--light:hover {
+  background: #fff;
+}
+
+.button:active,
+.header-cta:active {
+  transform: scale(0.97);
+}
+
+.button {
+  height: 45px;
+  padding: 0 18px;
+}
+
+.button--light {
+  background: var(--silver);
+  color: var(--ink);
+}
+
+.button--dark {
+  background: var(--ink);
+  color: var(--silver);
+}
+
+.button--dark:hover {
+  background: var(--ink-2);
+}
+
+.button--quiet {
+  border-color: #c9c9c3;
+  color: #41423f;
+  background: transparent;
+}
+
+/* Knoppen binnen een voorbeeldweergave zijn géén knoppen: ze horen bij het
+   plaatje. Ze staan als <span> in de DOM en zijn niet focusbaar. */
+.button--static {
+  cursor: default;
+}
+
+.quiet-link {
+  font: 600 12px "Manrope", sans-serif;
+  color: #babcb8;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.quiet-link:hover {
+  color: var(--silver);
+}
+
+.menu-toggle {
+  display: none;
+  background: transparent;
+  border: 0;
+  color: var(--silver);
+  padding: 4px;
+}
+
+.mobile-nav {
+  background: color-mix(in srgb, var(--ink) 98%, transparent);
+  border-bottom: 1px solid var(--line);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+}
+
+.mobile-nav-inner {
+  padding: 22px 0 27px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mobile-nav-inner > a {
+  padding: 12px 0;
+  font: 600 24px "Manrope", sans-serif;
+  letter-spacing: -0.05em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mobile-nav-inner > a[aria-current="page"] {
+  color: var(--silver);
+}
+
+.mobile-nav-utility {
+  display: flex;
+  gap: 20px;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 18px;
+  font-size: 13px;
+  color: #b0b2ae;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero                                                                */
+/* ------------------------------------------------------------------ */
+
+.home-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--ink);
+  padding-top: 80px;
+}
+
+.home-hero__grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1.02fr 0.98fr;
+  align-items: center;
+  min-height: 640px;
+  gap: 55px;
+  padding: 82px 0 64px;
+}
+
+.hero-copy {
+  max-width: 650px;
+  will-change: transform, opacity;
+}
+
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.145em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--eyebrow-on-ink);
+  display: inline-block;
+  margin-bottom: 20px;
+}
+
+.section--paper .eyebrow,
+.page-hero--paper .eyebrow,
+.contact-hero .eyebrow {
+  color: var(--eyebrow-on-paper);
+}
+
+.hero-copy h1 {
+  margin-bottom: 24px;
+}
+
+.hero-copy h1 em {
+  font-style: normal;
+  color: #a9c3b4;
+}
+
+.hero-copy p,
+.page-hero p,
+.light-copy p,
+.closing-cta p {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--muted-on-ink);
+  max-width: 54ch;
+  margin-bottom: 30px;
+}
+
+.page-hero--paper p {
+  color: var(--muted-on-paper);
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.hero-product {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .js .hero-product {
+    animation: heroRise 0.9s 0.15s var(--ease-out) both;
+  }
+}
+
+@keyframes heroRise {
+  from {
+    opacity: 0;
+    transform: translateY(38px);
+  }
+}
+
+.provider-band {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid var(--line);
+  padding: 20px 0 26px;
+}
+
+.provider-band > .shell > span {
+  font: 700 10px "Manrope", sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--eyebrow-on-ink);
+}
+
+.provider-band__text p {
+  font-size: 13px;
+  color: #b0b2ae;
+  margin: 14px 0 0;
+}
+
+.provider-band__text a {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+/* ------------------------------------------------------------------ */
+/* Marquee — site.css:290                                              */
+/* ------------------------------------------------------------------ */
+
+.marquee {
+  position: relative;
+  padding: 16px 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.marquee-track {
+  display: inline-flex;
+  gap: 48px;
+  padding-right: 48px;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marquee-track {
+    animation: marq 38s linear infinite;
+  }
+}
+
+@keyframes marq {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee span {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  font: 600 15px "Manrope", sans-serif;
+  letter-spacing: -0.04em;
+  color: #c3c5c1;
+}
+
+.marquee i {
+  width: 5px;
+  height: 5px;
+  background: #7d807c;
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Secties                                                             */
+/* ------------------------------------------------------------------ */
+
+.section {
+  position: relative;
+  padding: clamp(80px, 10vw, 148px) 0;
+  overflow: hidden;
+}
+
+.section--paper {
+  background: var(--paper);
+  color: #161716;
+}
+
+.section--ink {
+  background: var(--ink);
+  color: var(--silver);
+}
+
+.section-lead {
+  font-size: 18px;
+  line-height: 1.58;
+  color: var(--muted-on-paper);
+  max-width: 52ch;
+}
+
+.section--ink .section-lead {
+  color: var(--muted-on-ink);
+}
+
+.section-heading {
+  position: relative;
+  z-index: 1;
+  max-width: 735px;
+  margin-bottom: 62px;
+}
+
+.section-heading h2 {
+  margin-bottom: 16px;
+}
+
+.section-heading--narrow {
+  max-width: 620px;
+}
+
+.section-heading--light h2 {
+  color: var(--silver);
+}
+
+.problem-grid,
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(50px, 9vw, 140px);
+  align-items: center;
+}
+
+.split--wide {
+  grid-template-columns: 0.86fr 1.14fr;
+  align-items: start;
+}
+
+.problem-grid h2 {
+  max-width: 14ch;
+  margin-bottom: 0;
+}
+
+.fragment-flow {
+  height: 140px;
+  margin-top: clamp(52px, 8vw, 96px);
+  border-top: 1px solid var(--paper-line);
+  border-bottom: 1px solid var(--paper-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #4a4c47;
+  font: 600 13px "Manrope", sans-serif;
+}
+
+.fragment-flow i {
+  height: 1px;
+  background: #bcbcb5;
+  flex: 1;
+  margin: 0 15px;
+  position: relative;
+}
+
+.fragment-flow i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  background: #75776f;
+  border-radius: 50%;
+}
+
+.light-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.light-copy h2 {
+  color: var(--silver);
+  margin-bottom: 20px;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #2c2e2a;
+  font: 600 12px "Manrope", sans-serif;
+  margin-top: 24px;
+  border-bottom: 1px solid #b9b9b2;
+  padding-bottom: 2px;
+}
+
+.text-link--light {
+  color: var(--silver);
+  border-bottom-color: var(--line-strong);
+}
+
+.honest-note {
+  max-width: 720px;
+}
+
+.honest-note h2 {
+  margin-bottom: 18px;
+}
+
+.honest-note .button {
+  margin-top: 28px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Zoomtoneel — site.css:352                                           */
+/* ------------------------------------------------------------------ */
+
+.zoom-section {
+  padding: 0;
+}
+
+.zoom-wrap {
+  position: relative;
+  height: 300vh;
+}
+
+.zoom-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  overflow: clip;
+}
+
+.zoom-head {
+  text-align: center;
+  max-width: 40ch;
+}
+
+.zoom-head h2 {
+  color: var(--silver);
+  font-size: clamp(1.7rem, 3.1vw, 2.9rem);
+}
+
+.zoom-obj {
+  width: min(620px, 92vw);
+  will-change: transform;
+  transform: scale(var(--zs, 1)) translateY(var(--zy, 0px));
+}
+
+.zoom-caption {
+  position: relative;
+  min-height: 62px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 0 20px;
+  width: min(640px, 92vw);
+}
+
+.zoom-caption p {
+  grid-area: 1 / 1;
+  font-size: 15px;
+  color: var(--muted-on-ink);
+  margin: 0;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.35s var(--ease-out),
+    transform 0.35s var(--ease-out);
+}
+
+.zoom-caption p.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Kinetische typografie — site.css: .scrolly-words                    */
+/* ------------------------------------------------------------------ */
+
+.statement-section {
+  padding: 0;
+  background: var(--paper);
+}
+
+.kinetic-wrap {
+  position: relative;
+  height: 210vh;
+}
+
+.kinetic-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 0 28px;
+}
+
+.kinetic-words {
+  font: 600 clamp(1.8rem, 4.2vw, 3.5rem) "Manrope", sans-serif;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+  max-width: 20ch;
+  text-align: center;
+  margin: 0;
+}
+
+.kinetic-words .w {
+  color: #161716;
+}
+
+.js .kinetic-words .w {
+  opacity: 0.16;
+  transition: opacity 0.28s linear;
+}
+
+.kinetic-words .w.is-lit {
+  opacity: 1;
+}
+
+.kinetic-words .w--accent.is-lit {
+  color: #33604b;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tijdlijn — site.js:231                                              */
+/* ------------------------------------------------------------------ */
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 54px;
+  position: relative;
+  border-top: 1px solid var(--paper-line);
+}
+
+.timeline::before,
+.timeline::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.timeline::before {
+  background: var(--paper-line);
+}
+
+.timeline::after {
+  background: #33604b;
+  transform-origin: top;
+  transform: scaleY(var(--tp, 1));
+  transition: transform 0.12s linear;
+}
+
+.tl-item {
+  position: relative;
+  padding: 34px 0 34px;
+  border-bottom: 1px solid var(--paper-line);
+  display: grid;
+  grid-template-columns: 78px 1fr 1.35fr;
+  gap: 22px;
+  align-items: baseline;
+}
+
+.tl-mark {
+  position: absolute;
+  left: -43px;
+  top: 44px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid #a8aaa3;
+  transition:
+    background 0.3s,
+    border-color 0.3s;
+}
+
+.tl-item.is-on .tl-mark {
+  background: #33604b;
+  border-color: #33604b;
+}
+
+.tl-number {
+  font: 600 12px "Manrope", sans-serif;
+  color: var(--micro-on-paper);
+  letter-spacing: 0.08em;
+}
+
+.tl-item h3 {
+  font-size: 24px;
+  margin: 0;
+}
+
+.tl-item p {
+  font-size: 14px;
+  color: var(--muted-on-paper);
+  margin: 0;
+  max-width: 52ch;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .js .tl-item {
+    opacity: 0.42;
+    transition: opacity 0.4s var(--ease-out);
+  }
+
+  .js .tl-item.is-on {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Systeemstroom                                                       */
+/* ------------------------------------------------------------------ */
+
+.system-flow-figure {
+  margin: 0;
+}
+
+.system-flow {
+  position: relative;
+  z-index: 1;
+  max-width: 1010px;
+  margin: 0 auto;
+  min-height: 320px;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1fr;
+  align-items: center;
+  gap: 22px;
+}
+
+.system-flow__sources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.source-node {
+  border: 1px solid var(--paper-line);
+  color: #34362f;
+  font: 600 13px "Manrope", sans-serif;
+  padding: 11px 14px;
+  max-width: 210px;
+  background: #fff;
+}
+
+.source-node--1 {
+  margin-left: 32px;
+}
+
+.source-node--2 {
+  margin-left: 14px;
+}
+
+.source-node--planned {
+  color: #6a6c65;
+  background: transparent;
+  border-style: dashed;
+}
+
+.source-node em {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  display: block;
+  margin-top: 3px;
+  color: #7a7c74;
+}
+
+.flow-lines {
+  position: absolute;
+  left: 22%;
+  right: 44%;
+  height: 170px;
+  top: 74px;
+  display: flex;
+  justify-content: space-around;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.flow-lines i {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(60, 62, 58, 0.12), #6d6f68);
+  transform-origin: left;
+}
+
+.flow-lines i:nth-child(1) {
+  transform: translateY(10px) rotate(12deg);
+}
+
+.flow-lines i:nth-child(3) {
+  transform: translateY(-10px) rotate(-12deg);
+}
+
+.system-flow__core {
+  position: relative;
+  z-index: 1;
+  border: 1px solid #2d2f2b;
+  background: var(--ink);
+  color: var(--silver);
+  padding: 26px 26px 22px;
+  min-height: 166px;
+}
+
+.system-flow__core .kicker {
+  display: block;
+  color: var(--eyebrow-on-ink);
+  text-transform: uppercase;
+  font: 700 9px "Manrope", sans-serif;
+  letter-spacing: 0.14em;
+  margin-bottom: 18px;
+}
+
+.system-flow__core > b {
+  font: 600 24px "Manrope", sans-serif;
+  letter-spacing: -0.075em;
+}
+
+.system-flow__core > div {
+  display: flex;
+  gap: 13px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+.system-flow__core > div span {
+  font: 500 10px "Manrope", sans-serif;
+  color: #c6c8c4;
+}
+
+.system-flow__out {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font: 600 14px "Manrope", sans-serif;
+  color: #2c2e29;
+}
+
+.out-line {
+  width: 66px;
+  height: 1px;
+  background: #6d6f68;
+}
+
+.system-flow-figure figcaption {
+  margin-top: 32px;
+  font-size: 14px;
+  color: var(--muted-on-paper);
+  max-width: 62ch;
+}
+
+.section--ink .system-flow-figure figcaption {
+  color: var(--muted-on-ink);
+}
+
+/* ------------------------------------------------------------------ */
+/* Productpanelen                                                      */
+/* ------------------------------------------------------------------ */
+
+/* §5.2 — een paneel krijgt een oppervlak dat één stap lichter is dan het vlak
+   erachter, zodat het als paneel leest. */
+.panel {
+  background: #f7f7f4;
+  color: #171817;
+  border: 1px solid #d3d3cc;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.22);
+  min-width: 0;
+}
+
+.ledger-topbar,
+.exception-topbar {
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid #dfdfda;
+  color: #5f625c;
+  font: 500 10px "Manrope", sans-serif;
+}
+
+.micro-brand {
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  color: #262724;
+}
+
+.ledger-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Elk paneel is een voorbeeld en zegt dat zelf (W-03). */
+.example-tag {
+  margin-left: auto;
+  font: 700 8px "Manrope", sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4f524c;
+  border: 1px solid #c4c4bd;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.ledger-main {
+  padding: 26px 28px 18px;
+}
+
+.ledger-heading,
+.exception-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.eyebrow-dark {
+  font: 700 9px "Manrope", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: #64665f;
+}
+
+/* Was een <h3>. Een voorbeeldpaneel hoort geen koppen in de documentstructuur
+   te zetten: een schermlezer die op koppen navigeert kreeg "€12.842,16" als
+   kopje te horen. Zelfde vormgeving, geen outline-vermelding (§10). */
+.panel-figure {
+  font-family: "Manrope", sans-serif;
+  font-weight: 600;
+  font-size: 25px;
+  margin: 7px 0 1px;
+  letter-spacing: -0.055em;
+  line-height: 1.04;
+}
+
+.panel-figure--text {
+  font-size: 21px;
+}
+
+.ledger-heading p {
+  font-size: 11px;
+  color: #64665f;
+  margin-bottom: 0;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 8px;
+  text-transform: uppercase;
+  font: 700 8px "Manrope", sans-serif;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  flex: none;
+  align-self: flex-start;
+}
+
+.status--success {
+  color: #2f5b48;
+  background: #dfeae4;
+}
+
+.status--alert {
+  color: #8a4739;
+  background: #f2ded7;
+}
+
+.ledger-breakdown {
+  margin-top: 22px;
+  border-top: 1px solid #dfdfda;
+}
+
+.ledger-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #e3e3df;
+  font-size: 12px;
+  color: #55574f;
+}
+
+.ledger-breakdown b {
+  font: 600 12px "Manrope", sans-serif;
+  color: #272824;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-emphasis {
+  padding-top: 12px;
+  color: #20211e;
+}
+
+.ledger-emphasis b {
+  font-size: 13px;
+}
+
+.ledger-foot {
+  font: 500 10px "Manrope", sans-serif;
+  color: #5f6159;
+  margin-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.check-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: #d7e7df;
+  color: #2f5b48;
+  vertical-align: -3px;
+}
+
+.exception-panel {
+  position: relative;
+  z-index: 1;
+  max-width: 480px;
+  width: 100%;
+}
+
+.exception-body {
+  padding: 24px 26px 20px;
+}
+
+.exception-amount {
+  border-top: 1px solid #ddddda;
+  border-bottom: 1px solid #ddddda;
+  padding: 18px 0 16px;
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.exception-amount span {
+  font-size: 11px;
+  color: #5b5d56;
+}
+
+.exception-amount strong {
+  font: 600 30px "Manrope", sans-serif;
+  letter-spacing: -0.07em;
+  font-variant-numeric: tabular-nums;
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+}
+
+.exception-amount small {
+  grid-column: 1;
+  font-size: 10px;
+  color: #6d6f68;
+  margin-top: 4px;
+  max-width: 30ch;
+}
+
+.cause-list {
+  padding: 16px 0 12px;
+}
+
+.cause-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+  font: 700 9px "Manrope", sans-serif;
+  text-transform: uppercase;
+  color: #55584f;
+  letter-spacing: 0.12em;
+}
+
+.cause-toggle svg {
+  transition: transform 0.22s var(--ease-out);
+}
+
+.cause-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.cause-items > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+  border-top: 1px solid #e7e7e2;
+  font-size: 12px;
+}
+
+.cause-items > div span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cause-items b {
+  font: 600 12px "Manrope", sans-serif;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.cause-mark {
+  font: 700 8px "Manrope", sans-serif;
+  color: #6d6f68;
+  font-style: normal;
+  flex: none;
+}
+
+.cause-note {
+  font-size: 11px;
+  color: #5b5d56;
+  border-top: 1px solid #e7e7e2;
+  padding-top: 11px;
+  margin: 4px 0 0;
+}
+
+.exception-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.exception-actions .button {
+  height: 38px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cijfers en lijsten                                                  */
+/* ------------------------------------------------------------------ */
+
+.human-grid {
+  display: grid;
+  grid-template-columns: 0.72fr 1.6fr;
+  gap: clamp(40px, 7vw, 90px);
+  align-items: center;
+}
+
+.human-stat {
+  border-left: 1px solid var(--paper-line);
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.human-stat strong {
+  font: 600 clamp(2.6rem, 4.2vw, 4.6rem) "Manrope", sans-serif;
+  letter-spacing: -0.085em;
+  line-height: 0.9;
+}
+
+.human-stat span {
+  font-size: 12px;
+  color: var(--muted-on-paper);
+  margin-top: 10px;
+  max-width: 26ch;
+}
+
+.figure-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-top: 40px;
+  border-top: 1px solid var(--paper-line);
+  padding-top: 22px;
+}
+
+.figure-cell strong {
+  display: block;
+  font: 600 clamp(1.5rem, 2.4vw, 2.1rem) "Manrope", sans-serif;
+  letter-spacing: -0.07em;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-cell span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-on-paper);
+  margin-top: 7px;
+}
+
+.quad-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 30px;
+}
+
+.quad-grid > div {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.quad-grid span {
+  font: 600 12px "Manrope", sans-serif;
+  color: var(--eyebrow-on-ink);
+}
+
+.quad-grid h3 {
+  font-size: 20px;
+  margin: 36px 0 11px;
+  color: var(--silver);
+}
+
+.quad-grid p {
+  font-size: 13px;
+  color: var(--muted-on-ink);
+  margin: 0;
+}
+
+.rule-list h3 {
+  font-size: 15px;
+  margin: 0 0 16px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  font-family: "Manrope", sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--eyebrow-on-ink);
+}
+
+.rule-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.rule-list li {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  font-size: 14px;
+  color: var(--muted-on-ink);
+}
+
+.code-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 28px;
+  border-top: 1px solid var(--paper-line);
+}
+
+.code-list li {
+  border-bottom: 1px solid var(--paper-line);
+  padding: 11px 0;
+  font: 500 13px "Manrope", sans-serif;
+  color: #33352f;
+}
+
+.code-list__note {
+  font-size: 11px;
+  color: var(--muted-on-paper);
+  margin: 16px 0 0;
+}
+
+.status-list dl {
+  margin: 0;
+  border-top: 1px solid var(--paper-line);
+}
+
+.status-list dl > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 22px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.status-list dt {
+  font: 700 10px "Manrope", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--micro-on-paper);
+  padding-top: 3px;
+}
+
+.status-list dd {
+  margin: 0;
+  font-size: 14px;
+  color: #33352f;
+}
+
+/* ------------------------------------------------------------------ */
+/* Integraties                                                         */
+/* ------------------------------------------------------------------ */
+
+.integration-line {
+  border-top: 1px solid var(--paper-line);
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  min-height: 82px;
+  gap: 16px;
+}
+
+.integration-line > span {
+  font: 700 10px "Manrope", sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--micro-on-paper);
+}
+
+.integration-line > div {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.integration-line b {
+  font: 600 18px "Manrope", sans-serif;
+  letter-spacing: -0.06em;
+}
+
+.integration-line em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted-on-paper);
+}
+
+.integration-groups {
+  border-top: 1px solid var(--paper-line);
+}
+
+.integration-group {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  border-bottom: 1px solid var(--paper-line);
+  padding: 28px 0;
+  gap: 16px;
+}
+
+.integration-group > span {
+  font: 700 10px "Manrope", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--micro-on-paper);
+  padding-top: 4px;
+}
+
+.integration-group > div {
+  display: grid;
+  gap: 20px;
+}
+
+.integration-group article {
+  border-left: 1px solid #cfcfc9;
+  padding: 0 16px;
+}
+
+.integration-group header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.integration-group article b {
+  font: 600 19px "Manrope", sans-serif;
+  letter-spacing: -0.06em;
+}
+
+.integration-group article p {
+  font-size: 13px;
+  color: var(--muted-on-paper);
+  margin: 8px 0 0;
+  max-width: 62ch;
+}
+
+.chip {
+  font: 700 9px "Manrope", sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1px solid;
+}
+
+.chip--gebouwd {
+  color: #2f5b48;
+  border-color: #a9c4b7;
+  background: #e6efea;
+}
+
+.chip--aanbouw {
+  color: #7a5a26;
+  border-color: #d3c093;
+  background: #f4ecdb;
+}
+
+.chip--gepland {
+  color: #55584f;
+  border-color: #c6c6bf;
+}
+
+.future-line {
+  font-size: 13px;
+  color: var(--muted-on-paper);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 26px 0 0;
+  max-width: 70ch;
+}
+
+.future-line svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Prijzen                                                             */
+/* ------------------------------------------------------------------ */
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--paper-line);
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.price-column {
+  padding: 28px 32px 34px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--paper-line);
+}
+
+.price-column:first-child {
+  padding-left: 0;
+}
+
+.price-column:last-child {
+  border-right: 0;
+}
+
+.price-column > span {
+  font: 700 10px "Manrope", sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--micro-on-paper);
+}
+
+.price-column > b {
+  font: 600 46px "Manrope", sans-serif;
+  letter-spacing: -0.08em;
+  margin: 24px 0 4px;
+}
+
+.price-column > b small {
+  font: 500 11px "Manrope", sans-serif;
+  letter-spacing: 0;
+  color: var(--micro-on-paper);
+}
+
+.price-column .price-volume {
+  font: 600 12px "Manrope", sans-serif;
+  color: #2f5b48;
+  margin-bottom: 12px;
+}
+
+.price-column p {
+  font-size: 13px;
+  color: var(--muted-on-paper);
+  max-width: 32ch;
+}
+
+.price-column ul {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 22px;
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  color: #35372f;
+}
+
+.price-column li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.price-column li svg {
+  color: #33604b;
+  flex: none;
+  margin-top: 3px;
+}
+
+.price-column .text-link {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+.pricing-subhead {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-family: "Manrope", sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--micro-on-paper);
+  margin: 40px 0 16px;
+}
+
+.pricing-note h2 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.pricing-extras {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 30px;
+}
+
+.pricing-extras h3 {
+  font: 700 10px "Manrope", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--micro-on-paper);
+  margin-bottom: 9px;
+}
+
+.pricing-extras p {
+  font-size: 13px;
+  color: var(--muted-on-paper);
+  margin: 0;
+}
+
+.pricing-note {
+  margin-top: 46px;
+  border-top: 1px solid var(--paper-line);
+  padding-top: 22px;
+  max-width: 74ch;
+}
+
+.pricing-note p {
+  font-size: 14px;
+  color: var(--muted-on-paper);
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* FAQ — <details>, werkt zonder JavaScript                            */
+/* ------------------------------------------------------------------ */
+
+.faq {
+  border-top: 1px solid var(--paper-line);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 0;
+  cursor: pointer;
+  font: 600 17px "Manrope", sans-serif;
+  letter-spacing: -0.03em;
+  list-style: none;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary i {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.faq-item summary i::before,
+.faq-item summary i::after {
+  content: "";
+  position: absolute;
+  background: #55584f;
+  transition: transform 0.24s var(--ease-out);
+}
+
+.faq-item summary i::before {
+  left: 0;
+  top: 6px;
+  width: 13px;
+  height: 1px;
+}
+
+.faq-item summary i::after {
+  left: 6px;
+  top: 0;
+  width: 1px;
+  height: 13px;
+}
+
+.faq-item[open] summary i::after {
+  transform: scaleY(0);
+}
+
+.faq-answer {
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--muted-on-paper);
+  padding: 0 0 22px;
+  max-width: 66ch;
+}
+
+/* ------------------------------------------------------------------ */
+/* Beveiliging                                                         */
+/* ------------------------------------------------------------------ */
+
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--paper-line);
+  border-left: 1px solid var(--paper-line);
+}
+
+.security-grid > div {
+  padding: 26px;
+  border-right: 1px solid var(--paper-line);
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.security-grid svg {
+  color: #33604b;
+}
+
+.security-grid h3 {
+  font-size: 18px;
+  margin: 16px 0 9px;
+}
+
+.security-grid p {
+  font-size: 13px;
+  color: var(--muted-on-paper);
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Over ons                                                            */
+/* ------------------------------------------------------------------ */
+
+.manifesto {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 25px;
+}
+
+.manifesto > span,
+.principle-grid span {
+  font: 600 13px "Manrope", sans-serif;
+  color: var(--micro-on-paper);
+}
+
+.principle-grid span {
+  color: var(--eyebrow-on-ink);
+}
+
+.manifesto h2 {
+  max-width: 18ch;
+  margin-bottom: 18px;
+}
+
+.principle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 40px;
+}
+
+.principle-grid > div {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.principle-grid h3 {
+  font-size: 22px;
+  margin: 42px 0 13px;
+  color: var(--silver);
+}
+
+.principle-grid p {
+  font-size: 14px;
+  color: var(--muted-on-ink);
+  max-width: 30ch;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Paginahero                                                          */
+/* ------------------------------------------------------------------ */
+
+.page-hero {
+  min-height: 520px;
+  background: var(--ink);
+  position: relative;
+  overflow: hidden;
+  padding-top: 80px;
+  display: flex;
+  align-items: center;
+}
+
+.page-hero--paper {
+  background: var(--paper);
+  color: #161716;
+}
+
+.page-hero__inner {
+  position: relative;
+  z-index: 1;
+  padding: 80px 0 62px;
+}
+
+.page-hero h1 {
+  max-width: 20ch;
+  margin-bottom: 22px;
+}
+
+.page-hero p {
+  margin-bottom: 0;
+  max-width: 58ch;
+}
+
+/* ------------------------------------------------------------------ */
+/* Afsluitende CTA                                                     */
+/* ------------------------------------------------------------------ */
+
+.closing-cta {
+  position: relative;
+  background: var(--ink-deep);
+  min-height: 560px;
+  display: flex;
+  align-items: center;
+  padding: 84px 0;
+  overflow: hidden;
+}
+
+.closing-cta .shell {
+  position: relative;
+  z-index: 1;
+}
+
+.closing-cta h2 {
+  font-size: clamp(2.7rem, 5.4vw, 5.8rem);
+  color: var(--silver);
+  margin-bottom: 20px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Contact                                                             */
+/* ------------------------------------------------------------------ */
+
+.contact-hero {
+  background: var(--paper);
+  color: #171817;
+  min-height: 100vh;
+  padding: 150px 0 100px;
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: 1fr 0.82fr;
+  gap: clamp(46px, 10vw, 160px);
+  align-items: start;
+}
+
+.contact-grid h1 {
+  font-size: clamp(2.7rem, 5vw, 5.6rem);
+  margin-bottom: 22px;
+}
+
+.contact-grid > div > p {
+  max-width: 46ch;
+  color: var(--muted-on-paper);
+  font-size: 17px;
+}
+
+.contact-side {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 36px;
+  font: 600 14px "Manrope", sans-serif;
+}
+
+.contact-side svg {
+  color: #33604b;
+}
+
+.contact-side a {
+  border-bottom: 1px solid #b3b3ab;
+}
+
+.contact-fineprint {
+  font-size: 13px !important;
+  color: var(--micro-on-paper) !important;
+  margin-top: 26px;
+  max-width: 42ch !important;
+}
+
+.contact-form {
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.contact-form label {
+  color: #45473f;
+  font: 700 10px "Manrope", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.contact-form input,
+.contact-form textarea {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #bcbcb5;
+  background: transparent;
+  padding: 8px 0 10px;
+  outline-offset: 2px;
+  color: #1a1b19;
+  font: 500 15px "DM Sans", sans-serif;
+  resize: vertical;
+}
+
+.contact-form input::placeholder,
+.contact-form textarea::placeholder {
+  /* 3,13:1 was te licht; placeholdertekst valt ook onder WCAG 1.4.3. */
+  color: #5c5f57;
+  opacity: 1;
+}
+
+.contact-form input:focus,
+.contact-form textarea:focus {
+  border-color: #33604b;
+}
+
+.contact-form input[aria-invalid="true"],
+.contact-form textarea[aria-invalid="true"] {
+  border-color: var(--coral);
+}
+
+.field-error {
+  font-size: 12px;
+  color: #8a4739;
+  margin: 0;
+}
+
+.contact-form button {
+  margin-top: 6px;
+  align-self: flex-start;
+}
+
+.contact-form small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--micro-on-paper);
+}
+
+.form-note:empty {
+  display: none;
+}
+
+.form-note p {
+  font-size: 13px;
+  color: #2f5b48;
+  border-top: 1px solid var(--paper-line);
+  padding-top: 14px;
+  margin: 4px 0 0;
+}
+
+.form-note a {
+  border-bottom: 1px solid currentColor;
+}
+
+/* ------------------------------------------------------------------ */
+/* Juridische pagina's                                                  */
+/* ------------------------------------------------------------------ */
+
+.legal-body {
+  max-width: 70ch;
+}
+
+.legal-body h2 {
+  font-size: 24px;
+  margin: 46px 0 14px;
+}
+
+.legal-body h2:first-child {
+  margin-top: 0;
+}
+
+.legal-body p,
+.legal-body li {
+  font-size: 15px;
+  line-height: 1.68;
+  color: #33352f;
+}
+
+.legal-body ul {
+  padding-left: 20px;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 9px;
+}
+
+.legal-body a {
+  border-bottom: 1px solid #b3b3ab;
+}
+
+.legal-updated {
+  margin-top: 46px;
+  border-top: 1px solid var(--paper-line);
+  padding-top: 18px;
+  font-size: 12px !important;
+  color: var(--micro-on-paper) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* 404 en foutgrens                                                    */
+/* ------------------------------------------------------------------ */
+
+.notfound,
+.boundary {
+  min-height: 78vh;
+  background: var(--ink);
+  display: flex;
+  align-items: center;
+  padding: 150px 0 110px;
+}
+
+.boundary {
+  min-height: 100vh;
+}
+
+.notfound h1,
+.boundary h1 {
+  margin-bottom: 20px;
+}
+
+.notfound p,
+.boundary p {
+  font-size: 17px;
+  color: var(--muted-on-ink);
+  max-width: 46ch;
+  margin-bottom: 30px;
+}
+
+.boundary a {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.notfound-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  flex-wrap: wrap;
+}
+
+.boundary-trace {
+  margin-top: 32px;
+  padding: 16px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: #a0a29e;
+  overflow: auto;
+  max-height: 40vh;
+}
+
+/* ------------------------------------------------------------------ */
+/* Voettekst                                                           */
+/* ------------------------------------------------------------------ */
+
+.site-footer {
+  background: var(--ink-deep);
+  color: #b0b2ae;
+  position: relative;
+  overflow: hidden;
+  padding: 78px 0 22px;
+}
+
+.footer-current {
+  position: absolute;
+  width: 130%;
+  height: 1px;
+  top: 0;
+  left: -15%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #686b67 20%,
+    #d6d7d2 50%,
+    #686b67 80%,
+    transparent
+  );
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 2.3fr repeat(3, 1fr);
+  gap: 40px;
+  padding-bottom: 66px;
+}
+
+.footer-brand p {
+  font-size: 13px;
+  max-width: 32ch;
+  margin-top: 16px;
+}
+
+.footer-grid h2 {
+  font: 700 10px "Manrope", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #d4d5d0;
+  margin-bottom: 14px;
+  letter-spacing: 0.14em;
+}
+
+.footer-grid > div:not(.footer-brand) {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 13px;
+}
+
+.footer-grid a:hover {
+  color: var(--silver);
+}
+
+.footer-base {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  font: 500 11px "Manrope", sans-serif;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: #8f918d;
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsief                                                          */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 980px) {
+  .desktop-nav,
+  .header-actions .header-cta {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: block;
+  }
+
+  .home-hero__grid {
+    grid-template-columns: 1fr;
+    padding: 84px 0 52px;
+    gap: 40px;
+    min-height: 0;
+  }
+
+  .hero-product {
+    max-width: 590px;
+  }
+
+  .problem-grid,
+  .split,
+  .split--wide,
+  .contact-grid {
+    grid-template-columns: 1fr;
+    gap: 46px;
+  }
+
+  .system-flow {
+    grid-template-columns: 1fr;
+    gap: 26px;
+    min-height: 0;
+  }
+
+  .system-flow__sources {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .source-node,
+  .source-node--1,
+  .source-node--2 {
+    margin-left: 0;
+    max-width: none;
+  }
+
+  .flow-lines {
+    display: none;
+  }
+
+  .system-flow__out {
+    justify-content: flex-start;
+  }
+
+  .quad-grid,
+  .principle-grid,
+  .pricing-extras,
+  .security-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .human-grid {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+
+  .human-stat {
+    border-left: 0;
+    border-top: 1px solid var(--paper-line);
+    padding: 16px 0 0;
+    order: 2;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+
+  .zoom-obj {
+    width: min(520px, 92vw);
+  }
+}
+
+@media (max-width: 640px) {
+  .shell {
+    width: min(100% - 36px, 1240px);
+  }
+
+  .site-header {
+    height: 67px;
+  }
+
+  .home-hero,
+  .page-hero {
+    padding-top: 67px;
+  }
+
+  .mobile-nav {
+    max-height: calc(100dvh - 67px);
+  }
+
+  .hero-copy p,
+  .page-hero p,
+  .light-copy p,
+  .section-lead,
+  .closing-cta p {
+    font-size: 15px;
+  }
+
+  .hero-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 17px;
+  }
+
+  .ledger-main,
+  .exception-body {
+    padding: 20px 18px 16px;
+  }
+
+  .ledger-foot {
+    font-size: 9px;
+  }
+
+  .fragment-flow {
+    height: auto;
+    padding: 22px 0;
+    display: grid;
+    grid-template-columns: 1fr 18px 1fr;
+    gap: 12px;
+  }
+
+  .fragment-flow i {
+    margin: 0;
+  }
+
+  .fragment-flow span:nth-of-type(5) {
+    grid-column: 2;
+  }
+
+  .section-heading {
+    margin-bottom: 40px;
+  }
+
+  .system-flow__sources {
+    grid-template-columns: 1fr;
+  }
+
+  .quad-grid,
+  .principle-grid,
+  .pricing-extras,
+  .security-grid,
+  .code-list ul,
+  .figure-row {
+    grid-template-columns: 1fr;
+  }
+
+  .quad-grid h3,
+  .principle-grid h3 {
+    margin-top: 22px;
+  }
+
+  .figure-row {
+    gap: 22px;
+  }
+
+  .integration-line,
+  .integration-group,
+  .manifesto {
+    grid-template-columns: 1fr;
+    gap: 13px;
+    padding: 22px 0;
+  }
+
+  .integration-group > span {
+    padding-top: 0;
+  }
+
+  .integration-group article {
+    padding: 12px 0 12px 15px;
+  }
+
+  .pricing-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .price-column,
+  .price-column:first-child {
+    padding: 26px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--paper-line);
+  }
+
+  .price-column:last-child {
+    border-bottom: 0;
+  }
+
+  .tl-item {
+    grid-template-columns: 1fr;
+    gap: 9px;
+    padding: 24px 0;
+  }
+
+  .timeline {
+    padding-left: 34px;
+  }
+
+  .timeline::before,
+  .timeline::after {
+    left: 8px;
+  }
+
+  .tl-mark {
+    left: -31px;
+    top: 30px;
+  }
+
+  .status-list dl > div {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .contact-hero {
+    padding-top: 118px;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+  }
+
+  .footer-base {
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .zoom-wrap {
+    height: 240vh;
+  }
+
+  .kinetic-wrap {
+    height: 190vh;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Beperkte beweging — elk overgenomen mechanisme heeft een eindstand   */
+/* (site.css:649-658, en die vorm is hier aangehouden)                 */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .marquee-track {
+    animation: none;
+  }
+
+  .zoom-obj {
+    transform: none;
+  }
+
+  .zoom-wrap {
+    height: auto;
+  }
+
+  .zoom-sticky {
+    position: static;
+    height: auto;
+    padding: 90px 0;
+  }
+
+  .kinetic-wrap {
+    height: auto;
+  }
+
+  .kinetic-sticky {
+    position: static;
+    height: auto;
+    padding: 100px 28px;
+  }
+
+  .kinetic-words .w {
+    opacity: 1;
+  }
+
+  .tl-item {
+    opacity: 1;
+  }
+
+  .hero-product {
+    animation: none;
+  }
+}
