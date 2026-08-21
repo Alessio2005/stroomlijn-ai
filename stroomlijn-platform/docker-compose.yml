@@ -70,18 +70,51 @@ services:
     expose:
       - '8080'
 
+  # De marketingsite.
+  #
+  # Stond hier tot 2026-08-20 niet in (F-11): de site bouwde naar een `dist/`
+  # die "op elke statische host draait", en dat is waar en het is geen
+  # deployment. Nu draait hij achter dezelfde Caddy als het dashboard — één
+  # machine, één proxy, één certificaatuitgever, één ding om te herstarten.
+  #
+  # **De andere weg is een statische host** (Netlify, Cloudflare Pages, S3). Die
+  # is goedkoper en sneller, en hij voegt een subverwerker toe. Dat is geen
+  # technische keuze maar een regel in `docs/07_security_compliance/`
+  # subverwerkers en een AVG-artikel 30-vermelding, en OQ-P0-005 staat nog open.
+  # De afweging staat uitgeschreven in docs/08_operations/implementation.md; de
+  # keuze is aan de eigenaar. Wat hier staat is de weg die géén nieuwe partij
+  # introduceert.
+  #
+  # De context wijst naar de zustermap: de twee projecten delen bewust geen
+  # build, dus ook geen Docker-context.
+  website:
+    build:
+      context: ../stroomlijn-website
+      args:
+        # Leeg tot `app.stroomlijn.ai` bestaat. Zie stap 2 van de
+        # portaalprocedure in docs/08_operations/implementation.md — dit is de
+        # schakelaar, en hem omzetten vraagt een herbouw van dit image.
+        VITE_STROOMLIJN_APP_URL: ${STROOMLIJN_APP_URL:-}
+    restart: unless-stopped
+    expose:
+      - '3000'
+
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
       - control-plane
       - dashboard
+      - website
     ports:
       - '80:80'
       - '443:443'
       - '443:443/udp'
     environment:
       STROOMLIJN_SITE_HOST: ${STROOMLIJN_SITE_HOST:-app.stroomlijn.ai}
+      # Het adres van de marketingsite. Apart van STROOMLIJN_SITE_HOST, want dat
+      # is het portaal — twee producten, twee namen, twee certificaten.
+      STROOMLIJN_WEBSITE_HOST: ${STROOMLIJN_WEBSITE_HOST:-stroomlijn.ai}
       STROOMLIJN_ACME_EMAIL: ${STROOMLIJN_ACME_EMAIL:?zet STROOMLIJN_ACME_EMAIL in .env naast dit bestand}
     volumes:
       - ./infra/deploy/Caddyfile:/etc/caddy/Caddyfile:ro

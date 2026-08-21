@@ -10,3 +10,7 @@ infra/n8n/.env
 
 # Gemeten testaantal; wordt bij elke run opnieuw geschreven.
 .vitest-count.json
+
+# Meegeleverde ontwikkeldatabase (zie scripts/lib/postgres.mjs). Bevat data en
+# een postmaster-log; hoort net zomin in versiebeheer als een docker-volume.
+.dev-database/

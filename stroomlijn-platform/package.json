@@ -9,6 +9,7 @@
     "apps/*"
   ],
   "scripts": {
+    "doctor": "node scripts/doctor.mjs",
     "dev:start": "node scripts/start-platform.mjs",
     "dev:stop": "node scripts/stop-platform.mjs",
     "dev:server": "npm run dev -w @stroomlijn/control-plane",
@@ -26,9 +27,11 @@
     "backup:keygen": "node infra/backup/keygen.mjs",
     "build:web": "npm run build -w @stroomlijn/web",
     "test": "vitest run",
-    "test:corpus": "vitest run --project server packages/finance/test/corpus.test.ts packages/finance/test/corpus-golden.test.ts && node scripts/validate-corpus.mjs",
+    "test:corpus": "vitest run --project server packages/finance/test/corpus.test.ts packages/finance/test/corpus-golden.test.ts apps/server/test/shopify-chain.test.ts && node scripts/validate-corpus.mjs",
     "licence:audit": "node scripts/licence-audit.mjs",
     "docs:check": "node scripts/docs-check.mjs",
+    "style:check": "node scripts/style-guard.mjs",
+    "design:drift": "node scripts/design-drift.mjs",
     "docs:inventory": "node scripts/docs-inventory.mjs",
     "docs:claims": "node scripts/docs-claims.mjs",
     "test:watch": "vitest",
@@ -47,7 +50,7 @@
     "vitest": "^3.0.5"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "allowScripts": {
     "esbuild@0.28.1": true,

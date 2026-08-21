@@ -3,10 +3,58 @@
   "configurations": [
     {
       "name": "stroomlijn-website",
-      "runtimeExecutable": "node",
-      "runtimeArgs": ["server/index.js"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "cwd": "stroomlijn-website",
       "port": 3000
+    },
+    {
+      "name": "stroomlijn-website-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview"
+      ],
+      "cwd": "stroomlijn-website",
+      "port": 3000
+    },
+    {
+      "name": "stroomlijn-dashboard",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:web"
+      ],
+      "cwd": "stroomlijn-platform",
+      "port": 3001
+    },
+    {
+      "name": "stroomlijn-platform",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:start",
+        "--",
+        "--no-open"
+      ],
+      "cwd": "stroomlijn-platform",
+      "port": 3001
+    },
+    {
+      "name": "stroomlijn-dashboard-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--port",
+        "3002",
+        "--strictPort"
+      ],
+      "cwd": "stroomlijn-platform/apps/web",
+      "port": 3002
     }
   ]
 }
