@@ -483,6 +483,12 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
 - **Detail:** [design_system.md](../03_product/design_system.md) §1
 
 ## DEC-023 — The dashboard is an installable PWA, and it is not a mobile app {#dec-023}
+
+> **Partially superseded by [DEC-026](#dec-026), 2026-08-21.** The founder asked
+> for a downloadable Windows and Linux application. DEC-026 grants exactly that
+> and keeps what this decision was actually protecting — one codebase, no second
+> implementation, and no financial amount cached anywhere. **The text below is
+> unchanged.**
 - **Date:** 2026-08-20 · **Status:** DECIDED · **Decided by:** founder
 - **Context:** `apps/web/public/` contained four files, all of them fonts. No
   manifest, no service worker, no icon of any kind, no `<link rel="icon">` in
@@ -607,6 +613,58 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
   than removing it.
 
 ---
+
+## DEC-026 — The dashboard also ships as a downloadable desktop application {#dec-026}
+- **Date:** 2026-08-21 · **Status:** DECIDED · **Decided by:** founder
+- **This partially supersedes [DEC-023](#dec-023).** DEC-023's body is untouched
+  apart from a pointer here; rewriting a decision after the fact is how a
+  decision log stops being one.
+- **What DEC-023 rejected, and why that reasoning still stands.** It considered
+  *"Option 4 — a native or hybrid shell (Electron, Tauri, Capacitor, React
+  Native)"* and rejected it, on the grounds that `AGENTS.md` §SCOPE DISCIPLINE
+  forbids "a mobile app" without a named paying customer, and that the thing the
+  rule really protects against is **a second codebase**: a second build, a store
+  account, a review process, a signing certificate, and a surface that diverges
+  from the web app the moment either is touched.
+- **That protection is kept in full.** There is one dashboard codebase. The shell
+  renders `apps/web` over the network and contains **no product logic, no
+  business rules, and no second implementation of any screen** — the whole of
+  `main.rs` is a window, an origin check, and a link handler. If anything in it
+  ever needs to know what a reconciliation is, the design is wrong.
+- **What changed:** the founder asked for a downloadable Windows and Linux
+  application with the brand mark as its icon. That is a product request, not a
+  scope drift, and it is answered rather than reinterpreted.
+- **Chosen: Tauri v2**, not Electron.
+- **Why.** The shell uses the operating system's own webview — WebView2 on
+  Windows, WebKitGTK on Linux — instead of bundling a browser engine. Installers
+  are a few megabytes rather than roughly a hundred. The load-bearing reason is
+  not size: **there is no second Chromium for a solo founder to keep patched.** A
+  financial product that ships a bundled browser engine inherits every Chromium
+  CVE and owes its customers a rebuild for each one. Tauri is MIT/Apache-2.0.
+- **The costs, stated rather than glossed:**
+  - a Rust toolchain enters the build;
+  - `scripts/licence-audit.mjs` reads npm only and must learn Cargo — a licence
+    that restricts selling the software is a blocker on the business model, and
+    that rule does not stop at a language boundary;
+  - Linux rendering goes through WebKitGTK, which is not the engine the design
+    system was tested in. That is a named risk, and CI runs the dashboard suite
+    under it rather than assuming.
+- **Still forbidden, and this list is part of the decision:** an app-store
+  listing, a mobile build, push notifications, offline approvals, and any local
+  cache of a financial amount. DEC-018 stands, and DEC-023's caching rule is
+  carried over verbatim: **no `/api` response is ever written to disk.**
+- **macOS is out of scope.** No named user, and it needs a paid Apple Developer
+  account, which §0 of the phase brief excludes. Recorded here so it reads as a
+  decision rather than an oversight.
+- **Signing and auto-update are decided but not purchased.** The build is
+  signing-*ready*: the CI step exists, reads a certificate from a secret, and
+  skips with a loud log line when the secret is absent. An unsigned Windows
+  installer triggers SmartScreen, and a finance product asking a bookkeeper to
+  click "Run anyway" is a bad first impression — so the download page says so
+  plainly rather than hoping nobody notices. Auto-update needs a hosted signed
+  manifest, which needs the DNS record that does not exist; the shell therefore
+  *tells* the user a newer version exists instead of fetching it. Simpler, and it
+  cannot silently replace a financial application's binary.
 
 ## DEC-027 — The simulator is a product artefact, not test scaffolding {#dec-027}
 - **Date:** 2026-08-21 · **Status:** DECIDED · **Decided by:** founder

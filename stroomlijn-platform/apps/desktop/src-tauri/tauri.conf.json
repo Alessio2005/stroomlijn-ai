@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Stroomlijn",
+  "version": "1.0.0",
+  "identifier": "ai.stroomlijn.desktop",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' https: http://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "dangerousDisableAssetCspModification": false,
+      "assetProtocol": {
+        "enable": false,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi", "appimage", "deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/256x256.png",
+      "icons/512x512.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "Stroomlijn",
+    "copyright": "Stroomlijn",
+    "category": "Business",
+    "shortDescription": "Uw Mollie-uitbetaling, afgeletterd tegen uw Shopify-orders.",
+    "longDescription": "Stroomlijn letter uw Mollie-uitbetalingen af tegen uw Shopify-orders en uw boekhouding in Exact Online. Wat klopt wordt geboekt; wat niet klopt komt in één wachtrij met uitleg. Deze applicatie is hetzelfde dashboard als in uw browser, in een eigen venster met een eigen icoon. Er staat niets financieels op uw toestel.",
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Dutch", "English"]
+      }
+    },
+    "createUpdaterArtifacts": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Het kleinst mogelijke rechtenpakket: een venster, en het openen van een externe link in de systeembrowser. Alles wat hier niet staat, kan de schil niet.",
+  "windows": ["hoofd"],
+  "permissions": [
+    "core:default",
+    "opener:allow-open-url"
+  ]
+}

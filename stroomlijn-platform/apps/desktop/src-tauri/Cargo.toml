@@ -1,0 +1,37 @@
+[package]
+name = "stroomlijn-desktop"
+version = "1.0.0"
+description = "Stroomlijn — het dashboard als venster met een icoon"
+authors = ["Stroomlijn"]
+edition = "2021"
+rust-version = "1.77.2"
+# Niet publiceren naar crates.io. Dit is een applicatieschil, geen bibliotheek.
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Bewust minimaal. Elke crate hier is een crate die door `licence-audit.mjs`
+# heen moet en die iemand bij een CVE moet bijwerken; een schil van honderd
+# regels heeft er geen nodig behalve tauri zelf.
+#
+# `protocol-asset` staat er NIET in: de schil laadt geen bestanden van schijf.
+# `devtools` staat er niet in: een productiebuild hoort geen inspecteur te
+# hebben op een scherm met bedragen.
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+
+[features]
+# Wordt door `tauri build` gezet. Zonder deze regel klaagt de compiler over een
+# onbekende feature bij een release-build.
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# Een schil van honderd regels hoeft niet snel te zijn, wel klein: dit is een
+# bestand dat een boekhouder downloadt.
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

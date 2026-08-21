@@ -58,6 +58,44 @@ const TOEGESTAAN = new Set([
   // bronvermelding en beperkt gebruik niet.
   'CC-BY-4.0',
   'CC0-1.0',
+  // De Unicode-licentie, achttien ICU-crates (`icu_*`, `zerovec`, `yoke`,
+  // `tinystr`). Permissief en BSD-achtig: bronvermelding, en geen enkele
+  // beperking op verkoop of herdistributie. Kwam binnen met de Tauri-schil
+  // (DEC-026) en met niets anders.
+  'Unicode-3.0',
+  // zlib/libpng, via `foldhash`. Permissief; verplicht alleen dat je niet doet
+  // alsof je het zelf geschreven hebt.
+  'Zlib',
+]);
+
+/**
+ * Toegestaan, maar met een verplichting die de rest niet heeft.
+ *
+ * `AGENTS.md` staat uitbreiden toe "met een regel erbij die zegt waarom die
+ * licentie verkoop niet in de weg zit". Bij MPL-2.0 is dat antwoord langer dan
+ * één regel, en daarom staat hij hier en niet stilzwijgend in de lijst
+ * hierboven — de scan drukt de verplichting bij elke run af.
+ *
+ * **MPL-2.0 is copyleft per bestand, niet per programma.** §3.3 staat
+ * uitdrukkelijk toe MPL-bestanden in een groter werk te distribueren onder je
+ * eigen voorwaarden. Wat moet blijven: de bron van de **MPL-bestanden zelf**,
+ * en bij een ongewijzigde crate van crates.io is dat een verwijzing naar boven.
+ *
+ * **De voorwaarde is dus dat wij deze crates niet wijzigen.** Zodra iemand een
+ * patch in zo'n bestand aanbrengt, moet die patch onder MPL beschikbaar komen,
+ * en dan is dit geen formaliteit meer.
+ *
+ * Het gaat om vijf crates die met de Tauri-schil binnenkwamen: `cssparser`,
+ * `cssparser-macros`, `selectors` en `dtoa-short` — Servo's CSS-laag, die Tauri
+ * gebruikt — plus `option-ext` via `dirs`. Geen ervan zit op het financiële pad;
+ * ze zitten in de vensterschil.
+ */
+export const TOEGESTAAN_MET_VERPLICHTING = new Map([
+  [
+    'MPL-2.0',
+    'copyleft per bestand. Distributie in een groter werk mag (§3.3), maar de bron van de ' +
+      'MPL-bestanden zelf moet beschikbaar blijven. Voorwaarde: wij wijzigen deze crates niet.',
+  ],
 ]);
 
 /**
@@ -71,19 +109,65 @@ const TOEGESTAAN = new Set([
  * @returns {boolean}
  */
 export function isToegestaan(expressie) {
-  const genormaliseerd = expressie.trim().replace(/^\(+|\)+$/g, '').trim();
+  let genormaliseerd = expressie.trim();
+
+  /**
+   * Alleen haakjes weghalen die de **hele** uitdrukking omsluiten.
+   *
+   * De vorige versie deed `replace(/^\(+|\)+$/g, '')` en dat is een echte fout,
+   * gevonden op 2026-08-21 toen de Cargo-scan `(MIT OR Apache-2.0) AND
+   * Unicode-3.0` tegenkwam. Daar knipt die regel het openingshaakje vooraan en
+   * het sluithaakje... nergens weg, want het staat in het midden — resultaat
+   * `MIT OR Apache-2.0) AND Unicode-3.0`, dat op OR gesplitst wordt, waarna
+   * `MIT` de hele uitdrukking goedkeurt. De AND-tak wordt overgeslagen.
+   *
+   * Bij die ene crate viel het toevallig goed uit, want Unicode-3.0 staat
+   * inmiddels op de lijst. Bij `(MIT OR Apache-2.0) AND GPL-3.0` niet.
+   */
+  while (genormaliseerd.startsWith('(') && genormaliseerd.endsWith(')')) {
+    let diepte = 0;
+    let omsluit = true;
+    for (let i = 0; i < genormaliseerd.length; i += 1) {
+      const teken = genormaliseerd[i];
+      if (teken === '(') diepte += 1;
+      else if (teken === ')') diepte -= 1;
+      // Sluit het openingshaakje al vóór het einde, dan omsluit het niet alles.
+      if (diepte === 0 && i < genormaliseerd.length - 1) {
+        omsluit = false;
+        break;
+      }
+    }
+    if (!omsluit) break;
+    genormaliseerd = genormaliseerd.slice(1, -1).trim();
+  }
+
   if (genormaliseerd === '') return false;
 
-  if (/\bOR\b/i.test(genormaliseerd)) {
-    return genormaliseerd.split(/\s+OR\s+/i).some((deel) => isToegestaan(deel));
-  }
+  // AND bindt losser dan OR in SPDX, dus AND eerst splitsen: bij
+  // `A OR B AND C` moeten `A OR B` en `C` allebei mogen.
   if (/\bAND\b/i.test(genormaliseerd)) {
     return genormaliseerd.split(/\s+AND\s+/i).every((deel) => isToegestaan(deel));
   }
+  if (/\bOR\b/i.test(genormaliseerd)) {
+    return genormaliseerd.split(/\s+OR\s+/i).some((deel) => isToegestaan(deel));
+  }
+
+  /**
+   * Cargo's oude schrijfwijze: `MIT/Apache-2.0` betekent OR.
+   *
+   * Van vóór SPDX, en nog steeds in honderden crates: `Unlicense/MIT`,
+   * `BSD-3-Clause/MIT`, `Apache-2.0 / MIT`. Hem niet kennen betekent dat veertien
+   * onschuldige crates de build blokkeren — en dan rekt iemand de allowlist op om
+   * ervanaf te zijn, wat precies het gedrag is dat deze controle moet vangen.
+   */
+  if (genormaliseerd.includes('/')) {
+    return genormaliseerd.split('/').some((deel) => isToegestaan(deel));
+  }
+
   // `Apache-2.0 WITH LLVM-exception` en soortgelijke uitzonderingen: de
   // uitzondering verruimt, dus het basisrecht bepaalt.
-  const basis = genormaliseerd.split(/\s+WITH\s+/i)[0]?.trim() ?? '';
-  return TOEGESTAAN.has(basis.replace(/\+$/, ''));
+  const basis = (genormaliseerd.split(/\s+WITH\s+/i)[0]?.trim() ?? '').replace(/\+$/, '');
+  return TOEGESTAAN.has(basis) || TOEGESTAAN_MET_VERPLICHTING.has(basis);
 }
 
 /**

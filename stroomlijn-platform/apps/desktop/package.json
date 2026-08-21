@@ -1,0 +1,16 @@
+{
+  "name": "@stroomlijn/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stroomlijn als bureaubladapplicatie — een venster en een icoon, geen tweede product",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.1"
+  }
+}

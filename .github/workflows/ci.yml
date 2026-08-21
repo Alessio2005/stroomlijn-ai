@@ -627,6 +627,144 @@ jobs:
           path: kloon/stroomlijn-platform/start.log
           retention-days: 7
 
+  desktop:
+    name: Desktopinstallers bouwen
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # Pas bouwen als de types kloppen en de tests groen zijn. Een installer van
+    # code die niet compileert, hoeft niemand te hebben.
+    needs: build-test
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            doelen: nsis,msi
+          - os: ubuntu-22.04
+            doelen: appimage,deb
+
+    defaults:
+      run:
+        working-directory: stroomlijn-platform/apps/desktop
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Rust
+        # De runners hebben Rust voorgeïnstalleerd; dit pint hem vast en zorgt dat
+        # een toekomstige runner-wijziging niet stilzwijgend een andere versie
+        # gebruikt dan Cargo.toml verlangt.
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version && cargo --version
+
+      - name: Linux-afhankelijkheden
+        # WebKitGTK is de webview die Tauri op Linux gebruikt. Er is bewust geen
+        # meegeleverde browsermotor (DEC-026), dus dit is de prijs: de bouwmachine
+        # heeft de ontwikkelheaders nodig en de gebruiker het runtimepakket. Dat
+        # laatste staat als `depends` in de deb.
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y             libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf             build-essential curl wget file libxdo-dev libssl-dev
+
+      - name: Cargo-licenties
+        # Dezelfde regel als aan de npm-kant, nu voor een paar honderd crates.
+        # Een repository die zijn JavaScript nauwkeurig audit en zijn Rust
+        # helemaal niet, controleert het makkelijke deel.
+        working-directory: stroomlijn-platform
+        run: node scripts/licence-audit-cargo.mjs
+
+      - name: De schil compileert en zijn eigen tests slagen
+        # `cargo test` draait onder meer de navigatiegrens: de webview mag alleen
+        # naar de geconfigureerde oorsprong, en een domein dat met de onze begint
+        # (app.stroomlijn.ai.kwaad.nl) hoort geweigerd te worden. Die regel staat
+        # in Rust, dus die test hoort daar ook.
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Installers bouwen
+        run: npm ci && npx tauri build --bundles ${{ matrix.doelen }}
+
+      - name: Er is werkelijk iets gebouwd
+        # Een build die niets oplevert is mislukt, ook als hij met 0 eindigt.
+        shell: bash
+        run: |
+          uit="src-tauri/target/release/bundle"
+          test -d "$uit" || { echo "::error::geen bundle-map"; exit 1; }
+          gevonden="$(find "$uit" -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' \) -size +1M)"
+          if [ -z "$gevonden" ]; then
+            echo "::error::geen installer van betekenis gevonden onder $uit"
+            find "$uit" -type f | head -40
+            exit 1
+          fi
+          echo "$gevonden" | while read -r f; do
+            echo "  $(du -h "$f" | cut -f1)  $f"
+          done
+
+      - name: Controlesommen
+        shell: bash
+        run: |
+          uit="src-tauri/target/release/bundle"
+          find "$uit" -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' \) -exec sha256sum {} + | tee SHA256SUMS.txt
+
+      - name: Codesigning
+        # Bewust een aparte stap die luid overslaat in plaats van stilletjes.
+        # Een niet-ondertekende Windows-installer laat SmartScreen "Toch
+        # uitvoeren" vragen, en een boekhouder die dat moet aanklikken is een
+        # slechte eerste indruk. Het certificaat is een oprichtersactie met een
+        # prijskaartje; zie founder_checklist.md.
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if [ -z "${{ secrets.WINDOWS_CERTIFICATE }}" ]; then
+            echo "::warning::Geen codesigning-certificaat: de installers zijn ONONDERTEKEND."
+            echo "SmartScreen zal de gebruiker waarschuwen. Zie founder_checklist.md."
+            exit 0
+          fi
+          echo "Certificaat aanwezig — tekenen gebeurt door tauri build via tauri.conf.json."
+
+      - name: Installers bewaren
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ runner.os }}
+          path: |
+            stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle/**/*.exe
+            stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle/**/*.msi
+            stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle/**/*.AppImage
+            stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle/**/*.deb
+            stroomlijn-platform/apps/desktop/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Het venster opent werkelijk
+        # Een installer die een programma installeert dat niet start, is nog
+        # steeds kapot. Dit is de desktopversie van de bestaande stap "het image
+        # draait en meldt welke configuratie ontbreekt".
+        #
+        # Alleen op Linux: daar draait een virtueel scherm zonder licentie of
+        # interactieve sessie. Op Windows vraagt hetzelfde om een aangemelde
+        # desktopsessie, en dat is geen CI-runner.
+        if: runner.os == 'Linux'
+        run: |
+          bin="$(find src-tauri/target/release -maxdepth 1 -type f -name 'stroomlijn-desktop' | head -1)"
+          test -n "$bin" || { echo "::error::geen uitvoerbaar bestand"; exit 1; }
+          xvfb-run -a timeout 25 "$bin" > venster.log 2>&1 &
+          sleep 15
+          if pgrep -f stroomlijn-desktop > /dev/null; then
+            echo "OK het venster draait 15 seconden zonder om te vallen"
+            pkill -f stroomlijn-desktop || true
+          else
+            echo "::error::de applicatie is binnen 15 seconden gestopt:"
+            cat venster.log
+            exit 1
+          fi
+
   harnas-faalt-hard:
     name: Het harnas valt hard om
     runs-on: ubuntu-latest

@@ -17,3 +17,15 @@ infra/n8n/.env
 .contract-cache/
 .simulatie-rapport.json
 .simulatie-volume.json
+
+# Rust-buildmap van de desktopschil. Groeit tot enkele gigabytes en is volledig
+# af te leiden uit Cargo.lock.
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Uitzondering op `dist/` hierboven. De desktopschil heeft een `frontendDist`
+# nodig omdat Tauri erom vraagt, maar er wordt niets gebouwd: het dashboard komt
+# over het netwerk (DEC-026). Dit ene bestand is dus broncode en geen uitvoer, en
+# zonder hem faalt de build met een foutmelding die naar de verkeerde plek wijst.
+!apps/desktop/dist/
+!apps/desktop/dist/index.html
