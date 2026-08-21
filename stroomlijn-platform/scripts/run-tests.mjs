@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
  * security, wat precies het ding is waar zij voor bestaat.
  *
  * Argumenten worden doorgegeven, dus `npm test -- --project web` werkt gewoon.
+ * (Gecontroleerd: 8 bestanden, 36 tests, exitcode 0.)
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,13 +60,29 @@ function fout(regels) {
   process.stderr.write('\n');
 }
 
+/**
+ * Eerst de oude meting weg.
+ *
+ * Zonder dit leest de controle hieronder de uitslag van de vórige run zodra
+ * vitest omvalt vóórdat zijn reporters draaien -- een crash bij het opstarten,
+ * een OOM, een ctrl-C. Dan zou een groene meting van een uur geleden een run
+ * redden die nooit iets getoetst heeft. Precies dezelfde fout als degene die
+ * dit script bestrijdt, één laag hoger.
+ */
+rmSync(METING, { force: true });
+
 const kind = spawn(process.execPath, [vitestCli, 'run', ...process.argv.slice(2)], {
   cwd: ROOT,
   stdio: 'inherit',
   windowsHide: isWindows,
 });
 
-kind.on('exit', (vitestCode) => {
+kind.on('exit', (vitestCode, signaal) => {
+  if (signaal !== null) {
+    fout([`De testrunner is afgebroken met signaal ${signaal}. Er is geen uitslag.`]);
+    process.exit(1);
+  }
+
   if (!existsSync(METING)) {
     fout([
       'De testrunner heeft geen .vitest-count.json weggeschreven.',

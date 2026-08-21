@@ -123,7 +123,7 @@ not a claim copied from a document. **Re-measure all of it at the start of Phase
 |---|---|---|
 | `npm test` *(with PostgreSQL up)* | 0 | **1063 passed / 1063, 57 files, 0 skipped**, 77.9 s |
 | `npm run typecheck` | 0 | clean across all workspaces |
-| `npm run docs:check` | 0 | 119 documents, "Geen onwaarheden gevonden" |
+| `npm run docs:check` | 0 | 119 documents, "Geen onwaarheden gevonden" *(120 once this document exists)* |
 | `npm run style:check` | 0 | clean |
 | `npm run design:drift` | 0 | 4 shared values, no drift; 5 deliberate divergences printed |
 | `npm run licence:audit` | 0 | no restrictive or copyleft licence |
@@ -586,12 +586,32 @@ wrapper, and calling vitest directly would skip the layer under test.
 `STROOMLIJN_TEST_NO_EMBEDDED` exists only for this job, and its comment in
 `global-postgres.ts` says so. Anywhere else it reproduces the bug on purpose.
 
+**Evidence.** The job cannot be observed running — there is no remote (G-0b) —
+so both of its assertions were walked locally instead, in both directions:
+
+| Input | Result |
+|---|---|
+| Real inversion: no database, no fallback | `npm test` → **exit 1**; raw `npx vitest` → exit 0 |
+| Measurement says `green: false` | assertion step → exit 0 |
+| Measurement says `green: true` | assertion step → **exit 1**, `::error::` printed |
+
+The middle column is what makes this a test rather than a comment: the guard was
+shown to fire, not just to exist.
+
 ### 12.4 `doctor` reports the consequence, not just the state · DONE
 
 `scripts/doctor.mjs` §6 said *"Het meegeleverde cluster bestaat maar draait
 niet"* and stopped. The reader's next question is whether they can still test,
 and the answer changed in 12.1. It now says so, with the cost: `npm test` starts
 its own instance, about 40 seconds longer the first time.
+
+**Observed, not fixed, and worth a line so the next person does not rediscover
+it as a mystery:** after a green suite vitest prints *"close timed out after
+10000ms — Tests closed successfully but something prevents the main process from
+exiting"* and hangs for ten seconds before exiting 0. Almost certainly the
+embedded PostgreSQL child holding a handle. It costs ten seconds per run and
+changes no outcome, so it is not a Phase 12 problem — but if CI ever looks
+inexplicably slow, this is where the ten seconds went.
 
 **Deliberately not done:** the disk-space threshold. §7 reported 7.6 GB free and
 called it "krap". Phase 15 adds a Rust toolchain and a Tauri build cache, and
