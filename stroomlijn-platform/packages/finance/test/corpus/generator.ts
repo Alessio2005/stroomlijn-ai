@@ -293,6 +293,25 @@ function hashScenario(scenario: ScenarioId): number {
  * (SRC-035). Dat is precies het soort detail dat een met de hand geschreven
  * fixture verkeerd doet, en dan zou de parser getoetst worden op een vorm die
  * nooit binnenkomt.
+ *
+ * ============================================================================
+ * VIER DECIMALEN BINNEN `periods`
+ * ============================================================================
+ *
+ * En dit is het tweede zulke detail, gevonden op 2026-08-21 en tot die dag
+ * fout. **Mollie levert de bedragen binnen `periods` met vier decimalen**
+ * (`"86.1000"`, `"0.3500"`, `"2.5410"`), terwijl het uitbetaalde bedrag bovenaan
+ * er twee heeft. Logisch ook: zes transacties à €0,35 met 21 % btw is €0,4410.
+ * Zijn eigen OpenAPI-specificatie laat het zien op elke settlement-voorbeeld.
+ *
+ * Dit corpus genereerde ze met twee. Gevolg: de ingestie gaf een vierdecimaal
+ * bedrag aan `parseMoney`, die weigerde, en de adapter sloeg de kostenregel
+ * over — bij élke echte afrekening, en het corpus kon dat niet zien omdat het
+ * de fout zelf niet produceerde. Een fixture die uit dezelfde lezing komt als de
+ * code kan die lezing niet tegenspreken.
+ *
+ * Sindsdien draagt alles binnen `periods` vier decimalen, en het bedrag bovenaan
+ * twee. Dat verschil is de hele reden dat dit corpus bestaat.
  */
 function buildSettlement(input: {
   seed: number;
@@ -307,15 +326,22 @@ function buildSettlement(input: {
   const maandSleutel = pad(input.maand);
   const jaarSleutel = String(input.jaar);
 
+  /**
+   * Binnen `periods` schrijft Mollie vier decimalen. `toMollieAmount` rekent in
+   * minor units, dus de waarde wordt eerst maal honderd genomen en dan met
+   * exponent 4 geformatteerd: 254 cent wordt `"2.5400"`, niet `"254.0000"`.
+   */
+  const periodeBedrag = (centen: number): MollieAmount => toMollieAmount(centen * 100, 'EUR', 4);
+
   const periode: Record<string, unknown> = {
     revenue: [
       {
         description: 'iDEAL',
         method: 'ideal',
         count: input.aantal,
-        amountNet: toMollieAmount(input.brutoBetaald),
+        amountNet: periodeBedrag(input.brutoBetaald),
         amountVat: null,
-        amountGross: toMollieAmount(input.brutoBetaald),
+        amountGross: periodeBedrag(input.brutoBetaald),
       },
     ],
     costs:
@@ -326,10 +352,10 @@ function buildSettlement(input: {
               description: 'iDEAL',
               method: 'ideal',
               count: input.aantal,
-              rate: { fixed: toMollieAmount(Math.abs(input.kosten)), percentage: '0' },
-              amountNet: toMollieAmount(Math.abs(input.kosten)),
-              amountVat: toMollieAmount(0),
-              amountGross: toMollieAmount(Math.abs(input.kosten)),
+              rate: { fixed: periodeBedrag(Math.abs(input.kosten)), percentage: '0' },
+              amountNet: periodeBedrag(Math.abs(input.kosten)),
+              amountVat: periodeBedrag(0),
+              amountGross: periodeBedrag(Math.abs(input.kosten)),
             },
           ],
     invoiceId: null,

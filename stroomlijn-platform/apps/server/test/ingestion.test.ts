@@ -109,9 +109,10 @@ describe('Mollie → canoniek: uitbetalingen', () => {
                 description: 'iDEAL',
                 method: 'ideal',
                 count: 2,
-                amountNet: { currency: 'EUR', value: '0.58' },
-                amountVat: { currency: 'EUR', value: '0.00' },
-                amountGross: { currency: 'EUR', value: '0.58' },
+                // Vier decimalen: dat is hoe Mollie het binnen `periods` levert.
+                amountNet: { currency: 'EUR', value: '0.5800' },
+                amountVat: { currency: 'EUR', value: '0.0000' },
+                amountGross: { currency: 'EUR', value: '0.5800' },
               },
             ],
           },
@@ -129,6 +130,84 @@ describe('Mollie → canoniek: uitbetalingen', () => {
     expect(fees).toHaveLength(1);
     // Kosten gaan van de uitbetaling af; het teken wordt expliciet gezet.
     expect(fees[0]?.amount.amount).toBe(-58);
+  });
+
+  /**
+   * Het geval waar tot 2026-08-21 elke echte afrekening op stukliep.
+   *
+   * Mollie's eigen specificatie toont binnen `periods` bedragen als
+   * `"2.5410"` — zes iDEAL-transacties à €0,35 met 21 % btw. `parseMoney`
+   * weigert vier decimalen, de adapter ving die weigering op, en de kostenregel
+   * werd **overgeslagen**. Bij een echte afrekening verdween dus het hele
+   * kostenbedrag en klapte elke uitbetaling op de balanscontrole.
+   *
+   * De fixture hierboven had `'0.58'` — twee decimalen — en kon het dus niet
+   * zien. Deze test heeft het bedrag uit Mollie's eigen voorbeeld.
+   */
+  it('boekt een kostenregel met vier decimalen, afgerond en zichtbaar', () => {
+    const settlement: MollieSettlement = {
+      ...BASE,
+      // €100,00 betaald minus €2,54 afgeronde kosten.
+      amount: { currency: 'EUR', value: '97.46' },
+      periods: {
+        '2026': {
+          '04': {
+            costs: [
+              {
+                description: 'iDEAL',
+                method: 'ideal',
+                count: 6,
+                rate: { fixed: { currency: 'EUR', value: '0.3500' }, percentage: null },
+                amountNet: { currency: 'EUR', value: '2.1000' },
+                amountVat: { currency: 'EUR', value: '0.4410' },
+                amountGross: { currency: 'EUR', value: '2.5410' },
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const { payout } = payoutFrom(settlement, [payment('tr_1', '100.00')], [], []);
+
+    const fees = payout.lines.filter((line) => line.kind === 'fee');
+    expect(fees).toHaveLength(1);
+    // 2.5410 → 2.54, half weg van nul, negatief omdat kosten van de
+    // uitbetaling af gaan.
+    expect(fees[0]?.amount.amount).toBe(-254);
+    // En de afronding staat in de omschrijving: een cent die verdwijnt zonder
+    // spoor is precies wat dit product bij een klant weghaalt.
+    expect(fees[0]?.description).toContain('afgerond van 2.5410');
+    expect(() => assertPayoutBalances(payout)).not.toThrow();
+  });
+
+  it('noemt geen afronding wanneer er niets is afgerond', () => {
+    // `"0.3500"` heeft vier decimalen maar verliest niets. De omschrijving
+    // hoort dan schoon te blijven — anders staat er bij elke regel een noot die
+    // niets betekent, en dan leest niemand hem meer wanneer hij wél iets betekent.
+    const settlement: MollieSettlement = {
+      ...BASE,
+      amount: { currency: 'EUR', value: '99.65' },
+      periods: {
+        '2026': {
+          '04': {
+            costs: [
+              {
+                description: 'iDEAL',
+                method: 'ideal',
+                count: 1,
+                amountGross: { currency: 'EUR', value: '0.3500' },
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const { payout } = payoutFrom(settlement, [payment('tr_1', '100.00')], [], []);
+    const fees = payout.lines.filter((line) => line.kind === 'fee');
+    expect(fees[0]?.amount.amount).toBe(-35);
+    expect(fees[0]?.description).not.toContain('afgerond');
   });
 
   it('verwerkt een volledige creditering als negatieve regel', () => {

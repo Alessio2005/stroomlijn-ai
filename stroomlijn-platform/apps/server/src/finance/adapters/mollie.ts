@@ -6,7 +6,7 @@ import {
   type MollieSettlementPayment,
   type MollieSettlementRefund,
 } from '@stroomlijn/connectors';
-import { MoneyError, money, negate, parseMoney, type Money } from '@stroomlijn/finance';
+import { MoneyError, money, negate, parseMoney, parseMoneyRounded, type Money } from '@stroomlijn/finance';
 import type { PayoutLineInput, PaymentInput, RefundInput, PayoutInput } from '../../repositories/finance.js';
 import {
   EMPTY_BATCH,
@@ -131,6 +131,31 @@ function extractChannelReference(metadata: unknown): string | null {
  * Alles wordt hier defensief gelezen. Deze structuur is diep genest en
  * gedeeltelijk ongedocumenteerd in zijn randgevallen; één ontbrekend veld mag
  * niet de hele uitbetaling laten mislukken.
+ *
+ * ============================================================================
+ * VIER DECIMALEN — DE FOUT DIE HIER TOT 2026-08-21 IN ZAT
+ * ============================================================================
+ *
+ * **Mollie levert de bedragen binnen `periods` met vier decimalen.** Zijn eigen
+ * OpenAPI-specificatie toont `"86.1000"`, `"0.3500"` en `"2.5410"`, terwijl het
+ * uitbetaalde bedrag bovenaan er twee heeft — logisch, want een vaste kost van
+ * €0,35 per transactie maal zes met 21 % btw is nu eenmaal €0,4410 aan btw.
+ *
+ * Deze functie gaf die waarden rechtstreeks aan `parseMoney`. Die weigert méér
+ * decimalen dan de valuta kent — terecht, want afkappen laat geld verdwijnen —
+ * en de `catch` hieronder sloeg de regel dan **over**. Gevolg bij een échte
+ * afrekening: elke transactiekostenregel valt weg. Niet een halve cent, maar het
+ * hele bedrag, en elke uitbetaling klapt op de balanscontrole.
+ *
+ * Niemand merkte het, omdat het corpus zijn bedragen met twee decimalen
+ * genereert (`toMollieAmount(..., exponent = 2)`). Een fixture die uit dezelfde
+ * lezing komt als de code kan die lezing niet tegenspreken. Mollie's eigen
+ * specificatie kan dat wel, en deed het via `scripts/contract-mollie.ts`.
+ *
+ * Sinds die dag wordt er **expliciet afgerond** met `parseMoneyRounded` — half
+ * weg van nul — en wat er afgaat komt in de omschrijving van de regel te staan.
+ * Weggeronde centen horen zichtbaar te zijn; dat is precies wat `parseMoney`
+ * bedoelde met "rond bovenstrooms expliciet af".
  */
 function extractCostLines(settlement: MollieSettlement): PayoutLineInput[] {
   const lines: PayoutLineInput[] = [];
@@ -155,18 +180,22 @@ function extractCostLines(settlement: MollieSettlement): PayoutLineInput[] {
         if (typeof value !== 'string' || typeof currency !== 'string') continue;
 
         try {
-          const amount = parseMoney(value, currency);
-          if (amount.amount === 0) continue;
+          const afgerond = parseMoneyRounded(value, currency);
+          if (afgerond.value.amount === 0) continue;
           const method = typeof entry['method'] === 'string' ? entry['method'] : 'onbekend';
           const description = typeof entry['description'] === 'string' ? entry['description'] : 'Transactiekosten';
+          // Is er werkelijk iets weggerond, dan staat dat in de omschrijving.
+          // Een cent die verdwijnt zonder dat iemand kan zien waarheen, is
+          // precies wat dit product bij een klant weghaalt.
+          const restNoot = afgerond.rounded ? ` [afgerond van ${afgerond.original}]` : '';
           lines.push({
             kind: 'fee',
             // Kosten gaan van de uitbetaling af. Mollie levert ze als positief
             // bedrag; het teken hoort bij de richting ten opzichte van de
             // uitbetaling en wordt hier dus expliciet gezet.
-            amount: negate(amount),
+            amount: negate(afgerond.value),
             relatedExternalId: null,
-            description: `${description} (${method}, ${year}-${month})`.slice(0, 500),
+            description: `${description} (${method}, ${year}-${month})${restNoot}`.slice(0, 500),
           });
         } catch (error) {
           if (!(error instanceof MoneyError)) throw error;

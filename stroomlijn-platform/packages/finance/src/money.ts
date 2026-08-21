@@ -149,6 +149,124 @@ export function parseMoney(value: string, currency: CurrencyCode): Money {
   return money(sign * minorUnits, currency);
 }
 
+/**
+ * Het resultaat van een bewuste afronding: het bedrag, én wat eraf ging.
+ *
+ * De rest wordt meegegeven en niet weggegooid. Dat is het hele verschil met
+ * afkappen: wie afrondt hoort te kunnen vertellen hoeveel, en waarheen.
+ */
+export interface RoundedMoney {
+  readonly value: Money;
+  /** `true` zodra er werkelijk iets is weggerond. */
+  readonly rounded: boolean;
+  /** Het bedrag zoals het binnenkwam, letterlijk. Voor het audittspoor. */
+  readonly original: string;
+  /**
+   * Wat er is weggerond, als decimale string met het teken van het origineel.
+   * `'0'` wanneer er niets af hoefde.
+   */
+  readonly remainder: string;
+}
+
+/**
+ * Leest een bedrag met méér decimalen dan de valuta kent, en rondt bewust af.
+ *
+ * ============================================================================
+ * WAAROM DIT BESTAAT
+ * ============================================================================
+ *
+ * `parseMoney` weigert vier decimalen, en zegt er zelf bij wat je dan moet doen:
+ * *"Rond bovenstrooms expliciet af."* Tot 2026-08-21 bestond die bovenstroomse
+ * afronding nergens — en dat was geen theoretisch gat.
+ *
+ * **Mollie levert de transactiekosten binnen `settlement.periods` met vier
+ * decimalen** (`"2.5410"`, `"0.3500"`, `"86.1000"`), terwijl het uitbetaalde
+ * bedrag bovenaan er twee heeft. `extractCostLines` in de Mollie-adapter gaf die
+ * vierdecimale waarden rechtstreeks aan `parseMoney`, ving de `MoneyError` op en
+ * **sloeg de kostenregel over**. Bij een echte afrekening zou dus elke
+ * transactiekostenregel wegvallen — niet een cent, maar het hele bedrag — en zou
+ * elke uitbetaling stukvallen op de balanscontrole.
+ *
+ * Niemand merkte het, omdat het corpus zijn bedragen met twee decimalen
+ * genereert. Fixtures die uit dezelfde lezing komen als de code, kunnen die
+ * lezing niet tegenspreken; Mollie's eigen specificatie kan dat wel.
+ *
+ * ============================================================================
+ * HOE ER AFGEROND WORDT
+ * ============================================================================
+ *
+ * **Half weg van nul**, de gebruikelijke handelsafronding: `2.5410` → `2.54`,
+ * `2.5450` → `2.55`, `-2.5450` → `-2.55`. Niet bankiersafronding — die is
+ * statistisch netter maar wijkt af van wat elke boekhouder en elke
+ * factuurregel doet, en een verschil met de leverancier is hier duurder dan een
+ * halve cent bias.
+ *
+ * Alles gaat via `BigInt`, dus er komt nergens een float aan te pas. `0.9950`
+ * naar twee decimalen is `1.00`, mét overdracht naar het hele getal — precies
+ * het geval dat een naïeve string-implementatie fout doet.
+ *
+ * @throws MoneyError bij een onleesbaar bedrag of een onbekende valuta.
+ */
+export function parseMoneyRounded(value: string, currency: CurrencyCode): RoundedMoney {
+  if (typeof value !== 'string') {
+    throw new MoneyError(`parseMoneyRounded verwacht een string, kreeg ${typeof value}. Een float verliest precisie.`);
+  }
+  const trimmed = value.trim();
+  const match = /^(-)?(\d+)(?:\.(\d+))?$/.exec(trimmed);
+  if (match === null) {
+    throw new MoneyError(`'${value}' is geen geldig bedrag. Verwacht bijvoorbeeld '19.95' of '-4.00'.`);
+  }
+
+  const exponent = exponentOf(currency);
+  const negatief = match[1] === '-';
+  const heel = match[2] ?? '0';
+  const deel = match[3] ?? '';
+
+  if (deel.length <= exponent) {
+    return { value: parseMoney(trimmed, currency), rounded: false, original: value, remainder: '0' };
+  }
+
+  // Alles als één geheel getal op de schaal van de invoer, dan delen met rest.
+  const schaalVerschil = deel.length - exponent;
+  const alles = BigInt(`${heel}${deel}`);
+  const deler = 10n ** BigInt(schaalVerschil);
+  const heleEenheden = alles / deler;
+  const rest = alles % deler;
+
+  // Half weg van nul: de rest telt als "omhoog" zodra hij de helft haalt.
+  const helft = deler / 2n;
+  const omhoog = deler % 2n === 0n ? rest >= helft : rest > helft;
+  const afgerond = omhoog ? heleEenheden + 1n : heleEenheden;
+
+  const minorUnits = Number(afgerond);
+  if (!Number.isSafeInteger(minorUnits)) {
+    throw new MoneyError(`'${value}' valt buiten het veilige integerbereik.`);
+  }
+
+  // Wat eraf ging, als decimale string op de schaal van de invoer. Bij naar
+  // boven afronden is dat negatief: er is iets bijgekomen.
+  const verschil = alles - afgerond * deler;
+  const absoluut = (verschil < 0n ? -verschil : verschil).toString().padStart(deel.length + 1, '0');
+  const restHeel = absoluut.slice(0, absoluut.length - deel.length);
+  const restDeel = absoluut.slice(absoluut.length - deel.length);
+  const restTeken = (verschil < 0n) !== negatief ? '-' : '';
+  const remainder = verschil === 0n ? '0' : `${restTeken}${restHeel}.${restDeel}`;
+
+  // `-0` is geen bedrag. `-0.0049` rondt naar nul, en `negatief ? -0 : 0` maakt
+  // daar `-0` van — dat is niet gelijk aan `0` onder `Object.is`, komt als
+  // `-0` uit `JSON.stringify` en breekt elke vergelijking die erop rekent dat
+  // nul één waarde heeft. Dit is precies zo'n geval waarin een test die naar
+  // een randgeval kijkt zich meteen terugbetaalt.
+  const eenheden = minorUnits === 0 ? 0 : negatief ? -minorUnits : minorUnits;
+
+  return {
+    value: money(eenheden, currency),
+    rounded: verschil !== 0n,
+    original: value,
+    remainder,
+  };
+}
+
 /** Schrijft terug naar een decimale string. Het rondreisje `parse → format` is verliesvrij. */
 export function formatMoney(value: Money): string {
   const exponent = exponentOf(value.currency);

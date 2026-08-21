@@ -38,6 +38,7 @@ export {
   multiply,
   negate,
   parseMoney,
+  parseMoneyRounded,
   subtract,
   sum,
   toColumns,
@@ -45,6 +46,7 @@ export {
   zero,
   type CurrencyCode,
   type Money,
+  type RoundedMoney,
   type RoundingMode,
 } from './money.js';
 

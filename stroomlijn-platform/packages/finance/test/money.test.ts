@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseMoneyRounded,
   MoneyError,
   absolute,
   add,
@@ -262,5 +263,90 @@ describe('Money — database', () => {
   it('kent de munten die we ondersteunen', () => {
     expect(isSupportedCurrency('EUR')).toBe(true);
     expect(isSupportedCurrency('XYZ')).toBe(false);
+  });
+});
+
+describe('Money — bewust afronden (parseMoneyRounded)', () => {
+  /**
+   * Deze suite bestaat om een productiefout die op 2026-08-21 gevonden werd.
+   *
+   * Mollie levert de transactiekosten binnen `settlement.periods` met **vier**
+   * decimalen. `parseMoney` weigert die — terecht — en de Mollie-adapter ving
+   * die weigering op en sloeg de kostenregel over. Bij een echte afrekening
+   * zou dus élke transactiekostenregel wegvallen en elke uitbetaling stukgaan
+   * op de balanscontrole. Het corpus zag het niet, omdat het zijn bedragen met
+   * twee decimalen genereert.
+   *
+   * `parseMoney` zei zelf al wat de oplossing was: rond bovenstrooms expliciet
+   * af. Deze functie is die afronding, en dit is wat ze belooft.
+   */
+
+  it('laat een bedrag dat al past ongemoeid, en meldt dat er niets afging', () => {
+    const r = parseMoneyRounded('19.95', 'EUR');
+    expect(r.value).toEqual(money(1995, 'EUR'));
+    expect(r.rounded).toBe(false);
+    expect(r.remainder).toBe('0');
+  });
+
+  it('ziet trailing nullen niet aan voor precisieverlies', () => {
+    // Mollie schrijft €0,35 als "0.3500". Er gaat niets af, dus `rounded` hoort
+    // false te zijn — anders staat er straks "[afgerond van 0.3500]" bij elke
+    // regel waar niets aan afgerond is.
+    const r = parseMoneyRounded('0.3500', 'EUR');
+    expect(r.value).toEqual(money(35, 'EUR'));
+    expect(r.rounded).toBe(false);
+  });
+
+  it('rondt naar beneden en meldt de rest', () => {
+    const r = parseMoneyRounded('2.5410', 'EUR');
+    expect(r.value).toEqual(money(254, 'EUR'));
+    expect(r.rounded).toBe(true);
+    expect(r.remainder).toBe('0.0010');
+    expect(r.original).toBe('2.5410');
+  });
+
+  it('rondt precies de helft weg van nul, beide kanten op', () => {
+    // Half weg van nul en niet bankiersafronding: dat is wat elke factuurregel
+    // en elke boekhouder doet, en afwijken van de leverancier is hier duurder
+    // dan de statistische bias die je ermee vermijdt.
+    expect(parseMoneyRounded('2.5450', 'EUR').value).toEqual(money(255, 'EUR'));
+    expect(parseMoneyRounded('-2.5450', 'EUR').value).toEqual(money(-255, 'EUR'));
+  });
+
+  it('draagt over naar het hele getal', () => {
+    // 0.9950 → 1.00. Een naïeve stringimplementatie maakt hier 0.100 van.
+    const r = parseMoneyRounded('0.9950', 'EUR');
+    expect(r.value).toEqual(money(100, 'EUR'));
+  });
+
+  it('rondt naar nul zonder de valuta kwijt te raken', () => {
+    const r = parseMoneyRounded('-0.0049', 'EUR');
+    expect(r.value).toEqual(money(0, 'EUR'));
+    expect(r.rounded).toBe(true);
+    expect(r.remainder).toBe('-0.0049');
+  });
+
+  it('kent valuta zonder decimalen', () => {
+    // JPY heeft exponent 0. Vier decimalen zijn daar dus vier te veel, en
+    // 1.2345 wordt 1 — niet 12345.
+    const r = parseMoneyRounded('1.2345', 'JPY');
+    expect(r.value).toEqual(money(1, 'JPY'));
+    expect(r.rounded).toBe(true);
+  });
+
+  it('raakt nooit een float aan', () => {
+    // 0.1 + 0.2 is in JavaScript 0.30000000000000004. Een bedrag met genoeg
+    // cijfers om een double te breken hoort hier exact door te komen.
+    const r = parseMoneyRounded('9007199254.7405', 'EUR');
+    expect(r.value.amount).toBe(900719925474);
+  });
+
+  it('weigert een onleesbaar bedrag in plaats van er nul van te maken', () => {
+    expect(() => parseMoneyRounded('twee euro', 'EUR')).toThrow(MoneyError);
+    expect(() => parseMoneyRounded('1,50', 'EUR')).toThrow(MoneyError);
+  });
+
+  it('weigert een number, net als parseMoney', () => {
+    expect(() => parseMoneyRounded(2.541 as unknown as string, 'EUR')).toThrow(MoneyError);
   });
 });
