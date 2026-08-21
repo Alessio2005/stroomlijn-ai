@@ -15,3 +15,5 @@ infra/n8n/.env
 # een postmaster-log; hoort net zomin in versiebeheer als een docker-volume.
 .dev-database/
 .contract-cache/
+.simulatie-rapport.json
+.simulatie-volume.json

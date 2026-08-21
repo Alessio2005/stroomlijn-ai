@@ -261,6 +261,22 @@ jobs:
         # bewust NIET bijgewerkt -- dat zou de bewaking opheffen.
         run: npm run test:corpus
 
+      - name: Gesimuleerde begeleide run
+        # De hele keten van socket tot database: een nagebootste Mollie die de
+        # gedocumenteerde vorm spreekt, de echte HttpClient met zijn retries, de
+        # echte pagineerlus, de echte adapter, de echte runSync, en een echte
+        # PostgreSQL met RLS op de niet-superuser rol.
+        #
+        # Dit bestaat omdat `GET /v2/settlements` geen testmodus kent — Mollie:
+        # "all API endpoints which are related to business operations, do not
+        # support test mode". Niemand kan dat pad sandboxen, ook niet met een
+        # goedgekeurd account. Zie DEC-027 en G-4.
+        #
+        # De simulatietest draait ook al mee in `npm test`; deze stap voegt het
+        # rapport toe, inclusief de sectie "wat dit niet bewijst" — die hoort in
+        # het buildlog te staan en niet alleen in een document.
+        run: npm run simulate
+
       - name: Dashboard bouwen
         run: npm run build:web
 
