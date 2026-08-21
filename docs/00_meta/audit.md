@@ -433,6 +433,89 @@ illustrations. If they read as case studies, that is misleading.
 
 ---
 
+## Phase 16 findings — measured 2026-08-21
+
+One finding, and it is the one this project has been claiming was not true.
+
+| # | Finding | Status |
+|---|---|---|
+| **G-13** | **A fresh clone could not start.** `npm install && npm run dev` got as far as applying all twelve migrations and then stopped: *"tenant-isolatie is niet gegarandeerd: password authentication failed for user `stroomlijn_cp`"*. `.env` is created by copying `.env.example`, which carries three URLs containing the literal placeholder `WACHTWOORD`; the generator only filled a key that was **missing or empty**, and a placeholder is neither. The owner role happened to work — it is created with the password from that same URL, so both sides said `WACHTWOORD` and agreed with each other. The application role did not: `db:prepare` creates it with its own random password while the URL kept the placeholder. | **RESOLVED** 2026-08-21 — a placeholder now counts as unfilled for all three URLs |
+
+**Why this matters more than a one-line fix suggests.**
+`current_state.md` promises that local development needs "Node and nothing
+else". `schone-kloon` exists in CI specifically to keep that promise honest —
+and that job has never run, because there is no remote (G-0b). So the promise
+had been false for an unknown length of time and nothing could say so.
+
+The `WACHTWOORD` check already existed for `STROOMLIJN_ADMIN_DATABASE_URL`.
+Somebody hit this once, fixed the URL in front of them, and moved on. The other
+two were left.
+
+**There was no test on `scripts/lib/env-doctor.mjs` at all.** There are four now:
+the placeholder is replaced in all three URLs; the application password is
+written out *and matches the one embedded in the URL* (the exact mismatch that
+caused this); a second run changes nothing, because helpfully regenerating a
+password breaks a database that already exists; and the master key is 32 bytes,
+because `loadConfig` refuses to start otherwise and the resulting error points at
+configuration rather than here.
+
+Mutation-verified: removing the placeholder check again fails two of the four.
+
+**Proof it is fixed** — clean clone, one command, nothing pre-existing:
+
+```
+GET /api/ready        {"ready":true,"migrationsApplied":true,"tenantIsolation":true,"worker":"draait"}
+GET /api/health/deep  database · rls · engine · queue — all ok
+localhost:3000/       <title>Stroomlijn — …</title>
+localhost:3000/app    200
+localhost:3001/       <title>Stroomlijn — Dashboard</title>
+```
+
+---
+
+## Phase 15 findings — measured 2026-08-21
+
+The desktop shell. Four findings, and three of them exist only because the code
+was compiled rather than reviewed.
+
+| # | Finding | Status |
+|---|---|---|
+| **G-9** | **Tauri's icon decoder rejects the web icons.** The shared icon pipeline emits `palette: true, colours: 32`, which the encoder writes as a 4-bit indexed PNG — fine in every browser, and a third the size. Tauri answers `Unsupported PNG bit depth: Four`, then after fixing that, `Unsupported PNG color type: Indexed`. Neither is visible by looking at the file; both stop the build. | **RESOLVED** 2026-08-21 — the desktop set is written as true-colour RGBA (`palette: false`). 11,339 instead of 3,039 bytes at 512 px, well inside the budget. Web icons unchanged |
+| **G-10** | **The licence audit had a real parser bug**, found when the Cargo tree first ran through it. `(MIT OR Apache-2.0) AND GPL-3.0` was **approved**: `replace(/^\(+\|\)+$/g, '')` strips the leading paren, the trailing one is mid-string so nothing else is removed, the result splits on `OR`, and `MIT` waves the whole expression through — the `AND` branch is never reached. | **RESOLVED** 2026-08-21 — parens are stripped only when they enclose the whole expression, and `AND` is split before `OR` because it binds looser in SPDX. Fourteen expression cases now tested |
+| **G-11** | Cargo's pre-SPDX syntax `MIT/Apache-2.0` means OR, and the parser did not know it. Fourteen harmless crates blocked the build — the state in which somebody widens the allowlist to get rid of the noise, which is the behaviour the check exists to catch. | **RESOLVED** 2026-08-21 — `/` handled as OR |
+| **G-12** | **The origin-guard tests were weaker than their own comment claimed.** The comment said a prefix check would accept `app.stroomlijn.ai.kwaad.nl`; on the *parsed* string it does not, because `Url` normalises the allowed origin to a trailing slash. So the first mutation ran clean and the test proved less than it said. | **RESOLVED** 2026-08-21 — the exploitable form is a prefix against the **raw** constant, and the sharpest case is `https://app.stroomlijn.ai@kwaad.nl/`: real host `kwaad.nl`, indistinguishable from ours in an address bar. Added, along with the password variant and the fragment variant. Three mutations now caught |
+
+**Licences.** 231 crates entered the tree. Eighteen `Unicode-3.0` (ICU) and one
+`Zlib` were added to the allowlist as permissive, each with a reason. **MPL-2.0
+was deliberately not added there**: it is file-level copyleft, and although §3.3
+permits distribution inside a larger work, the permission is conditional on not
+modifying those files. It sits on a separate list whose obligation is printed on
+every run — `cssparser`, `cssparser-macros`, `selectors`, `dtoa-short`,
+`option-ext`, all in the window shell and none on the financial path.
+
+### What was verified, and what was not
+
+| | |
+|---|---|
+| `cargo check` | clean, against the real Tauri 2 API |
+| `cargo test` | 2 passed — the origin guard, mutation-verified three ways |
+| `licence-audit-cargo.mjs` | 231 crates, none restrictive |
+| **An actual installer** | **not built** |
+
+The machine has Visual Studio 2022 with the MSVC compiler but **no Windows SDK**
+— `kernel32.lib` is nowhere on disk — so the MSVC linker cannot produce a binary,
+and installing the SDK needs administrator rights and several gigabytes. The
+Rust was therefore verified with an `x86_64-pc-windows-gnu` toolchain instead:
+that proves the code, not the bundle.
+
+The CI matrix builds all four installers on `windows-latest` and `ubuntu-22.04`,
+asserts each artefact exists and is non-empty, publishes SHA-256 sums, and
+launches the Linux build under `xvfb` to prove the window opens. **That CI has
+never run**, because there is no remote (G-0b). Both are on the founder
+checklist.
+
+---
+
 ## Phase 14 findings — measured 2026-08-21
 
 The simulator's first run found two things, and both are the reason it speaks

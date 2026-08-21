@@ -37,6 +37,7 @@
     "key:rotate": "tsx apps/server/src/security/rotate-cli.ts rotate",
     "licence:audit": "node scripts/licence-audit.mjs",
     "licence:audit:cargo": "node scripts/licence-audit-cargo.mjs",
+    "links:check": "node scripts/cross-links.mjs",
     "migrate": "npm run migrate -w @stroomlijn/control-plane",
     "simulate": "node scripts/run-tests.mjs --project server apps/server/test/simulation.test.ts && node scripts/simulate.mjs",
     "start:server": "npm run start -w @stroomlijn/control-plane",

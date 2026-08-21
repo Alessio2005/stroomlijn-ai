@@ -4,6 +4,14 @@ import { Reveal } from "@/components/Motion";
 import { PageHero } from "@/components/PageHero";
 import { PageFrame } from "@/components/SiteChrome";
 import { HAS_PORTAL, PORTAL } from "@/portal";
+import {
+  HEEFT_DOWNLOADS,
+  HEEFT_ONONDERTEKEND,
+  RELEASE,
+  leesbareGrootte,
+  platformNaam,
+  vermoedelijkPlatform,
+} from "@/releases";
 
 /**
  * "Kan ik dit als app krijgen?" — één adres om iemand heen te sturen.
@@ -75,6 +83,19 @@ const NIET: [string, string][] = [
   ],
 ];
 
+/**
+ * De bestanden, met het vermoedelijke platform van de bezoeker bovenaan.
+ *
+ * Alles blijft staan — een Linux-gebruiker op een Windows-machine moet er nog
+ * steeds bij kunnen. Verkeerd raden kost dus niets; het bepaalt alleen wat er
+ * als eerste in beeld komt.
+ */
+function gesorteerdeBestanden() {
+  const eigen = vermoedelijkPlatform();
+  if (eigen === null) return RELEASE.bestanden;
+  return [...RELEASE.bestanden].sort((a, b) => Number(b.platform === eigen) - Number(a.platform === eigen));
+}
+
 export default function AppOpBeginscherm() {
   return (
     <PageFrame>
@@ -87,7 +108,7 @@ export default function AppOpBeginscherm() {
             in één venster.
           </>
         }
-        intro="Het portaal kan als applicatie op Windows, macOS, iOS en Android. Het is een venster en een icoon — dezelfde applicatie, zonder adresbalk, met de wachtrij één tik ver."
+        intro="Voor Windows en Linux is er een installatiebestand; op elk ander systeem installeert uw browser hem. Het is allebei hetzelfde: een venster en een icoon, dezelfde applicatie, met de wachtrij één tik ver."
       />
 
       <section className="section section--paper">
@@ -118,6 +139,73 @@ export default function AppOpBeginscherm() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="section section--paper" id="downloaden">
+        <div className="shell">
+          {HEEFT_DOWNLOADS ? (
+            <>
+              <Reveal className="section-heading section-heading--narrow">
+                <span className="eyebrow">Downloaden</span>
+                <h2>Versie {RELEASE.versie}, voor Windows en Linux.</h2>
+                <p>
+                  Uitgebracht op {RELEASE.uitgebrachtOp}. Naast elk bestand staat de controlesom: daarmee
+                  kunt u nakijken dat wat u binnenhaalt hetzelfde bestand is als wat wij hebben gebouwd.
+                </p>
+              </Reveal>
+              <div className="security-grid">
+                {gesorteerdeBestanden().map((bestand) => (
+                  <div key={bestand.bestandsnaam}>
+                    <h3>
+                      {platformNaam(bestand.platform)} — {bestand.soort}
+                    </h3>
+                    <p>
+                      <a href={bestand.url} className="text-link">
+                        {bestand.bestandsnaam}
+                        <ChevronRight />
+                      </a>
+                      <br />
+                      {leesbareGrootte(bestand.bytes)}
+                    </p>
+                    <p>
+                      <code>{bestand.sha256}</code>
+                    </p>
+                  </div>
+                ))}
+              </div>
+              {HEEFT_ONONDERTEKEND ? (
+                <Reveal className="section-heading section-heading--narrow">
+                  <h3>Windows waarschuwt, en dat klopt</h3>
+                  <p>
+                    De Windows-bestanden zijn niet voorzien van een handtekening. Windows meldt daarom
+                    &ldquo;De pc is beschermd door Windows&rdquo; en verstopt de knop om door te gaan achter
+                    &ldquo;Meer informatie&rdquo;. Dat is geen fout in de download: het betekent dat wij nog
+                    geen certificaat hebben gekocht. Vergelijk de controlesom hierboven als u zeker wilt weten
+                    dat u het juiste bestand heeft.
+                  </p>
+                </Reveal>
+              ) : null}
+            </>
+          ) : (
+            /*
+             * Geen build, dus geen knop.
+             *
+             * Zelfde regel als bij `HAS_PORTAL`: een downloadknop die naar een
+             * bestand wijst dat niet bestaat, is W-05 in een nieuw jasje. Er
+             * staat geen datum en geen "binnenkort" — dat zijn beloftes, en die
+             * horen hier niet zolang niemand ze kan waarmaken.
+             */
+            <Reveal className="section-heading section-heading--narrow">
+              <span className="eyebrow">Downloaden</span>
+              <h2>Er is nog geen versie om te downloaden.</h2>
+              <p>
+                De applicatie is gebouwd en getest, maar er is nog geen installer uitgebracht. Zodra die er is,
+                staat hij hier met zijn controlesom. Tot dan werkt Stroomlijn gewoon in uw browser, en kunt u
+                hem daar als app installeren — dat staat hieronder.
+              </p>
+            </Reveal>
+          )}
         </div>
       </section>
 

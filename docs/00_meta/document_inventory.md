@@ -14,7 +14,7 @@ last_updated: 2026-08-21
 > have to remember to update, so it ends up pointing at documents that no longer
 > exist while new ones are missing. This one is derived from what is actually there.
 
-**127 documents**, generated on 2026-08-21.
+**128 documents**, generated on 2026-08-21.
 
 ## 00_meta
 
@@ -108,6 +108,7 @@ last_updated: 2026-08-21
 | [`authentication.md`](../04_technical/authentication.md) | Authentication | active | engineering | 2026-08-21 |
 | [`authorization.md`](../04_technical/authorization.md) | Authorization | active | engineering | 2026-08-21 |
 | [`database.md`](../04_technical/database.md) | Database | active | engineering | 2026-08-21 |
+| [`desktop_app.md`](../04_technical/desktop_app.md) | Desktop application — a window and an icon | active | engineering | 2026-08-21 |
 | [`disaster_recovery.md`](../04_technical/disaster_recovery.md) | Disaster Recovery | draft | engineering | 2026-08-21 |
 | [`infrastructure.md`](../04_technical/infrastructure.md) | Infrastructure | draft | engineering | 2026-08-21 |
 | [`integration_layer.md`](../04_technical/integration_layer.md) | Integration Layer — sync engine, job queue, execution engine | active | engineering | 2026-08-21 |

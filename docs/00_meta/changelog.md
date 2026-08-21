@@ -7,6 +7,104 @@ last_updated: 2026-08-21
 
 # Changelog
 
+## 2026-08-21 — Phase 16: the download page, and a clean clone that could not start
+
+**The promise that local development needs "Node and nothing else" was false.**
+A fresh clone ran `npm install && npm run dev`, applied all twelve migrations,
+and then stopped: *password authentication failed for user `stroomlijn_cp`*.
+
+`.env` is created by copying `.env.example`, which carries three URLs containing
+the literal placeholder `WACHTWOORD`. The generator only filled a key that was
+missing or empty — and a placeholder is neither. The owner role worked by
+coincidence (both sides said `WACHTWOORD`, so they agreed with each other); the
+application role did not, because `db:prepare` gives it a real random password
+while the URL kept the placeholder. Migrations run as the owner, so everything
+looked fine right up to the row-level-security check.
+
+The same check already existed for the admin URL. Somebody hit this once, fixed
+the URL in front of them, and moved on.
+
+`schone-kloon` exists in CI to keep exactly this promise honest, and it has never
+run, because there is no remote. There was also **no test at all** on
+`env-doctor.mjs`. There are four now, mutation-verified, and a clean clone now
+comes up with `tenantIsolation: true` on all three services.
+
+**The download page reads a generated manifest.** Tauri names its output with the
+version in it, so a hand-typed link is right for one release and a 404 after
+that — on the page where somebody is trying to get the product. CI writes
+`releases.json` from the files it actually built, recomputing the SHA-256 rather
+than copying it. Empty is a valid state: the manifest ships empty, and the page
+says there is no release yet — no date, no "coming soon". Same rule as
+`HAS_PORTAL`, same reason.
+
+**The unsigned warning is on the page, not in the small print.** When no signing
+certificate was present, the page explains that Windows will show "De pc is
+beschermd door Windows" and hide the continue button, and that this means no
+certificate has been bought — not that the download is broken.
+
+**A cross-link guard.** The two projects share no code, so the dashboard knows a
+handful of site addresses and vice versa, and no compiler notices a rename. That
+is not hypothetical: `site.ts` records it having happened, and a 301 kept the
+links working while sending customers through a redirect to a renamed page. The
+guard reads the route tables rather than the served responses, and fails on a
+link that lands on a 301 as well as on one that lands nowhere.
+
+Two things checked rather than changed: the pricing → registration path already
+treats the plan as a lookup key with the price coming from the database, so a
+client cannot choose what it is billed. And the `stroomlijn://` protocol handler
+was deliberately **not** built — there is no released installer and no DNS, so it
+would mean shipping an untested inbound-input surface. The security requirement
+is written down for whoever adds it.
+
+## 2026-08-21 — Phase 15: a window and an icon, compiled rather than reviewed
+
+**The dashboard now ships as a desktop application for Windows and Linux.**
+[DEC-026](decisions.md#dec-026) partially supersedes
+[DEC-023](decisions.md#dec-023) and keeps what that decision actually protected:
+one codebase, no second implementation, and no financial amount cached anywhere.
+`main.rs` is a hundred lines — a window, an origin check, a link handler — and
+contains no product logic at all.
+
+**Tauri, not Electron.** The shell uses the operating system's own webview.
+Installers are a few megabytes instead of a hundred, but that is the visible
+reason. The load-bearing one is that there is **no second Chromium for a solo
+founder to keep patched**: a financial product bundling a browser engine
+inherits every Chromium CVE and owes its customers a rebuild for each one.
+
+**Three findings that only a compiler produces.** Tauri's icon decoder rejects
+the shared web icons — first `Unsupported PNG bit depth: Four`, then
+`Unsupported PNG color type: Indexed`. The web set uses a 32-colour palette,
+which every browser reads and which is a third the size; the desktop set is now
+true-colour RGBA. Neither error is visible by looking at the file.
+
+The licence audit, run against a Rust tree for the first time, turned out to
+have **a real bug**: `(MIT OR Apache-2.0) AND GPL-3.0` was *approved*, because
+the naive paren-strip removed the leading bracket, the trailing one sat
+mid-string, the rest split on `OR`, and `MIT` waved the whole expression
+through. The `AND` branch never ran. Parens are now stripped only when they
+enclose everything, and `AND` splits first. Fourteen expression cases tested.
+
+And the origin-guard tests **claimed more than they proved**. The comment said a
+prefix check would accept `app.stroomlijn.ai.kwaad.nl`; on the parsed string it
+would not, because `Url` normalises to a trailing slash. The exploitable form is
+a prefix against the raw constant, and the sharpest address is
+`https://app.stroomlijn.ai@kwaad.nl/` — real host `kwaad.nl`, indistinguishable
+from ours in an address bar. Added, and three mutations are now caught.
+
+**The licence audit learned Cargo.** 231 crates no npm scan can see, checked
+against the same allowlist rather than a copy. `Unicode-3.0` and `Zlib` added as
+permissive with reasons. **MPL-2.0 deliberately not added there** — it is
+file-level copyleft, permitted inside a larger work only on the condition that
+we do not modify those files, so it sits on a separate list whose obligation is
+printed on every run.
+
+**No installer was built.** This machine has MSVC but no Windows SDK, so the
+linker cannot produce a binary, and installing the SDK needs admin rights and
+gigabytes. The Rust was verified with a GNU toolchain instead: `cargo check`
+clean, `cargo test` green, licence audit green. That proves the code, not the
+bundle. CI builds all four installers, checksums them, and launches the Linux
+one under `xvfb` — and CI has still never run, because there is no remote.
+
 ## 2026-08-21 — Phase 14: a simulator, because nobody can sandbox this path
 
 **`GET /v2/settlements` has no test mode.** Mollie states it plainly: *"all API

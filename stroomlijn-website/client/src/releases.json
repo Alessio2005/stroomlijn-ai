@@ -1,0 +1,28 @@
+{
+  "$commentaar": [
+    "Het release-manifest van de bureaubladapplicatie.",
+    "",
+    "GEGENEREERD, NIET MET DE HAND BIJGEHOUDEN. `scripts/write-releases.mjs`",
+    "schrijft dit bestand uit de installers die CI heeft gebouwd, met de",
+    "SHA-256 die diezelfde build heeft berekend.",
+    "",
+    "Waarom dit bestand in versiebeheer staat terwijl het gegenereerd is: de",
+    "downloadpagina importeert het tijdens de build. Ontbrak het, dan zou de site",
+    "niet bouwen — en dan zou 'nog geen release' een gebroken build zijn in plaats",
+    "van een geldige toestand. Nu is een lege lijst gewoon een lege lijst, en de",
+    "pagina zegt dat ook.",
+    "",
+    "WAAROM HIJ NU LEEG IS. Er is nog nooit een installer gebouwd. De schil",
+    "compileert (cargo check en cargo test zijn groen), maar deze machine mist de",
+    "Windows SDK en de CI-matrix die de vier installers maakt heeft nog nooit",
+    "gedraaid, want er is geen git-remote. Zie docs/00_meta/audit.md G-0b en",
+    "docs/04_technical/desktop_app.md.",
+    "",
+    "Een verzonnen versienummer hier zou een downloadknop opleveren die naar een",
+    "bestand wijst dat niet bestaat. Dat is precies W-05 uit de site-audit, in een",
+    "nieuw jasje."
+  ],
+  "versie": null,
+  "uitgebrachtOp": null,
+  "bestanden": []
+}

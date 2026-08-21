@@ -182,7 +182,43 @@ export function ensureServerEnv(options) {
   const pgPort = '5433';
   const devPassword = process.env['STROOMLIJN_DEV_DB_PASSWORD'] ?? 'stroomlijn-lokaal';
 
-  if (values.get('STROOMLIJN_DATABASE_URL') === undefined || values.get('STROOMLIJN_DATABASE_URL') === '') {
+  /**
+   * Een sleutel die nog op het sjabloon staat, telt als niet ingevuld.
+   *
+   * ==========================================================================
+   * WAAROM DIT ER STAAT, EN WAT ER ZONDER GEBEURDE
+   * ==========================================================================
+   *
+   * `.env` wordt aangemaakt door `.env.example` te kopiëren, en dat sjabloon
+   * bevat drie URL's met het woord `WACHTWOORD` als plaatshouder. De controles
+   * hieronder keken alleen of een sleutel *ontbrak of leeg was* — en dat is een
+   * plaatshouder geen van beide. Dus bleven ze staan.
+   *
+   * Gevolg op een verse kloon, gemeten op 2026-08-21:
+   *
+   *     ✓ 12 migratie(s) toegepast
+   *     ✕ tenant-isolatie is niet gegarandeerd:
+   *       password authentication failed for user "stroomlijn_cp"
+   *     ✕ De database is niet klaar voor gebruik.
+   *
+   * De eigenaarsrol werkte toevallig wél — die wordt aangemaakt mét het
+   * wachtwoord uit dezelfde URL, dus beide kanten zeiden `WACHTWOORD` en dat
+   * klopte met zichzelf. De applicatierol niet: `db:prepare` maakt die aan met
+   * een eigen willekeurig wachtwoord, terwijl de URL de plaatshouder hield.
+   *
+   * **Een verse kloon kon dus niet starten**, en dat is precies de belofte die
+   * `current_state.md` doet ("Node en verder niets") en die `schone-kloon` in
+   * CI moet bewaken — een CI die nooit heeft gedraaid (G-0b).
+   *
+   * Bij `STROOMLIJN_ADMIN_DATABASE_URL` stond deze controle er al; iemand liep
+   * er daar tegenaan en repareerde alleen die ene. Nu geldt hij voor alle drie.
+   */
+  const nogSjabloon = (sleutel) => {
+    const waarde = values.get(sleutel);
+    return waarde === undefined || waarde === '' || waarde.includes('WACHTWOORD');
+  };
+
+  if (nogSjabloon('STROOMLIJN_DATABASE_URL')) {
     if (!allowGenerate) {
       warnings.push('STROOMLIJN_DATABASE_URL ontbreekt -- vul die zelf in');
     } else {
@@ -196,7 +232,7 @@ export function ensureServerEnv(options) {
     }
   }
 
-  if (values.get('STROOMLIJN_APP_DATABASE_URL') === undefined || values.get('STROOMLIJN_APP_DATABASE_URL') === '') {
+  if (nogSjabloon('STROOMLIJN_APP_DATABASE_URL')) {
     const appPassword = values.get('STROOMLIJN_DB_APP_PASSWORD') ?? randomBytes(18).toString('base64url');
     const url = `postgresql://stroomlijn_cp:${appPassword}@${pgHost}:${pgPort}/stroomlijn_control`;
     text = setKey(text, 'STROOMLIJN_DB_APP_PASSWORD', appPassword);
@@ -206,11 +242,7 @@ export function ensureServerEnv(options) {
     generated.push('STROOMLIJN_APP_DATABASE_URL');
   }
 
-  if (
-    values.get('STROOMLIJN_ADMIN_DATABASE_URL') === undefined ||
-    values.get('STROOMLIJN_ADMIN_DATABASE_URL') === '' ||
-    values.get('STROOMLIJN_ADMIN_DATABASE_URL')?.includes('WACHTWOORD') === true
-  ) {
+  if (nogSjabloon('STROOMLIJN_ADMIN_DATABASE_URL')) {
     const url = `postgresql://postgres:${devPassword}@${pgHost}:${pgPort}/postgres`;
     const bestond = values.get('STROOMLIJN_ADMIN_DATABASE_URL') !== undefined;
     text = setKey(text, 'STROOMLIJN_ADMIN_DATABASE_URL', url);

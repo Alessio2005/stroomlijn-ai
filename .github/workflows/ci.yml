@@ -187,6 +187,14 @@ jobs:
         # sluipt erin bij het ene schermpje dat "even" een eigen randje nodig had.
         run: npm run style:check
 
+      - name: Kruislinks wijzen naar bestaande routes
+        # De twee projecten delen geen code, dus kent het dashboard een handvol
+        # site-adressen en de site een handvol dashboard-adressen. Geen compiler
+        # merkt het wanneer er aan de andere kant iets hernoemd wordt, en een 301
+        # zorgt dat het bovendien blijft wérken — waardoor je een klant via een
+        # omleiding naar een pagina stuurt die intussen anders heet.
+        run: npm run links:check
+
       - name: Site en dashboard lopen niet uiteen
         # De twee projecten delen bewust geen code, dus staat een handvol
         # ontwerpwaarden op twee plekken. Dit script vergelijkt ze.
@@ -607,6 +615,40 @@ jobs:
           test -n "$titel" || { echo "::error::Het dashboard serveert geen pagina"; exit 1; }
           echo "OK dashboard serveert $titel"
 
+      - name: En de site start met hetzelfde ene commando
+        # `schone-kloon` bewees tot 2026-08-21 de helft van de belofte: het
+        # platform start uit een lege map. De belofte aan de oprichter is
+        # ruimer — `npm install && npm run dev` in de wortel zet de site én het
+        # platform aan — en de helft die niet getoetst wordt, is de helft die
+        # stukgaat.
+        #
+        # De site heeft geen database nodig en hoort dus ook te starten wanneer
+        # het platform niet draait. Dat is niet vanzelfsprekend: iemand die
+        # marketingteksten aanpast, hoort geen PostgreSQL te hoeven starten.
+        working-directory: kloon
+        run: |
+          npm install --prefix stroomlijn-website
+          (cd stroomlijn-website && npm run dev > ../site.log 2>&1 &)
+
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 3 http://127.0.0.1:3000/ >/dev/null 2>&1; then
+              echo "OK de site antwoordt na ${i} seconden"
+              break
+            fi
+            sleep 1
+          done
+
+          titel="$(curl -fsS http://127.0.0.1:3000/ | grep -o '<title>[^<]*</title>' || true)"
+          if [ -z "$titel" ]; then
+            echo "::error::De site serveert geen pagina:"
+            cat site.log
+            exit 1
+          fi
+          echo "OK site serveert $titel"
+
+          # De downloadpagina hoort te bestaan en te laden, ook zonder release.
+          curl -fsS http://127.0.0.1:3000/app >/dev/null             && echo "OK /app is bereikbaar"             || { echo "::error::/app is niet bereikbaar"; exit 1; }
+
       - name: Stoppen laat niets luisteren
         working-directory: kloon/stroomlijn-platform
         run: |
@@ -728,6 +770,21 @@ jobs:
             exit 0
           fi
           echo "Certificaat aanwezig — tekenen gebeurt door tauri build via tauri.conf.json."
+
+      - name: Release-manifest schrijven
+        # De downloadpagina van de site leest dit bestand tijdens haar build.
+        # Bestandsnamen dragen het versienummer, dus een met de hand ingetypte
+        # link is precies één release lang goed en daarna een 404 op de pagina
+        # waar iemand het product wil krijgen.
+        #
+        # `--ondertekend` staat er bewust NIET standaard bij: zonder certificaat
+        # zijn de Windows-bestanden onondertekend, en dan hoort de pagina de
+        # SmartScreen-waarschuwing te tonen in plaats van hem te verzwijgen.
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: stroomlijn-website
+        run: |
+          node scripts/write-releases.mjs             ../stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle             --versie "$(node -p "require('../stroomlijn-platform/apps/desktop/package.json').version")"
 
       - name: Installers bewaren
         uses: actions/upload-artifact@v4
