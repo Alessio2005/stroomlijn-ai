@@ -304,6 +304,43 @@ produced fixtures no code path reads.
 All of the above requires one supervised run with real credentials. See
 [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md).
 
+## 8b. Throughput, measured — 2026-08-21
+
+The corpus proves the *rules* are right. It says nothing about whether the chain
+is fast enough to be a product. That question had never been answered:
+[audit.md](../00_meta/audit.md) HIGH-03 has carried the sentence *"nobody has run
+a real backfill, so the 14-day arithmetic is still arithmetic"* since 2026-08-11.
+
+`apps/server/test/simulation-volume.test.ts` answers the read half of it. A full
+Schaal-tier month — the plan promises 20,000 orders — runs through the whole real
+chain: real sockets against `tools/simulator/`, the real `HttpClient` with its
+retries, the real pagination loop, the real `MollieAdapter`, the real `runSync`,
+into a real PostgreSQL 18.4 with RLS on the non-superuser role.
+
+| | Measured |
+|---|---|
+| Orders | 20,000 |
+| Wall clock | **70.7 s** |
+| Throughput | **283 payments/s** |
+| HTTP requests | 265 |
+| Payouts written | 22 (one per working day) |
+| Payout lines | 20,042 |
+| Canonical payments | 20,020 |
+
+**A month of ingestion is just over a minute.** That is the number; it was never
+a concern, and now it is not a guess either. The default run size is 500 (about
+15 s) so the suite stays fast; `STROOMLIJN_SIMULATIE_VOLUME=20000` reproduces the
+table above.
+
+**What this does not measure, and HIGH-03 stays open because of it.** The ceiling
+that finding is really about — Exact Online's 60 calls/minute and 5,000/day per
+administration — governs the **write** side, which runs behind PolicyEngine →
+ActionValidator → IdempotencyGuard → ExecutionEngine → AuditLogger and requires a
+human approval per action. A simulator that grants itself approval would be
+measuring the wrong chain and producing a reassuring number. HIGH-03's status is
+now *read side measured, write side not*, which is smaller than *unknown* and
+still not *closed*.
+
 ## 9. Verification
 
 Re-run: `npm run db:prepare && npm test && npm run test:corpus`

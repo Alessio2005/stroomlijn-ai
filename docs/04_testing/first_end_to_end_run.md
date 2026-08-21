@@ -2,7 +2,7 @@
 title: First end-to-end run
 status: active
 owner: engineering
-last_updated: 2026-08-18
+last_updated: 2026-08-21
 blocked_on: credentials for Mollie and Exact Online
 ---
 
@@ -163,6 +163,93 @@ integration).
 > binary with a genuine non-superuser application role turned all of them green
 > without a single production-code change. **A green suite on the wrong engine
 > would have been worse than a red one.**
+
+---
+
+## The simulated run — 2026-08-21
+
+**This is not the live run.** It is the closest thing that can exist before one,
+and it exists because of a fact worth stating plainly one more time:
+
+> `GET /v2/settlements` has no test mode. Mollie: *"all API endpoints which are
+> related to business operations, do not support test mode."* **Nobody can
+> sandbox this path** — a fully verified account with a KvK number cannot either.
+> The missing company is not what blocks it. There is no sandbox.
+
+So the settlement path is exercised against `tools/simulator/`
+([DEC-027](../00_meta/decisions.md#dec-027)): a real HTTP server speaking the
+shapes Mollie documents, with the real `HttpClient`, the real pagination loop,
+the real `MollieAdapter`, the real `runSync`, and a real PostgreSQL 18.4 with RLS
+enforced on the non-superuser role. Nothing is stubbed except the other end of
+the socket.
+
+### What runs
+
+`apps/server/test/simulation.test.ts`, in every suite. `npm run simulate` adds
+the report.
+
+| # | Scenario | Why it is in the deck |
+|---|---|---|
+| 1 | Clean settlement | The happy path has to be provably boring |
+| 2 | Partial refund in the same period | Nets against revenue; the classic off-by-one |
+| 3 | Refund of a payment from an earlier settlement | Crosses a period boundary |
+| 4 | Chargeback plus its fee | Two lines, one event |
+| 5 | Settlement across a month boundary | `periods` is keyed year-then-month |
+| 6 | The same payment listed twice | Duplicate handling, measured rather than assumed |
+| 7 | Currency conversion (`amount` ≠ `settlementAmount`) | Must not balance, and must not be plugged |
+| 8 | Settlement still `open` | Rejected with a reason, not silently skipped |
+| 9 | A month with costs and no revenue | A negative payout is a valid outcome |
+| 10 | Rounding: one cent across three fee lines | Where four decimals meet two |
+
+### What the run asserts
+
+- Every settlement that is final is ingested; the `open` one is **rejected with a
+  reason**, not dropped.
+- Every settlement with costs produces a **fee line that is not zero**. This is
+  the assertion that would have caught G-5c, where every fee line vanished.
+- Payouts balance exactly where they should, and **do not balance** where a
+  balancing entry would be an invention (scenario 7).
+- **Idempotent:** re-running the whole sync produces zero new lines.
+- **Tenant isolation:** a second tenant sees nothing, including when it does not
+  filter — the RLS policy, not the query, is what stops it.
+- The API key never appears in a path or query string, checked across every
+  request that crossed the socket.
+
+### What the first run found
+
+Two things, and both are the reason a real socket beats an injected `fetch`:
+
+1. **The simulator returned relative `_links.next` URLs.** Mollie returns
+   absolute ones, and the connector parses them with `new URL(href)`, which
+   throws on a relative path. Pagination silently stopped after one page and
+   delivered two of three payments. The only symptom was an unbalanced payout.
+2. **A payment listed twice in one settlement produces two payout lines but one
+   canonical payment.** Deduplication happens at payment level, not at line
+   level. The payout still balances, because Mollie's own amount counted the
+   duplicate too — and the extra line stays visible in reconciliation rather than
+   being absorbed. That behaviour is now pinned by an assertion, so nobody
+   "fixes" it later with a balancing entry.
+
+### What it still does not prove
+
+Written out rather than implied, because a green simulation is exactly the kind
+of result that gets read as more than it is:
+
+- **That Mollie sends what Mollie documents.** The simulator is built to the same
+  specification the code was built from, so it cannot contradict it. Only a real
+  settlement can.
+- **The Shopify side of the chain.** Covered by 46 contract tests and
+  `scripts/contract-shopify.ts`, which validates every document against
+  Shopify's real schema — but never against a real store.
+- **The write path into Exact Online.** The only place this software actually
+  books. It runs behind policy, approval and read-back verification, and is
+  covered in `execution-safety.test.ts` against real database rules.
+- **[CON-03](../00_meta/contradictions.md#con-03)** — which field ties a Shopify
+  order to a Mollie payment. Open and blocking. No simulator can answer it; one
+  real store with one real payment can. Founder checklist item 4.
+
+**Everything above the line in this document still stands.** No customer has
+logged in, no real transaction has been processed, nothing is deployed.
 
 ---
 

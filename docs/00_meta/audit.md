@@ -38,7 +38,7 @@ the honest state and not a placeholder.
 | CRIT-04 | **RESOLVED (documentation)** 2026-08-12 | [financial_model.md](../09_finance/financial_model.md) rebuilds the model with individually falsifiable assumptions, each labelled. The **underlying numbers remain unvalidated** — that is CRIT-03 and the G0 interviews, not this finding. |
 | HIGH-01 | **SUPERSEDED** by [DEC-013](decisions.md#dec-013) | Closed out 2026-08-19: migration `012_pricing_dec013.sql` moves the catalogue to 9900/19900/39900 cents, so code and site quote the same list again. The *metric* (per order, not per execution) is still only in the docs — the seed bills per `included_executions`. Named in [DEC-013](decisions.md#dec-013). |
 | HIGH-02 | **PARTIALLY RESOLVED** 2026-08-19 | The rebuilt website has no `aanpak.html` and no *"AVG & EU AI Act: geregeld"* claim; the six copy rules in [website.md](../10_sales_marketing/website.md) forbid that shape of sentence and a CI budget/claim guard runs on every build. **Still open:** there is no DPIA, no processor register and no signable DPA, because there is no legal entity ([DEC-011](decisions.md)). |
-| HIGH-03 | **OPEN — accepted and designed around** | The 60/min · 5,000/day per-administration ceiling is recorded in `AGENTS.md`, [exact_online.md](../05_integrations/exact_online.md) and `sources.md` (SRC-007), and the backfill design is cursor-based and resumable. **Nobody has run a real backfill**, so the 14-day arithmetic is still arithmetic. |
+| HIGH-03 | **OPEN — read side now measured, write side not** | The 60/min · 5,000/day per-administration ceiling is recorded in `AGENTS.md`, [exact_online.md](../05_integrations/exact_online.md) and `sources.md` (SRC-007), and the backfill design is cursor-based and resumable. **Updated 2026-08-21:** the *read* side is no longer arithmetic — 20,000 orders (a full Schaal month) ingest in **70.7 s at 283 payments/s** over real sockets into a real PostgreSQL, measured by `simulation-volume.test.ts`. The ceiling that HIGH-03 is actually about governs the **write** side into Exact, which sits behind policy and approval; a simulator that grants itself approval would measure the wrong chain. Still open, but now open about a smaller thing. |
 | HIGH-04 | **PARTIALLY RESOLVED** | The billing screen labels its figure *Schatting deze periode* (`views/Billing.tsx`). The website's quantified claims are gone with the rebuild. **Still open:** the ROI inputs `minutes_saved_per_run` and `hourly_rate_eur` are still customer-typed guesses and no baseline has ever been measured, because there is no customer. |
 | HIGH-05 | **PARTIALLY RESOLVED** 2026-08-12 | [competitive_analysis.md](../02_strategy/competitive_analysis.md) now names ZioSync, xCore and Combidesk with SRC references, and [DEC-015](decisions.md#dec-015) makes exception resolution the claim. **Still open:** nobody has trialled a single incumbent, so the exception gap is inferred from their marketing pages. Founder checklist item 7, under €100. |
 | HIGH-06 | **OPEN** | Unchanged and structural. One founder, and the plan still names more tracks than one person runs at once. [growth_strategy.md](../02_strategy/growth_strategy.md) states the weekly budget; nothing enforces it. |
@@ -430,6 +430,62 @@ illustrations. If they read as case studies, that is misleading.
 - **LOW-03** — Two Mollie relationships exist (Mollie as a customer connector; Mollie/Stripe as Stroomlijn's own biller). Easy to confuse in code and in conversation; named explicitly in [mollie.md](../05_integrations/mollie.md).
 - **LOW-04** — `workflow.update` audit metadata logs only `{ active }`; ROI parameters and names change silently, and those affect billing.
 - **LOW-05** — SBI code 62020 in D-01 is plausible for consultancy; a SaaS product may fit 62010/63111 better. Check with the KvK at incorporation.
+
+---
+
+## Phase 14 findings — measured 2026-08-21
+
+The simulator's first run found two things, and both are the reason it speaks
+over a real socket instead of through an injected `fetch`.
+
+| # | Finding | Status |
+|---|---|---|
+| **G-7** | The simulator returned **relative** `_links.next` URLs. Mollie returns absolute ones, and the connector parses them with `new URL(href)`, which throws on a relative path. Pagination stopped silently after one page and delivered two of three payments; the only symptom was a payout that did not balance. A fixture-based test would never have shown this — there is no pagination loop to break when the fixture is handed over whole. | **RESOLVED** 2026-08-21 — the simulator emits absolute URLs built from the request's `Host` header, so the links stay correct on whatever free port the kernel assigns |
+| **G-8** | **A payment listed twice in one settlement produces two payout lines but one canonical payment.** Deduplication happens at payment level, not at line level. The payout still balances, because Mollie's own amount counted the duplicate too. | **MEASURED, and deliberately unchanged.** The ingestion must not correct the amount Mollie actually paid out. The extra line stays visible in reconciliation as a line without a counterpart — which is the wanted behaviour, and is now pinned by an assertion so nobody later "fixes" it with a balancing entry |
+
+### HIGH-03 — from arithmetic to measurement, partly
+
+`audit.md` has carried this since 2026-08-11: *"Nobody has run a real backfill, so
+the 14-day arithmetic is still arithmetic."*
+
+`apps/server/test/simulation-volume.test.ts` now runs a month at Schaal size
+through the whole read chain — real sockets, real pagination, real adapter, real
+`runSync`, real PostgreSQL with RLS.
+
+**Measured 2026-08-21, 20,000 orders:**
+
+| | |
+|---|---|
+| Wall clock | **70.7 s** |
+| Throughput | **283 payments/s** |
+| HTTP requests | 265 |
+| Payouts written | 22 (one per working day) |
+| Payout lines written | 20,042 |
+| Canonical payments | 20,020 |
+
+A full Schaal-tier month of settlement ingestion is **just over a minute**, not
+the days the arithmetic feared. Run it yourself with
+`STROOMLIJN_SIMULATIE_VOLUME=20000 npm test -- --project server apps/server/test/simulation-volume.test.ts`;
+the default is 500, because a suite that costs minutes is a suite people skip.
+
+**It does not close HIGH-03**, and the finding says so rather than being marked
+resolved. What is now measured is the **read** side. Exact Online's 60/min and
+5,000/day ceiling governs the **write** side, which sits behind policy, approval
+and read-back — and a simulator that grants itself approval measures the wrong
+chain. HIGH-03's honest status went from *unknown* to *the read side is measured,
+the write side is not*.
+
+### What Phase 14 deliberately did not build
+
+- **A camt.053 cross-check (planned as §14.5).** The point was an *independent*
+  witness: a bank statement sample that did not come from us. The Betaalvereniging
+  implementation guideline is a PDF that is not redistributable (SRC-036), and
+  generating our own sample would defeat the purpose — it would be our reading
+  again, in another format. Deferred with a reason rather than faked; it belongs
+  with a bank-statement importer, which nothing today needs.
+- **A fake Exact Online.** The write path is already exercised against real
+  database rules in `execution-safety.test.ts`, behind the full policy chain. A
+  fake HTTP Exact would add a socket and nothing else.
 
 ---
 

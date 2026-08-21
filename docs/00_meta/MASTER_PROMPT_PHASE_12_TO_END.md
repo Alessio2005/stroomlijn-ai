@@ -777,150 +777,133 @@ zero.
 
 ## PHASE 14 — THE TRANSACTION SIMULATOR
 
-**This is the phase that answers the founder's question**: *how do I test whether
-the app works when I cannot get real transactions?* Per finding G-4 the honest
-answer is that nobody can, and the substitute has to be built rather than
-borrowed.
+**This is the phase that answers the founder's question**: how do you test that
+the app works when you cannot get real transactions? Per finding G-4 the honest
+answer is that nobody can — Mollie's settlements endpoint has no test mode for
+anyone — and the substitute has to be built rather than borrowed.
 
-Two things already exist and must be used rather than reinvented:
-`packages/finance/test/corpus/generator.ts` (a synthetic corpus that already
-produces Mollie-shaped payments and open items) and the connectors' injected
-`fetch` seam (`connectorWith(fetchImpl)` in the tests). The simulator is the
-corpus promoted from a fixture generator to **a server that speaks HTTP**, so the
-code under test is the connector's real transport, retry, pagination and
-rate-limit handling — not a stub of it.
+### 14.1 `tools/simulator/` — a real server, not a stub · DONE
 
-### 14.1 `tools/simulator/` — three fake vendors that speak the real wire shapes
+`tools/simulator/{http,mollie,scenarios}.ts`. **Zero new runtime dependencies** —
+`node:http` and sixty lines. No framework, deliberately: the simulator has to do
+things a tidy framework prevents (a malformed body, a missing header, a wrong
+content type), and those are exactly the cases a connector breaks on.
 
-A single ESM package, **zero new runtime dependencies**, started with one command
-and listening on three ports.
+The fake Mollie reproduces, each for a reason:
 
-- **`mollie/`** — `GET /v2/settlements`, `/v2/settlements/{id}`, and the four
-  sub-collections (`payments`, `refunds`, `chargebacks`, `captures`). Must
-  reproduce, because each has broken a real integration somewhere:
-  - **HAL pagination** with `_links.next` and `_embedded`, and a page size small
-    enough that multi-page walks are exercised by default;
-  - **`RateLimit` response headers** — `AGENTS.md` says read them, do not
-    hardcode. The simulator must be able to *tighten* them mid-run so the
-    connector's backoff is exercised rather than assumed;
-  - **four-decimal amounts** inside `periods`, two-decimal at the top level;
-  - **error shapes**: 401, 404, 422 with Mollie's error body, 429, and a 500 that
-    succeeds on retry;
-  - a **`?testmode=true`** parameter that behaves as Mollie documents, so the
-    difference between test and live is modelled rather than ignored.
-- **`shopify/`** — Admin GraphQL at the pinned version: orders, transactions,
-  refunds, and the bulk-operation flow (mutation → poll → JSONL download), since
-  bulk is the documented backfill path. Return `extensions.cost` with a **real
-  leaky-bucket** (100 pts/s restore, 1,000 bucket) so the connector's throttling
-  is tested against a bucket that actually empties.
-- **`exact/`** — the bank-entry write path plus the read-back the architecture
-  requires, with a **60/min and 5,000/day limiter that actually rejects**.
+| What | Why |
+|---|---|
+| HAL pagination with **absolute** `_links.next` | The connector parses them with `new URL(href)`, which throws on a relative path |
+| `RateLimit` headers, deliberately not round numbers | `AGENTS.md`: read the headers, hardcode nothing — an odd number makes a hardcoder obvious |
+| **Four decimals inside `periods`, two outside** | The exact shape that made every fee line vanish (G-5c) |
+| 401 · 404 · 429 with `Retry-After` · a 500 that succeeds on retry | Permanent errors must not be retried forever; transient ones must be |
+| Cursor = id of the next page's first record | Not an offset. An offset misses records when the set changes mid-walk |
 
-Every response body must pass the Phase 13 validators. **Wire that as a test**,
-not as a convention: a simulator that drifts from the spec is worse than no
-simulator, because it is trusted.
+### 14.2 The scenario deck · DONE — ten, not seventeen
 
-### 14.2 The scenario deck
+Ten scenarios, and the count is lower than planned on purpose. The original
+seventeen mixed three different things: settlement-shape cases (which this
+simulator can drive end to end), matching-outcome cases (already covered by the
+corpus at domain level and by `reconciliation.test.ts` against the database), and
+Exact write-path cases (covered by `execution-safety.test.ts` behind the real
+policy chain). Rebuilding the latter two as HTTP fakes would have added sockets
+and no assurance.
 
-A declarative scenario file per case — the ugly ones `AGENTS.md` names, plus the
-ones this domain generates. Minimum set, each with an expected reconciliation
-outcome, expected exception reason code, expected proposal (or explicitly
-**none**), and expected ledger effect:
+What is in the deck: clean settlement · partial refund in-period · refund
+crossing a period boundary · chargeback with its fee · month boundary · the same
+payment listed twice · currency conversion that must **not** balance · an `open`
+settlement that must be rejected with a reason · a month of costs with no
+revenue · rounding across three fee lines.
 
-| # | Scenario | Why it is in the deck |
-|---|---|---|
-| 1 | Clean settlement, 40 payments, all matched | The happy path must be provably boring |
-| 2 | Partial refund inside the settlement period | Nets against revenue; the classic off-by-one |
-| 3 | Full refund in a **later** settlement | Crosses a period boundary |
-| 4 | Chargeback plus its fee | Two entries, one event |
-| 5 | Cross-period settlement | Documented in the corpus; must survive the HTTP path |
-| 6 | Duplicate webhook, same payment twice | Idempotency key must hold |
-| 7 | Payment with no open item | → proposal, per the bridge table |
-| 8 | Open item with no payment | → exception, no proposal |
-| 9 | Multiple candidates | → exception, **no** proposal — choosing is a coin flip |
-| 10 | Partial payment / overpayment | → exception, no proposal |
-| 11 | Currency mismatch | → exception; never auto-convert |
-| 12 | Rounding: 1 cent across 3 lines | Where integer minor units earn their keep |
-| 13 | Settlement `failed` after `paidout` | Status regression |
-| 14 | Mollie 429 mid-walk | Backoff, resume, no double-processing |
-| 15 | Exact 60/min ceiling hit mid-backfill | Cursor advances only after durable storage |
-| 16 | Exact returns 200 but writes nothing | `AGENTS.md`: a 200 is not proof — read-back must catch it |
-| 17 | Shopify order reference absent from the Mollie payment | **CON-03**, the open question |
+`NIET_GEDEKT` in the same file names the four things the deck does not cover and
+why. That list is printed by `npm run simulate` on every run.
 
-Scenario 17 deserves its own note. [CON-03](contradictions.md#con-03) — which
-field ties a Shopify order to a Mollie payment — is **OPEN and BLOCKING**, and
-founder checklist item 4. The simulator cannot answer it; only live data can.
-What it *can* do is make the cost of each possible answer measurable: implement
-the matching strategy behind a setting, run the deck under each candidate
-reference field, and report the match rate for each. Then the live check becomes
-"confirm which of these three we are in" rather than "find out what happens".
-**Say in the report that this is what scenario 17 does and does not do.**
+### 14.3 The simulated supervised run · DONE
 
-### 14.3 The simulated supervised run
+`apps/server/test/simulation.test.ts`, running in every suite. Real
+`HttpClient` with retries, real pagination loop, real `MollieAdapter`, real
+`runSync`, real PostgreSQL 18.4 with RLS on the non-superuser role. Nothing
+stubbed but the far end of the socket.
 
-One command — `npm run simulate` — that starts the three fakes, runs the full
-chain against a **real PostgreSQL with RLS on the non-superuser role**, and walks
-every assertion in
-[first_end_to_end_run.md](../04_testing/first_end_to_end_run.md).
+It asserts: every final settlement ingested and the `open` one **rejected with a
+reason**; every settlement with costs producing a **non-zero fee line** (the
+assertion that would have caught G-5c); payouts balancing exactly where they
+should and **not** where a balancing entry would be an invention; full
+idempotency on re-run; a second tenant seeing nothing even when it does not
+filter; and the API key never appearing in a path or query string across every
+request that crossed the socket.
 
-Prints a report ending in the corpus's own standard: **every cent assigned,
-unexplained is exactly €0,00.** Non-zero is a non-zero exit.
+**Two findings on the first run** — see §14.5.
 
-Must assert, and this is the list that makes it a *supervised* run rather than a
-smoke test:
-- no `connector.write()` was reached except via PolicyEngine → ActionValidator →
-  IdempotencyGuard → ExecutionEngine → AuditLogger;
-- every side effect carried a deterministic idempotency key, and re-running the
-  whole simulation produces **zero** additional writes;
-- every write has an audit-log row naming the actor;
-- **no cross-tenant read occurred** — run two tenants concurrently through the
-  same worker and assert isolation, since that is a release gate in `AGENTS.md`;
-- no approval was auto-granted (DEC-018);
-- no LLM output touched a financial amount (DEC-004).
+`scripts/simulate.mjs` renders the report, in the same shape as
+`validate-corpus.mjs`: the test computes, the report reads. A report that did its
+own arithmetic could contradict the test without anyone noticing, and it would be
+the most convincing-looking document in the repository.
 
-Then **extend `first_end_to_end_run.md`** with a section recording the simulated
-run: timestamps, execution ids, scenario coverage — and, in the same voice the
-document already uses, the sentence that this is a simulation and the live run is
-still the live run.
+### 14.4 The volume run — HIGH-03 becomes a number · DONE
 
-### 14.4 The volume run — turn HIGH-03's arithmetic into a measurement
+`audit.md` HIGH-03 has said since 2026-08-11: *"Nobody has run a real backfill, so
+the 14-day arithmetic is still arithmetic."*
 
-The Schaal plan promises 20,000 orders/month. `audit.md` HIGH-03 says the 14-day
-backfill estimate is arithmetic nobody has run. Run it: generate a 20,000-order
-month, execute a full backfill against the simulator's real rate limiters, and
-measure wall-clock time, call count against the 5,000/day ceiling, queue depth,
-and p50/p95 job latency.
+**Measured 2026-08-21, 20,000 orders — a full Schaal-tier month:**
 
-Publish the numbers in [reconciliation_engine.md](../04_technical/reconciliation_engine.md).
-**If the measurement contradicts the pricing tiers, say so** — that is a finding
-for [pricing_strategy.md](../02_strategy/pricing_strategy.md), not a number to
-round down. Inventing a plausible number here is the worst available outcome.
+| | |
+|---|---|
+| Wall clock | **70.7 s** |
+| Throughput | **283 payments/s** |
+| HTTP requests | 265 |
+| Payouts · lines · payments | 22 · 20,042 · 20,020 |
 
-### 14.5 An independent cross-check: bank statements
+Default size is 500 (about 15 s), because a suite that costs minutes is a suite
+people skip; `STROOMLIJN_SIMULATIE_VOLUME=20000` runs the real thing.
 
-The simulator is built from the same understanding as the product, which makes it
-a good regression net and a poor independent witness. One cheap external
-reference exists: **ISO 20022 `camt.053` bank statements**, published as samples
-by several banks and specified by the Dutch Betaalvereniging implementation
-guide. A Mollie payout appears on the merchant's real bank statement as one line.
+**HIGH-03 stays open, and says why.** What is measured is the *read* side. The
+60/min and 5,000/day ceiling governs the *write* side into Exact, behind policy
+and approval — and a simulator that grants itself approval measures the wrong
+chain. The finding went from *unknown* to *read side measured, write side not*.
 
-Add one scenario that reconciles a settlement against a `camt.053` statement line
-from a **published sample file** rather than one we generated. Small, and it is
-the only step in this phase where the input did not come from us.
+### 14.5 What the simulator found on its first run
 
-Scope discipline: this is a **test fixture**, not a bank connector. Do not build
-PSD2 access; `AGENTS.md` §SCOPE DISCIPLINE forbids the connector and this does
-not need it.
+**A relative URL, and it was ours.** The simulator returned relative
+`_links.next` hrefs where Mollie returns absolute ones. The connector parses them
+with `new URL(href)` — which throws on a relative path — so pagination stopped
+silently after one page and delivered two of three payments. The only symptom was
+a payout that did not balance. An injected `fetch` has no pagination loop to
+break; a real socket does.
+
+**Duplicate payments deduplicate at payment level, not line level.** The same
+payment listed twice in one settlement produces **two payout lines and one
+canonical payment**. The payout still balances, because Mollie's own amount
+counted the duplicate too. Measured and deliberately left alone: the ingestion
+must not correct the amount Mollie actually paid out, and the extra line stays
+visible in reconciliation instead of being absorbed. Pinned by an assertion so
+nobody later "fixes" it with a balancing entry.
+
+### 14.6 What was deliberately not built
+
+**The camt.053 cross-check (planned as §14.5 in the original brief).** Its whole
+point was an *independent* witness — a bank statement sample that did not come
+from us. The Betaalvereniging implementation guideline is a non-redistributable
+PDF (SRC-036), and generating our own sample would defeat the purpose: our
+reading again, in a different format. Deferred with a reason rather than faked.
+It belongs with a bank-statement importer, which nothing today needs and
+`AGENTS.md` §SCOPE DISCIPLINE forbids building on spec.
+
+**A fake Exact Online.** The write path already runs against real database rules
+in `execution-safety.test.ts`, behind the full policy → validator → idempotency →
+execution → audit chain. An HTTP fake would add a socket and no assurance.
 
 ### Gate 14
 
-```bash
-npm run simulate        # 17 scenarios, unexplained €0,00, exit 0
-npm run simulate -- --volume 20000
-```
+| Check | Result, 2026-08-21 |
+|---|---|
+| `npm run simulate` | exit 0 — 10 scenarios, all as recorded, €7.20 of fees booked |
+| Volume, 20,000 orders | 70.7 s · 283 payments/s · 265 requests |
+| `npm test` | **1090 passed / 1090**, 0 skipped |
+| Idempotency, isolation, no key in URL | asserted in the run |
+| DEC-027 · DEC-028 | recorded in `decisions.md` |
 
-Both green; the volume numbers are published; `first_end_to_end_run.md` has its
-simulated-run section; every simulator response validates against Phase 13.
+Commits: see the Phase 14 entry in `changelog.md`.
 
 ---
 

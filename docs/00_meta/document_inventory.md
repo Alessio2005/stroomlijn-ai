@@ -121,7 +121,7 @@ last_updated: 2026-08-21
 
 | Document | Title | Status | Owner | Last updated |
 |---|---|---|---|---|
-| [`first_end_to_end_run.md`](../04_testing/first_end_to_end_run.md) | First end-to-end run | active | engineering | 2026-08-18 |
+| [`first_end_to_end_run.md`](../04_testing/first_end_to_end_run.md) | First end-to-end run | active | engineering | 2026-08-21 |
 
 ## 05_integrations
 

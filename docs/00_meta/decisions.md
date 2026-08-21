@@ -608,6 +608,77 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
 
 ---
 
+## DEC-027 — The simulator is a product artefact, not test scaffolding {#dec-027}
+- **Date:** 2026-08-21 · **Status:** DECIDED · **Decided by:** founder
+- **Context:** `GET /v2/settlements` is the endpoint this entire product rests
+  on, and Mollie documents that *"all API endpoints which are related to business
+  operations, do not support test mode."* Settlements are business operations.
+  **Nobody can sandbox the reconciliation path** — a fully verified Mollie account
+  with a KvK number cannot either. The founder's lack of a company is therefore
+  not what blocks testing it; there is no sandbox to block access to.
+- **What that leaves:** a real settlement on a real account, or a simulator built
+  to the published specification. The first is out of scope until the business
+  exists. The second is `tools/simulator/`.
+- **Decided:** the simulator is maintained, reviewed and versioned to the same
+  standard as `packages/finance/`. It speaks the real wire shapes over real
+  sockets — HAL pagination with absolute links, `RateLimit` headers, four
+  decimals inside `periods` and two outside, Mollie's error bodies — so the code
+  under test is the real `HttpClient`, the real pagination loop, the real
+  adapter and the real `runSync`, against a real PostgreSQL with RLS on the
+  non-superuser role. Nothing is stubbed except the other end of the socket.
+- **Anything that is the only proof of correctness is load-bearing**, and this is
+  the only pre-live proof that exists for the settlement path.
+- **The limit, recorded here so every report has to repeat it:** a simulator
+  proves the product handles the documented shape correctly. It **cannot** prove
+  the vendor sends the documented shape. That gap closes on the first supervised
+  live run and nowhere else. `scripts/simulate.mjs` prints that sentence, and a
+  "what this does not prove" section, on every run — in the build log, not only
+  in a document.
+- **Why it lives as a test file rather than a standalone script:** it needs a real
+  database with the application on the non-superuser role, and that setup already
+  exists in `global-postgres.ts` and `setup.ts`. A second copy would drift, and
+  the copy that does not run in `npm test` is the copy that quietly rots. The
+  consequence is that it runs on every suite; `npm run simulate` is a thin layer
+  that prints the report.
+- **What it found on its first run:** the simulator returned *relative*
+  `_links.next` URLs where Mollie returns absolute ones. The connector parses
+  them with `new URL(href)`, which throws on a relative path, so pagination
+  stopped after one page and delivered two of three payments — silently, with an
+  unbalanced payout as the only symptom. An injected `fetch` would never have
+  shown that; a real socket did.
+
+## DEC-028 — Vendor assumptions are validated against published specifications {#dec-028}
+- **Date:** 2026-08-21 · **Status:** DECIDED · **Decided by:** founder
+- **Context:** every fixture in this repository was ultimately written by someone
+  reading vendor documentation. A fixture written from the same reading as the
+  code cannot contradict that reading — which is exactly how
+  `LineItem.totalTaxSet`, a field that does not exist, survived 38 green contract
+  tests, and how Mollie's four-decimal `periods` amounts stayed invisible while
+  they would have voided every fee line in production.
+- **Decided:** every provider assumption is checked in CI against the vendor's own
+  machine-readable artefact. None of them needs an account:
+  - **Mollie** — the official OpenAPI 3.1 spec (`github.com/mollie/openapi`),
+    pinned by commit SHA. **Not vendored**: the repository has no LICENSE file,
+    and an absent licence is not a permissive one (SRC-040).
+  - **Shopify** — the public introspection proxy, which validates documents
+    against the real schema and returns real cost figures (SRC-041).
+  - **Exact Online** — the public REST resource index. There is **no**
+    unauthenticated machine-readable contract; `$metadata` answers HTTP 200 with
+    an HTML login page, so a status-code check would report success against a
+    login form (SRC-042).
+- **Pinned, never floating.** Mollie's spec received a commit on the day it was
+  first used. Following `main` would mean today's build validates against
+  something different from yesterday's without anyone having changed anything.
+- **Fails, never degrades.** A failed fetch fails the build. A check that
+  silently becomes "validated against nothing" is more dangerous than no check,
+  because it reassures.
+- **Three outcomes, not two.** A field declared in the schema passes. A field that
+  appears only in the vendor's examples **warns** — it exists and we depend on it,
+  but the vendor does not formally promise it (`settlementAmount` is exactly
+  this). A field that appears nowhere **fails**: we invented it.
+
+---
+
 ## Decisions still OPEN
 
 | ID | Question | Blocks | Owner |

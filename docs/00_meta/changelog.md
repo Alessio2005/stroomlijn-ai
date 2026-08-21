@@ -7,6 +7,60 @@ last_updated: 2026-08-21
 
 # Changelog
 
+## 2026-08-21 — Phase 14: a simulator, because nobody can sandbox this path
+
+**`GET /v2/settlements` has no test mode.** Mollie states it plainly: *"all API
+endpoints which are related to business operations, do not support test mode."*
+Settlements are business operations. A fully verified account with a KvK number
+cannot sandbox this either — so the missing company was never what blocked
+testing the reconciliation path. There is no sandbox to be blocked from.
+
+That leaves two options: a real settlement on a real account, or a simulator
+built to the published specification. `tools/simulator/` is the second
+([DEC-027](decisions.md#dec-027)).
+
+**It is a real HTTP server, not a stub, and that distinction earned its keep
+within the first run.** HAL pagination with absolute `_links.next`, `RateLimit`
+headers, Mollie's error bodies, four decimals inside `periods` and two outside.
+What runs against it is the real `HttpClient` with its retries, the real
+pagination loop, the real `MollieAdapter`, the real `runSync` with cursors and
+sync-runs, and a real PostgreSQL 18.4 with RLS on the non-superuser role.
+Nothing is stubbed except the other end of the socket.
+
+**Two findings from the first run.** The simulator returned *relative*
+`_links.next` URLs; Mollie returns absolute ones, and the connector parses them
+with `new URL(href)`, which throws on a relative path. Pagination stopped after
+one page and delivered two of three payments — silently, with an unbalanced
+payout as the only symptom. An injected `fetch` has no pagination loop to break.
+
+And: a payment listed twice in one settlement produces **two payout lines but one
+canonical payment**. Deduplication happens at payment level, not line level. The
+payout still balances, because Mollie's own amount counted the duplicate too, and
+the extra line stays visible in reconciliation instead of being absorbed. That is
+the wanted behaviour and it is now pinned by an assertion, so nobody later
+"fixes" it with a balancing entry.
+
+**Ten scenarios, and the deck's last section is the honest one.** Clean
+settlement, partial refund, refund crossing a period boundary, chargeback with
+its fee, month boundary, duplicate payment, currency conversion that must *not*
+balance, an `open` settlement that must be rejected with a reason, a month of
+costs with no revenue, and rounding across three fee lines. `npm run simulate`
+prints all of it — and then prints what it does **not** prove: the Shopify side,
+the Exact write path, CON-03, and above all that Mollie honours its own
+specification. That last one cannot be proven here by construction: the simulator
+was built from the same specification as the code.
+
+**HIGH-03 went from arithmetic to a number.** It has said since 2026-08-11 that
+*"nobody has run a real backfill, so the 14-day arithmetic is still arithmetic."*
+A full Schaal-tier month — **20,000 orders** — now ingests in **70.7 seconds at
+283 payments per second**, 265 HTTP requests, 20,042 payout lines, through the
+whole real chain. The finding stays open, because the ceiling it is really about
+governs the *write* side into Exact, and a simulator that grants itself approval
+measures the wrong chain. But it is now open about a smaller thing.
+
+Suite: 1,090 tests, still zero skipped. And still no customer, no live
+transaction, nothing deployed, no legal entity, zero G0 interviews.
+
 ## 2026-08-21 — Phase 13: the vendors' own specifications as referee
 
 **Three checks, no account needed, and they found two production-breaking
