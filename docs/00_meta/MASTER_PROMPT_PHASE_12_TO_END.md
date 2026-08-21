@@ -641,84 +641,137 @@ until founder checklist item 0 is done, and no report may upgrade it.
 of Mollie's documentation tests our reading, not the product. This phase makes
 the vendor's own artefact the referee.
 
-### 13.1 Mollie — validate every fixture against the official OpenAPI spec
+### 13.1 Mollie — validated against the official OpenAPI spec · DONE
 
-Add `scripts/contract-mollie.mjs`:
+`scripts/contract-mollie.ts` fetches `specs.yaml` from `github.com/mollie/openapi`
+**pinned to commit `48ca5ee`** — not `main`, because the spec received a commit on
+the very day it was first used, and a contract that changes under you is not a
+contract. **Not vendored**: the repository carries no LICENSE file (both `LICENSE`
+and `LICENSE.md` 404), and an absent licence is not a permissive one.
 
-1. Fetch `specs.yaml` from `github.com/mollie/openapi`, **pinned to a commit
-   SHA** held in a config file, not `main`. A moving target is not a contract.
-2. Validate every Mollie fixture in the repository — the corpus generator's
-   output, `packages/connectors/test/*.test.ts` payloads, and everything Phase 14
-   adds — against the spec's schemas.
-3. Validate in the other direction too: for each field the connector *reads*
-   (`mollieSettlements.ts` parses `settledAt`, `balanceId`, `periods`, `reference`,
-   `invoiceId`, `status`, `amount`), assert the field exists in the spec with the
-   type assumed. **A field the connector reads that the spec does not define is a
-   build failure.** This is the check that catches a rename before a customer does.
-4. Print a coverage line: how many spec-defined fields on `Settlement`,
-   `Payment`, `Refund`, `Chargeback` and `Capture` the fixtures actually exercise.
-   Do not gate on it yet; measure it, and let Phase 14 raise it deliberately.
+One new devDependency: `yaml` 2.9.0, ISC, zero dependencies — the spec is YAML and
+Node has no parser. ISC was already on the licence allowlist.
 
-The settlement shape to validate against, from the spec, is:
+Three outcomes per field, and the distinction is the point:
+
+| Outcome | Meaning | Verdict |
+|---|---|---|
+| Declared in the schema | Mollie promises it | pass |
+| Only in Mollie's examples | It exists; Mollie does not formally promise it | **warn** |
+| Nowhere in the spec | We invented it | **fail** |
+
+**What it found.** `settlementAmount` — read on payments, refunds and chargebacks,
+and the amount that actually arrives after conversion and fees — is **not declared**
+in `entity-payment`, `entity-refund` or `entity-chargeback`, yet appears throughout
+Mollie's own examples. Three warnings on every run, deliberately not silenced.
+
+And the four decimals inside `periods`, which turned out to be a
+production-breaking defect. See §13.5.
+
+### 13.2 Shopify — the pin, the fields, and the deprecations · DONE
+
+`scripts/contract-shopify.ts` posts to Shopify's public introspection proxy. No
+store, no Partner account, no token — it validates against the real schema and
+returns genuine cost figures.
+
+**Finding G-2, confirmed and fixed.** `SHOPIFY_API_VERSION` was `2025-07`, out of
+support since **2026-07-16**. Now `2026-07` — the newest *stable*. `2026-10` was
+already being served but is a release candidate; pinning to something that can
+still change removes the reason the constant exists. The script now fails when the
+pin is no longer served, and warns beyond two versions behind stable.
+
+**The changelog review was done mechanically, not by reading prose.** Every type
+the connector selects from was introspected at all four supported versions and
+diffed. Every field we use exists and is non-deprecated in all four — with exactly
+two exceptions, both found this way and both fixed:
+
+- **`LineItem.totalTaxSet` does not exist** and never did in a supported version.
+  The orders query had asked for it since the connector was written, and the 38
+  contract tests stayed green because their fixtures carried the same invented
+  field. Per-line VAT comes from `taxLines[].priceSet`, summed exactly over
+  decimal strings — a line can carry several. The same wrong field sat in the
+  bulk mutation too, invisible because GraphQL does not validate inside a block
+  string; both documents now compose from one set of leaf-field constants.
+- **`currentBulkOperation` is deprecated in all four versions.** Nothing was
+  failing, but it would have failed on the backfill path — which only runs for a
+  new customer. Migrated to `bulkOperations(first: 1, sortKey: CREATED_AT,
+  reverse: true)`, without a status filter so `COMPLETED` and `FAILED` stay
+  visible.
+
+**Measured, at last:** the orders query costs **218 points** of the 1,000-point
+ceiling. The `first: 100` comment had said "measured safe" since it was written.
+
+### 13.3 Exact Online — and the trap in checking it · DONE
+
+**Exact publishes no machine-readable contract without login.**
+`https://start.exactonline.nl/api/v1/$metadata` redirects to the login screen and
+then answers **HTTP 200 with an HTML login page** — so a check inspecting only the
+status code reports success against a login form. That is recorded rather than
+worked around, because it is exactly the shape of false assurance this phase
+exists to remove.
+
+`scripts/contract-exact.ts` uses the public resource index instead: 362 documented
+paths, and the five the connector calls must be among them. Less than the other
+two, and deliberately not more — deriving field names from HTML is a regex that
+breaks when a `<td>` moves. It still matters: **Exact is the only provider this
+software writes to.** The script re-tests `$metadata` every run; if that ever
+opens up, this check can graduate.
+
+### 13.4 CI wiring · DONE
+
+One step, `Leverancierscontracten`, running `npm run contract:check` before the
+corpus. Network-dependent and **fails on a failed fetch** — never skips, never
+silently falls back. Three `SRC-` entries added (SRC-040…042) with retrieval
+dates, the pinned SHA, and the licence reasoning.
+
+### 13.5 The defect this phase existed to find
+
+Not in the plan, and the most valuable thing in it.
+
+**Mollie writes the amounts inside `settlement.periods` with four decimals** —
+`"2.1000"`, `"0.4410"`, `"2.5410"`: six iDEAL transactions at €0.35 with 21 % VAT
+— while the settlement amount above has two. `extractCostLines` passed those
+straight to `parseMoney`, which correctly refuses to truncate money, and the
+surrounding `catch` **skipped the cost line**.
+
+On a real settlement: **every transaction-fee line vanishes**, and every payout
+then fails its balance check. Not a rounding error — the entire fee.
+
+Nothing caught it, because the corpus generates two decimals. This is the corpus's
+own warning coming true: *it proves the matching rules are right on input with the
+documented shape; it does not prove Mollie's real output has that shape.*
+
+`parseMoney` had prescribed the fix in its own error message — *"round upstream
+explicitly"* — and that rounding existed nowhere. Now `parseMoneyRounded`: half
+away from zero, all `BigInt` so `0.9950` → `1.00` carries correctly, returning
+what it discarded, which the adapter writes into the line description as
+`[afgerond van 2.5410]`.
+
+**Proven, not asserted.** Reverting the adapter with the corrected fixtures:
 
 ```
-resource, id (^stl_), reference, createdAt, settledAt, status
-  (open|pending|processing-at-bank|paidout|failed),
-amount {currency, value}, balanceId (^bal_), invoiceId (^inv_),
-periods { <year> { <month> { revenue[], costs[], invoiceId } } },
-_links { self, payments, captures, refunds, chargebacks, invoice, documentation }
+× boekt een kostenregel met vier decimalen  → expected [] to have a length of 1
+× sluit wanneer betalingen en kosten …      → CanonicalModelError: Uitbetaling …
 ```
 
-Note `periods[y][m].costs[].rate.{fixed,percentage}` and the **four-decimal**
-amounts inside `periods` (`"86.1000"`, `"0.3500"`). Four decimals against a
-two-decimal `amount` at the top level is exactly the kind of detail a
-hand-written fixture gets wrong and a real settlement does not. `parseMoney` must
-be proven against both.
-
-### 13.2 Shopify — fix the pin, then guard it
-
-1. **Move `SHOPIFY_API_VERSION` from `2025-07` to `2026-07`** (finding G-2). Read
-   Shopify's changelog for every version in between and record, in
-   [shopify.md](../05_integrations/shopify.md), each breaking change that touches
-   the fields the connector reads. **Do not upgrade blind** — a silent
-   fall-forward is what we are fixing; an unread changelog reproduces it.
-2. Add `scripts/contract-shopify.mjs`, which:
-   - asserts the pinned version still answers on the public proxy — this alone
-     would have caught G-2 on 2026-07-17;
-   - **fails when the pin is more than two versions behind the newest**, so the
-     next expiry surfaces as a warning months before it becomes a fall-forward;
-   - validates every GraphQL document the connector sends against the schema the
-     proxy returns — unknown field, wrong argument type, removed connection all
-     become build failures;
-   - records the real `extensions.cost.requestedQueryCost` for each document and
-     **fails when a document exceeds 1,000 points**, the documented single-query
-     ceiling in `AGENTS.md`. The connector's cost-aware throttling is currently
-     tested against our own estimate of cost; this replaces the estimate with
-     Shopify's number.
-
-### 13.3 Exact Online — the ceiling is the product constraint
-
-`AGENTS.md` calls 60 calls/min and 5,000/day per administration *"the binding
-constraint on the product"*, and `audit.md` HIGH-03 records that the 14-day
-backfill arithmetic has never been run. Fetch the OData `$metadata`, validate the
-entity/field names the connector uses, and hand Phase 14.4 the numbers it needs
-to turn that arithmetic into a measurement.
-
-### 13.4 CI wiring, and honest failure
-
-One job, `leverancierscontracten`, running all three. Network-dependent, so:
-- pin by SHA/version, never by `main` or `latest`;
-- **on fetch failure, fail** — never skip, never fall back to a cached copy
-  without saying so in the log;
-- add each artefact to `sources.md` as `SRC-` with its retrieval date and SHA;
-- record in [audit.md](audit.md) that the `mollie/openapi` repository has no
-  LICENSE file and that this is why the spec is fetched rather than vendored.
+And the rounding fix had a bug of its own, caught by the test that looked at the
+edge: `-0.0049` rounds to zero, and `negatief ? -0 : 0` produces **`-0`** — not
+equal to `0` under `Object.is`, and `-0` out of `JSON.stringify`. Money has one
+zero.
 
 ### Gate 13
 
-`npm run contract:check` green; `SHOPIFY_API_VERSION` is `2026-07`; the guard has
-been observed failing when temporarily reset to `2025-07`; the changelog review
-is written up in `shopify.md`; three `SRC-` entries exist.
+| Check | Result, 2026-08-21 |
+|---|---|
+| `npm run contract:mollie` | exit 0, 3 warnings (`settlementAmount`) |
+| `npm run contract:shopify` | exit 0 — version served, 5 documents valid, 0 deprecated fields |
+| `npm run contract:exact` | exit 0 — 362 paths read, 5 of 5 found |
+| `npm test` | **1083 passed / 1083**, 0 skipped (+20) |
+| `docs:check` · `style:check` · `design:drift` · `licence:audit` | all exit 0 |
+| Every new test mutation-tested | mutation applied, test observed failing, reverted |
+
+`SHOPIFY_API_VERSION` is `2026-07`; the guard was observed failing when reset to
+`2025-07`. Three `SRC-` entries exist. Commits `51c6fb5`…`2d9552a`.
 
 ---
 
