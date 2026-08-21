@@ -2,7 +2,7 @@
 title: Runbook — connector failures and stuck financial work
 status: active
 owner: engineering
-last_updated: 2026-08-12
+last_updated: 2026-08-20
 ---
 
 # Runbook: when the money chain gets stuck
@@ -155,6 +155,25 @@ header (`r`, `t`, `mollie-burst`) and paces from it. When the headers are absent
 — Mollie is still rolling this out — it falls back to a conservative fixed rate.
 Seeing steady 429s with no headers means the fallback is too fast for that
 account; lower `fallbackRequestsPerSecond`.
+
+**Shopify** — a **cost budget**, not a request count, and that difference is the
+whole thing. There is no requests-per-second number in the connector and there
+must not be one: Shopify prices per field, the bucket refills at a rate that
+differs per plan (100/s standard, 2,000/s Commerce Components), and every
+response carries the live balance in `extensions.cost.throttleStatus`.
+`ShopifyCostThrottle` reads that balance, keeps a 50-point reserve and sleeps
+exactly as long as the next query needs.
+
+Two symptoms worth telling apart:
+
+- **`THROTTLED` with HTTP 200.** GraphQL puts errors in the body, so this is not
+  a 429. It is translated to a retryable `rate_limit` error and the throttle
+  recomputes from the measurement it just took. Seeing it repeatedly means
+  something is calling outside the throttle, or the shop runs other apps that
+  share the budget — raise the reserve, do not add a fixed delay.
+- **A single query refused outright.** The 1,000-point-per-query ceiling is a
+  refusal, not a throttle, and waiting does not help. It means a connection asked
+  for too many nodes; the connector caps at `first: 100` and a test pins that.
 
 ---
 

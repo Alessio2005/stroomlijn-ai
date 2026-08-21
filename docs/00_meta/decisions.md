@@ -2,7 +2,7 @@
 title: Decision Log
 status: active
 owner: founder
-last_updated: 2026-08-11
+last_updated: 2026-08-20
 source_of_truth: true
 ---
 
@@ -71,6 +71,12 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
   *execution*. Deliberately not changed: which price is real is what the G0 test
   must answer, and editing the seed now would hard-code a second untested guess.
   See [phase3_gap_analysis.md](phase3_gap_analysis.md) §3.
+- **Update (2026-08-19): no longer shipped.** The website moved to DEC-013 while the
+  catalogue did not, so `/prijzen` and the portal's plan screen quoted different
+  amounts for the same plan. `012_pricing_dec013.sql` sets the catalogue to
+  9900/19900/39900 cents. The reservation above was put to the owner and overruled
+  deliberately: one price list that is a hypothesis beats two that contradict each
+  other. The *metric* is untouched — see DEC-013.
 - **Context:** Three price levels existed across documents ([HIGH-01](audit.md)).
 - **Options:** agency project pricing (€3,500–15,000); D-04's €249/€649/€1,499; the shipped €750/€1,500/€2,500.
 - **Chosen:** €750 / €1,500 / €2,500 excl. VAT, with metered overage at €0.05 / €0.04 / €0.03 per execution.
@@ -145,9 +151,15 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
   hypothesis with a falsification test fixed in advance
   ([pricing_strategy.md](../02_strategy/pricing_strategy.md) §7), not a decision
   backed by revenue.
-- **Not yet implemented.** The billing schema cannot express it: `included_executions`
-  counts executions, and one order can be several. Changing it requires a migration
-  **and** a G0 result. Do neither in isolation.
+- **Partly implemented (2026-08-19).** `012_pricing_dec013.sql` puts the three
+  *amounts* in the catalogue, so the portal and the website agree. The *metric* is
+  still not expressed: `included_executions` counts executions and one order can be
+  several, so the plans remain metered per execution. Two consequences worth naming:
+  the included volumes (2,000/10,000/40,000) sit above the order tiers the website
+  promises (1,000/5,000/20,000), so nobody is short-changed; but the overage of
+  €0.05/execution was 13% of a Starter month and is now 50%. **That rate needs its
+  own decision** before anyone is billed on it.
+- **Still open:** the per-order metric, and a G0 result. Do neither in isolation.
 - **Revisit if:** G0 pricing tests come back against it.
 
 ## DEC-014 — Wedge sequencing: payment chain first, sales channels pluggable {#dec-014}
@@ -307,6 +319,292 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
 - **Revisit if:** a customer's data shows a category of `high` matches that is
   provably safe. That is an argument for a new named match rule that reaches
   `exact`, not for lowering the bar on `high`.
+
+---
+
+## DEC-020 — The dashboard takes its material from the website and its structure from the iPadOS pattern language {#dec-020}
+- **Date:** 2026-08-19 · **Status:** DECIDED · **Decided by:** engineering (Phase 9)
+- **Context:** Two design systems shipped in one product. The website is
+  graphite, silver-lined, square, flat and self-hosted; the dashboard was
+  blue-black (`#0a0a0b`), white-lined, 12–16 px rounded, glassy, CDN-served, with
+  two decorative blurred orbs and a gradient primary button. Measured in
+  `styles.css` before the change: **15** distinct font sizes across 80
+  declarations, **17** distinct white-overlay alphas, **8** literal corner radii,
+  **39** distinct padding shorthands, **2** breakpoints, and **96** inline
+  `style={{}}` across the views. A customer clicking through from stroomlijn.ai
+  crossed a visible seam.
+- **Options considered:**
+  1. Leave the dashboard as it is; it works.
+  2. Port the website's language wholesale, including its editorial rhythm.
+  3. Split the sources: material from the website, structure and behaviour from
+     Apple's iOS/iPadOS 27 pattern language.
+- **Chosen:** Option 3. **Apple decides where things are and how they behave; the
+  website decides what they are made of.**
+- **Why:** Option 1 leaves the seam and the drift. Option 2 fails on density — a
+  marketing page's rhythm and its `clamp(2.9rem, 6.1vw, 6.6rem)` display type are
+  built for a stranger reading once, not for the operator who lives in the
+  exception queue every morning. Averaging the two produces exactly the generic
+  dark SaaS dashboard both references were chosen to avoid, so the rule is a
+  split and not a blend.
+- **What the split means in practice:** the ink family, the silver hairlines,
+  Manrope and DM Sans, square 4 px corners, no shadows and no glass come from the
+  site; the sidebar, the scroll edge effect, the collapsing title, inset grouped
+  lists, the closed material set, the named type scale and sheets come from the
+  Apple pattern language.
+- **Licence boundary:** Apple's kit is published under the *License Agreement for
+  Apple Design Resources* and depends on SF Symbols. No asset, symbol, typeface,
+  colour value or screenshot from it enters this repository. Patterns only; the
+  icons are drawn here.
+- **Trade-offs:** the dashboard is square where a lot of contemporary software is
+  round, which will read as deliberate to some and as dated to others. The
+  guardrails (`npm run style:check`, `npm run design:drift`) add two CI steps and
+  make ad-hoc styling fail the build — that is the point, and it will occasionally
+  be inconvenient.
+- **Reversal condition:** if a real customer cannot read the interface or reports
+  it as unfinished, revisit the material half; the structural half is independent
+  of it.
+- **Detail:** [design_system.md](../03_product/design_system.md)
+- **Amended 2026-08-20 by [DEC-022](#dec-022).** The material half of this
+  decision was reversed in Phase 10; the structural half stands unchanged. The
+  original text above is left exactly as it was written, because a decision
+  register that edits its own history stops being evidence of anything.
+
+## DEC-021 — Fonts are self-hosted and duplicated per surface, not shared through a package {#dec-021}
+- **Date:** 2026-08-19 · **Status:** DECIDED · **Decided by:** engineering (Phase 9)
+- **Context:** `apps/web/index.html` fetched Inter and JetBrains Mono from
+  Google's servers on every load of a logged-in financial dashboard. Phase 8 left
+  this open on the grounds that committing font binaries is the founder's call.
+  That question was already answered by a fact: the website had committed
+  `manrope-latin.woff2` (24.8 kB) and `dm-sans-latin.woff2` (62.7 kB) during the
+  merge.
+- **Options considered:**
+  1. Keep the CDN.
+  2. Extract a shared package that both surfaces depend on.
+  3. Copy the two files into the dashboard and check for drift with a script.
+- **Chosen:** Option 3.
+- **Why:** Option 1 sends a request with the customer's IP to a third party on
+  every load of a financial dashboard; the website removed exactly that (W-19)
+  and the dashboard had not. Option 2 couples a marketing site's build to a
+  product's build to share 87 kB of static bytes, and the two projects are
+  deliberately independent. Option 3 costs one duplicated asset and one CI check.
+- **Also settled here:** neither font family had a licence file or a source
+  register entry anywhere in the repository. Both are SIL OFL 1.1; the licence
+  text now travels with the binaries in both projects, and the provenance is
+  recorded as SRC-038 and SRC-039 in [sources.md](sources.md). "Both are
+  open-licensed" was true but unsourced, which `AGENTS.md` does not allow.
+- **Trade-offs:** the same two binaries exist twice in the repository. A drift
+  check (`npm run design:drift`) covers the token values; the font files
+  themselves are not compared, so replacing one without the other is possible.
+- **Reversal condition:** if a third surface needs the same fonts, extract a
+  package rather than making a third copy.
+
+## DEC-019 — The dashboard navigation is grouped, with the daily work first {#dec-019}
+- **Date:** 2026-08-19 · **Status:** DECIDED · **Decided by:** engineering (Phase 8)
+- **Context:** The sidebar listed fourteen destinations as equals. Two pairs even
+  shared an icon — `IconLink` for both *Reconciliatie instellen* and
+  *Koppelingen*, `IconCheck` for both *Uitzonderingen* and *Goedkeuringen* — so
+  two pairs of screens were indistinguishable by shape and could only be found by
+  reading. A first-run tenant, verified in the browser on 2026-08-19, landed on
+  four zeroed statistics with no indication of what to do first.
+- **Options considered:**
+  1. Leave it flat and add a search box.
+  2. Group the entries and put the daily work first.
+  3. Hide the platform screens (editor, templates, system status) behind an
+     "advanced" boundary.
+- **Chosen:** Option 2, with the groups *Dagelijks werk* · *Inrichten* ·
+  *Beheer*.
+- **Why:** DEC-015 says we sell **exception resolution**. The screen that carries
+  that product sat between system status and templates, weighted the same as
+  both. Grouping is reversible, costs no screen, and does not remove anything a
+  customer might already have bookmarked — every path is unchanged. Option 3 was
+  rejected for now because it hides working screens behind a preference nobody
+  has asked for; it stays available if the grouping proves insufficient.
+- **Also changed under this decision:**
+  - Two new icons (a flag for exceptions, scales for reconciliation) so no two
+    destinations look alike.
+  - *Executies* is labelled **Verwerkingen** in the interface. It is the engine's
+    word, not the merchant's, and in Dutch it carries a second meaning that does
+    not belong in a financial dashboard. The route `/executies` is unchanged, so
+    existing bookmarks keep working.
+  - The overview shows an **Aan de slag** checklist driven by the `nextSteps`
+    the server already computed for `/api/reconciliation/setup`. It is derived,
+    never dismissed, and only the first incomplete step carries a button.
+- **Trade-offs:** anyone used to the flat list has to look once more to find
+  *Templates*. Weighed against a new customer not finding the queue at all, that
+  is the cheaper cost. The grouping is UI-only: no route, scope or role changed,
+  so nothing about authorisation moved with it.
+
+## DEC-022 — The dashboard is a light workbench; the site stays ink {#dec-022}
+- **Date:** 2026-08-20 · **Status:** DECIDED · **Decided by:** engineering (Phase 10), retro-recorded in Phase 11
+- **Amends:** [DEC-020](#dec-020). The structural half of that decision stands.
+  The material half is reversed here.
+- **Context:** DEC-020 fixed the dashboard's material to the website's ink family
+  — `--surface-0` was literally the site's `--ink`, down to the hex — on the
+  argument that site and dashboard must read as one company. Phase 10 shipped the
+  opposite material and did not record why. Three documents carrying
+  `source_of_truth: true` (`current_state.md`, this register and `changelog.md`)
+  therefore described an interface that no longer existed, while `tokens.css`,
+  `design_system.md` and `scripts/design-drift.mjs` described the one that did.
+  That is the defect this entry closes; the code was never in doubt.
+- **Options considered:**
+  1. Revert Phase 10 and restore the dark material, on the grounds that DEC-020's
+     own reversal condition never fired.
+  2. Keep the light material and record it under DEC-020's reversal condition.
+  3. Keep the light material and record it as a **different** argument, amending
+     the material half explicitly.
+- **Chosen:** Option 3.
+- **Why:** Option 1 throws away a shipped interface to satisfy a procedural point.
+  Option 2 is the dishonest one, and it is why this entry is worded carefully:
+  DEC-020's reversal condition is *"a real customer cannot read the interface"*,
+  and **no real customer has ever seen either version** — there are none. Claiming
+  that condition fired would put an invented event in the register. The argument
+  that actually fired is a different one and is stated as its own: this surface is
+  a workbench somebody sits in for an hour every morning reading tables and
+  approving amounts. Dark surfaces build hierarchy with weight, and that weight
+  occupies exactly the space that makes long reading easy. Light builds the same
+  hierarchy with white and air.
+- **What still comes from the site:** the two typefaces (byte-for-byte, DEC-021),
+  the `--ease-out` motion curve, the mark in `favicon.svg` (byte-for-byte since
+  Phase 11), and the rule that colour only ever carries meaning and is never
+  decoration. `npm run design:drift` enforces the shared set and prints the
+  divergent set on every run.
+- **What now deliberately diverges:** the five rows printed by
+  `scripts/design-drift.mjs` — `--ink` → `--surface-0`, `--silver` → `--text-1`,
+  `--green-soft` → `--accent`, `4px` → `10/16px`, green focus → blue focus.
+- **Trade-offs:** a customer clicking *Inloggen* on stroomlijn.ai now crosses a
+  visible change of material. Removing that seam was the whole point of DEC-020,
+  and it is being reintroduced knowingly: the typefaces, the motion curve and the
+  mark carry the continuity instead of the surface colour doing it. Whether that
+  is enough has never been tested on a real person, and it is recorded here as
+  untested rather than as settled.
+- **Reversal condition:** a real operator, in a real session, reporting that the
+  light surface is harder to read than the dark one was. A preference is not a
+  reversal condition, and neither is a redesign impulse.
+- **Detail:** [design_system.md](../03_product/design_system.md) §1
+
+## DEC-023 — The dashboard is an installable PWA, and it is not a mobile app {#dec-023}
+- **Date:** 2026-08-20 · **Status:** DECIDED · **Decided by:** founder
+- **Context:** `apps/web/public/` contained four files, all of them fonts. No
+  manifest, no service worker, no icon of any kind, no `<link rel="icon">` in
+  `index.html`. A browser tab showing this financial dashboard rendered the
+  generic blank-page glyph, and the dashboard could not be installed on any
+  operating system. Meanwhile `AGENTS.md` §SCOPE DISCIPLINE lists *"a mobile app"*
+  among the things not to build without a named paying customer — and there is no
+  named paying customer.
+- **The tension, named:** this decision does not overrule that rule. It draws the
+  boundary the rule was aimed at. What the rule protects against is a **second
+  codebase**: a second build, a store account, a review process, a signing
+  certificate, and a surface that diverges from the web app the moment either is
+  touched. All of that remains forbidden.
+- **Options considered:**
+  1. Nothing. Ship a favicon and stop there.
+  2. A manifest and icons, no service worker — installable, but every cold start
+     is a blank screen until the network answers.
+  3. A manifest, icons and a **hand-written** service worker with an explicit,
+     readable caching policy.
+  4. A native or hybrid shell (Electron, Tauri, Capacitor, React Native).
+- **Chosen:** Option 3.
+- **Why:** Mo's success condition in
+  [user_personas.md](../03_product/user_personas.md) is *"the queue is empty by
+  09:15"*, and his stated frustration is *"another dashboard to check"*. An icon
+  he taps is the difference between a queue he clears and a URL he forgets.
+  Option 1 leaves the most embarrassing thing about the product — a blank favicon
+  on a financial dashboard — in place. Option 2 is most of the work for a
+  noticeably worse cold start. Option 4 is the thing `AGENTS.md` forbids, and
+  correctly.
+- **What is actually being built:** three static files and an icon set added to
+  the **existing** React build — `manifest.webmanifest`, `sw.js`, six icons. No
+  second codebase, no second surface, no store, no certificate, **no new runtime
+  dependency**. Every screen remains exactly the screen that is already there.
+- **Explicitly excluded, and it stays excluded:** App Store, Play Store, Electron,
+  Tauri, Capacitor, push notifications, background sync, and any offline **write**
+  path. There is no offline approval and there will not be one: DEC-018 says only
+  an exact match proceeds without a person, and a person deciding on cached
+  figures is not that person.
+- **Trade-offs:** a service worker on a domain is one of the hardest things in web
+  software to recover from — it can serve its own broken self indefinitely. That
+  cost is paid down by three things built before the worker was: `/sw.js` served
+  `no-cache`, a kill switch that needs no deploy, and a CI grep that fails the
+  build if the string `/api` appears in `sw.js` at all.
+- **Reversal condition:** if the service worker ever serves a stale financial
+  figure to a real user, the worker is removed the same day and the manifest
+  stays. The kill switch is documented in
+  [implementation.md](../08_operations/implementation.md).
+
+## DEC-024 — The application has a homescreen; the login form is one door in it {#dec-024}
+- **Date:** 2026-08-20 · **Status:** DECIDED · **Decided by:** founder
+- **Context:** `App.tsx`'s `phase === 'anonymous'` branch rendered `<Login />` for
+  every address that was not `/register` and not one of the four public paths. So
+  `app.stroomlijn.ai/` showed a stranger a password field and nothing else.
+  `site.ts` named the problem in its own docblock — *"Wie hier per ongeluk belandt
+  zonder account moet niet op een dood inlogscherm stranden"* — and answered it
+  with two links in a footer. With `start_url: "/"` in the DEC-023 manifest, that
+  password field becomes the first thing an installed icon opens.
+- **Options considered:**
+  1. Leave it. Everyone who reaches this address has an account.
+  2. A homescreen: one sentence, three doors, and the service status.
+  3. A marketing page inside the application.
+- **Chosen:** Option 2.
+- **Why:** Option 1 is only true once there are customers, and it is exactly wrong
+  for the first ones — Sanne in [user_personas.md](../03_product/user_personas.md)
+  arrives before she has an account, by definition. Option 3 is a second copy of
+  pages that exist on stroomlijn.ai and are maintained there; a second copy is a
+  second thing to keep true, and the six copy rules in
+  [website.md](../10_sales_marketing/website.md) exist because the first copy was
+  not.
+- **What this means concretely:** `/` renders the homescreen when there is no
+  session and *Overzicht* when there is. `/login` and `/register` remain real,
+  shareable, bookmarkable addresses rendering exactly what they render today. The
+  four public paths keep taking precedence over everything. The stored-intent
+  mechanism is untouched: someone who bookmarked `/uitzonderingen` still lands
+  there after logging in, and `/` is never stored as an intent.
+- **The honesty constraint:** the homescreen sells nothing. It states what the
+  product is in one sentence — taken from the one place that sentence already
+  lives, not composed anew — offers three doors, and shows whether the service is
+  up. No pricing, no feature list, no claim, no logo, no statistic, no screenshot.
+  The dashboard stays `noindex, nofollow`; a homescreen is not a landing page.
+- **Trade-offs:** one more screen to keep true, and one more place the value
+  proposition can drift from `current_state.md`. Accepted because the alternative
+  is a password field as a first impression.
+- **Reversal condition:** if the homescreen ever acquires a claim, a price or a
+  statistic, it has become the marketing page this decision rejected, and it goes
+  back to being a redirect to `/login`.
+
+## DEC-025 — Documentation freshness is measured, not asserted {#dec-025}
+- **Date:** 2026-08-20 · **Status:** DECIDED · **Decided by:** engineering (Phase 11)
+- **Context:** Seventeen documents, most of them carrying `source_of_truth: true`,
+  claimed `last_updated: 2026-08-11` while containing material dated later than
+  that — this register held a decision dated 2026-08-19 under front matter
+  claiming 2026-08-11. `scripts/docs-check.mjs` verified that the field *existed*
+  and that it was a valid ISO date not in the future. It did not verify that it
+  was **true**. A hand-maintained truth claim decays exactly the way the test
+  count did, and this repository already solved that once, by measuring it.
+- **Options considered:**
+  1. Fix the seventeen dates and rely on discipline.
+  2. Remove `last_updated` entirely, since a wrong date is worse than none.
+  3. Keep the field and have the build compare it against the file's real age.
+- **Chosen:** Option 3.
+- **Why:** Option 1 is what was done the previous four times the test count was
+  wrong. Option 2 throws away a genuinely useful signal — a reader deciding
+  whether to trust a document wants to know when it was last touched — to avoid
+  maintaining it. Option 3 is the same medicine as `.vitest-count.json`: the claim
+  stays, and the build measures it.
+- **How it works:** `docs-check.mjs` reads each document's last commit date from
+  git and fails when the document was committed after the date it claims. A file
+  with uncommitted modifications is compared against its working-tree mtime
+  instead, so the check stays honest in a dirty tree rather than silently passing.
+  A tree with no git history skips the check with a printed notice — never
+  silently, because a silent skip is how the test count stayed wrong.
+- **Trade-offs:** every substantive documentation edit now also edits one line of
+  front matter, and CI says so when it is forgotten. That is the point, and it
+  will occasionally be irritating on a one-word typo fix. The mtime fallback is
+  the weaker half of the check: `git checkout` and a fresh clone both rewrite
+  mtimes, so on a clean tree the commit date is what counts and the fallback only
+  ever sees files somebody is actually editing.
+- **Reversal condition:** if the check produces more false failures than true
+  ones — a rebase, a bulk reformat or a licence-header sweep rewriting commit
+  dates across `/docs` — narrow it to `source_of_truth: true` documents rather
+  than removing it.
 
 ---
 

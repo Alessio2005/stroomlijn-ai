@@ -2,7 +2,7 @@
 title: Feature Specifications
 status: active
 owner: product
-last_updated: 2026-08-11
+last_updated: 2026-08-15
 ---
 
 # Feature Specifications

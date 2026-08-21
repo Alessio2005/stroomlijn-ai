@@ -2,7 +2,7 @@
 title: Pricing (SUPERSEDED)
 status: superseded
 owner: founder
-last_updated: 2026-08-12
+last_updated: 2026-08-18
 source_of_truth: false
 superseded_by: pricing_strategy.md
 confidence: UNVALIDATED

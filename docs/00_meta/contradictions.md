@@ -2,7 +2,7 @@
 title: Contradictions
 status: active
 owner: founder
-last_updated: 2026-08-12
+last_updated: 2026-08-20
 source_of_truth: true
 confidence: HIGH
 review_date: 2026-09-12
@@ -369,6 +369,19 @@ and is counted as a cost reducer if and when evidence justifies expansion.
 
 ## CON-07 — The n8n licence question is framed as more open than the licensor states {#con-07}
 
+> **RESOLVED 2026-08-18 — and resolved the way this entry recommended.** The
+> "proposed resolution" below says *engine migration comes first and the legal
+> opinion confirms rather than unblocks*. What happened is the stronger version
+> of that: the engine was removed entirely, so there is nothing left for an
+> opinion to confirm. Migration 011 makes the old value impossible at the
+> database level and a CI guard fails the build if the name reappears in the
+> source tree. No letter was sent to `license@n8n.io` and none is needed.
+> See [DEC-008](decisions.md#dec-008), [ADR-N8N-002](adr_n8n_removal.md),
+> [audit.md CRIT-02](audit.md#crit-02) and OQ-P0-001, all of which now agree.
+>
+> Statused on 2026-08-20. It stayed marked OPEN for two days after it was
+> resolved — the same defect as F-07, in the same week, in a second register.
+
 **Severity:** HIGH · **Owner:** founder + counsel
 
 [audit.md CRIT-02](audit.md#crit-02) frames this as "a legal question with real
@@ -434,9 +447,19 @@ customer asks. Nothing gets built.
 | CON-04 | HIGH | pricing conversation | OPEN | founder |
 | CON-05 | BLOCKING | strategy, financial model, funding | OPEN | founder |
 | CON-06 | MEDIUM | agent + roadmap clarity | OPEN | founder |
-| CON-07 | HIGH | first invoice | OPEN | founder + counsel |
+| CON-07 | HIGH | first invoice | **RESOLVED 2026-08-18** — the engine was removed ([DEC-008](decisions.md#dec-008)) | — |
 | CON-08 | MEDIUM | regulatory claims | OPEN | founder |
 
-**None of these are closed.** Phase 2 of the migration resolves CON-01, CON-04,
-CON-06 and CON-08 in the canonical documents. CON-02, CON-03, CON-05 and CON-07
+**Seven of the eight are still open, and four of those are BLOCKING.** Phase 2 of
+the migration resolves CON-01, CON-04, CON-06 and CON-08 *in the canonical
+documents* — which is not the same as resolving them. CON-02, CON-03 and CON-05
 require founder decisions or empirical work that documentation cannot supply.
+CON-07 is closed and is the only one that is: it was closed by deleting the thing
+it was about, not by answering the question.
+
+**CON-03 is the one that touches code shipped in Phase 11.** The Shopify
+connector is built, and it is built so that the reference-extraction strategy is
+named, tested and swappable rather than assumed — precisely because this
+contradiction is unresolved. See [shopify.md](../05_integrations/shopify.md) and
+founder checklist item 9. Building around an open contradiction is not the same
+as closing it.

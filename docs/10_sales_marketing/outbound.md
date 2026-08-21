@@ -2,7 +2,7 @@
 title: Outbound
 status: draft
 owner: founder
-last_updated: 2026-08-11
+last_updated: 2026-08-15
 ---
 
 # Outbound

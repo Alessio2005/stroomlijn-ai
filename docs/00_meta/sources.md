@@ -2,7 +2,7 @@
 title: Source Register
 status: active
 owner: research
-last_updated: 2026-08-11
+last_updated: 2026-08-19
 source_of_truth: true
 ---
 
@@ -278,6 +278,20 @@ before external use.
 - **Retrieved:** 2026-08-18 · **Reliability:** Primary (the scheme owner Dutch banks follow)
 - **Status:** **Referenced, not vendored.** The guideline is a PDF published by the Betaalvereniging under its own terms; it is not redistributable from this repository. The corpus does not depend on it — bank statement parsing is not in the reconciliation path today (Mollie settlements are the input, not CAMT files). Recorded here so the reference exists when a bank-statement importer is built.
 - **Caveat:** the exact document URL has moved between revisions. Treat the landing page as canonical and locate the current IG from there, rather than deep-linking a version that will 404.
+
+### SRC-038 — Manrope, SIL Open Font License 1.1
+- **URL:** https://github.com/google/fonts/blob/main/ofl/manrope/OFL.txt
+- **Retrieved:** 2026-08-19 · **Reliability:** Primary (the Google Fonts catalogue, which is the distribution the file was taken from)
+- **Supports:** Manrope is licensed under the SIL Open Font License 1.1. The licence text opens with *"Copyright 2018 The Manrope Project Authors"* and names https://github.com/sharanda/manrope as the project.
+- **Where it lives:** the licence travels with the binaries, in `stroomlijn-platform/apps/web/public/fonts/manrope-OFL.txt` and `stroomlijn-website/client/public/fonts/manrope-OFL.txt`.
+- **Caveat:** the project URL inside the copyright line no longer resolves (the repository has moved or been renamed); the licence text is reproduced unchanged regardless, because that is what the licence requires. The upstream *distribution* used here is the Google Fonts catalogue.
+
+### SRC-039 — DM Sans, SIL Open Font License 1.1
+- **URL:** https://github.com/googlefonts/dm-fonts/blob/main/Sans/OFL.txt
+- **Retrieved:** 2026-08-19 · **Reliability:** Primary (the project repository)
+- **Supports:** DM Sans is licensed under the SIL Open Font License 1.1, *"Copyright 2014 The DM Sans Project Authors"*.
+- **Where it lives:** `stroomlijn-platform/apps/web/public/fonts/dm-sans-OFL.txt` and `stroomlijn-website/client/public/fonts/dm-sans-OFL.txt`.
+- **Why this is recorded at all:** both `.woff2` files were committed during the website merge with no licence file and no register entry. "Both are open-licensed" was true but unsourced, and `AGENTS.md` does not allow that. Phase 9 copied the binaries into the dashboard as well, which made the omission twice as wide.
 
 ### SRC-037 — OpenPEPPOL BIS Billing 3.0 example invoices
 - **URL:** https://github.com/OpenPEPPOL/peppol-bis-invoice-3

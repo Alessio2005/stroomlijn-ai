@@ -20,8 +20,27 @@ achteraf, claimtabel en de openstaande punten — staat in
 ```bash
 cd stroomlijn-website
 npm ci && npm run build     # beeldpijplijn, bundel, prerender
-npm run preview             # http://localhost:3000
+npm run preview             # http://localhost:3000  (de statische build)
+npm run dev                 # http://localhost:3000  (met hot reload)
 ```
+
+Site en portaal draaien naast elkaar: de site op 3000, het dashboard van het
+platform op 3001. `npm run dev` in de wortel van de repository start ze samen.
+
+### De link naar het portaal
+
+De site toont een **Inloggen** in de header, in het menu en in de voettekst —
+maar alleen als `VITE_STROOMLIJN_APP_URL` gezet is. Dat is geen omslachtigheid,
+het is [W-05](../00_meta/website_merge_report.md): versie B had die knop staan
+terwijl er geen portaal was. In ontwikkeling wijst hij naar `localhost:3001` en
+werkt hij dus aantoonbaar; in de productiebuild is de variabele leeg en
+verschijnt er niets, zolang `app.stroomlijn.ai` nog geen DNS-record heeft.
+Daarom sturen `/inloggen` en `/aanmelden` ook nog altijd een 301 naar
+`/contact`. Alles staat op één plek: `client/src/portal.ts`.
+
+Zodra het portaal er echt staat is de volgorde: DNS, dan
+`VITE_STROOMLIJN_APP_URL=https://app.stroomlijn.ai` bij het bouwen, dan de twee
+301's in `client/src/routes.ts` vervangen door de echte adressen.
 
 ## Wat de site verkoopt
 

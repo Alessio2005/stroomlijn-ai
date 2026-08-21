@@ -2,7 +2,7 @@
 title: Audit — findings against documentation, code and external reality
 status: active
 owner: founder
-last_updated: 2026-08-11
+last_updated: 2026-08-20
 source_of_truth: true
 ---
 
@@ -18,6 +18,43 @@ external reality, and the numbers against arithmetic.
 Severity: **CRITICAL** = can kill the company or make it illegal ·
 **HIGH** = wastes months or money · **MEDIUM** = will hurt at scale ·
 **LOW** = hygiene.
+
+---
+
+## Status of every finding — walked 2026-08-20
+
+Added in Phase 11 because CRIT-02 sat here marked CRITICAL for two days after it
+was resolved, and `master_roadmap.md` kept gating on it. **A finding with no
+status is the same as a finding nobody read.** Every row below is one of
+RESOLVED (with a date and something checkable), SUPERSEDED (with what replaced
+it) or OPEN (with why it is still open). Where a row says *unverified*, that is
+the honest state and not a placeholder.
+
+| # | Status | Evidence, or why still open |
+|---|---|---|
+| [CRIT-01](#crit-01) | **PARTIALLY RESOLVED** 2026-08-13 | Domain core (`packages/finance/`) + wiring (Phase 5/5.2) are built and tested. Two rows of its own table are still absent: the **Shopify connector** and a **live run**. Reduced to those two, it is the same finding as F-13. |
+| [CRIT-02](#crit-02) | **RESOLVED** 2026-08-18 | The engine was removed, not licensed. [DEC-008](decisions.md#dec-008), [adr_n8n_removal.md](adr_n8n_removal.md), migration 011 CHECK constraint, CI guard *"Geen externe motor meer in de broncode"*. |
+| [CRIT-03](#crit-03) | **OPEN** | The market size is still uncomputed. Nobody has counted how many NL businesses run Shopify **and** Mollie **and** Exact. OQ-P0-002; founder checklist item 5 is the cheapest way to start answering it. |
+| CRIT-04 | **RESOLVED (documentation)** 2026-08-12 | [financial_model.md](../09_finance/financial_model.md) rebuilds the model with individually falsifiable assumptions, each labelled. The **underlying numbers remain unvalidated** — that is CRIT-03 and the G0 interviews, not this finding. |
+| HIGH-01 | **SUPERSEDED** by [DEC-013](decisions.md#dec-013) | Closed out 2026-08-19: migration `012_pricing_dec013.sql` moves the catalogue to 9900/19900/39900 cents, so code and site quote the same list again. The *metric* (per order, not per execution) is still only in the docs — the seed bills per `included_executions`. Named in [DEC-013](decisions.md#dec-013). |
+| HIGH-02 | **PARTIALLY RESOLVED** 2026-08-19 | The rebuilt website has no `aanpak.html` and no *"AVG & EU AI Act: geregeld"* claim; the six copy rules in [website.md](../10_sales_marketing/website.md) forbid that shape of sentence and a CI budget/claim guard runs on every build. **Still open:** there is no DPIA, no processor register and no signable DPA, because there is no legal entity ([DEC-011](decisions.md)). |
+| HIGH-03 | **OPEN — accepted and designed around** | The 60/min · 5,000/day per-administration ceiling is recorded in `AGENTS.md`, [exact_online.md](../05_integrations/exact_online.md) and `sources.md` (SRC-007), and the backfill design is cursor-based and resumable. **Nobody has run a real backfill**, so the 14-day arithmetic is still arithmetic. |
+| HIGH-04 | **PARTIALLY RESOLVED** | The billing screen labels its figure *Schatting deze periode* (`views/Billing.tsx`). The website's quantified claims are gone with the rebuild. **Still open:** the ROI inputs `minutes_saved_per_run` and `hourly_rate_eur` are still customer-typed guesses and no baseline has ever been measured, because there is no customer. |
+| HIGH-05 | **PARTIALLY RESOLVED** 2026-08-12 | [competitive_analysis.md](../02_strategy/competitive_analysis.md) now names ZioSync, xCore and Combidesk with SRC references, and [DEC-015](decisions.md#dec-015) makes exception resolution the claim. **Still open:** nobody has trialled a single incumbent, so the exception gap is inferred from their marketing pages. Founder checklist item 7, under €100. |
+| HIGH-06 | **OPEN** | Unchanged and structural. One founder, and the plan still names more tracks than one person runs at once. [growth_strategy.md](../02_strategy/growth_strategy.md) states the weekly budget; nothing enforces it. |
+| MED-01 | **RESOLVED** 2026-08-13 | PostgreSQL `FOR UPDATE SKIP LOCKED` job queue with lease reclaim — migrations 009/010, `finance/worker.ts`, `finance/scheduler.ts`. Covered by tests including contention. |
+| MED-02 | **OPEN** | Still true and still documented honestly, now in `apps/server/src/engine/stroomlijnEngine.ts` itself: a hostname allowlist resolves at request time, so an attacker-controlled DNS record can point an allowed host at an internal address. Closing it needs an egress proxy with IP-level checks, or resolve-then-connect-to-the-resolved-IP. Not done. |
+| MED-03 | **RESOLVED (code)** 2026-08-12, **OPEN (operations)** | `purge_expired_audit_log()` exists and is tested since migration 007. **It is still not scheduled anywhere**, and an unscheduled purge function purges nothing. It is a step in the runbook — [implementation.md](../08_operations/implementation.md) — and it stays open until something runs it. |
+| MED-04 | **RESOLVED (code)** 2026-08-12, **OPEN (operations)** | Same shape as MED-03: `expire_stale_approvals()` exists and is tested; scheduling it is a runbook step. The second line of defence (revalidation after approval in `GuardedExecutionEngine`) *is* live and needs no scheduler. |
+| MED-05 | **OPEN** | Verified 2026-08-20: `grep -rn "code_challenge" packages/connectors/src apps/server/src` returns nothing. There are still only two providers, so the advice — build it once in the declarative layer — is still the cheap moment, and Shopify is the third. Carried into Workstream F. |
+| MED-06 | **RESOLVED** 2026-08-12 | `packages/finance/src/money.ts` is integer minor units + ISO-4217 and the reconciliation subsystem uses nothing else. The `numeric(n,2)` columns in the ROI/billing tables are exact decimal and were never the finding's real target. |
+| MED-07 | **OPEN** | This is [DEC-009](decisions.md), and it is a founder decision, not an engineering one. Workstream F builds for the **custom-app** path per the brief's recommendation and says so in the code; the OAuth flow is the only part that differs. |
+| MED-08 | **RESOLVED** 2026-08-19 | `cases.html` no longer exists — the site was rebuilt with 11 routes and no case studies. Rule 2 in [website.md](../10_sales_marketing/website.md) now forbids an unlabelled product image, and rule 1 forbids a claim without a source. |
+| LOW-01 | **SUPERSEDED** | The file this finding is about — `docs/README.md` — no longer exists; the knowledge base was restructured under [DEC-007](decisions.md) and the entry point is now [current_state.md](current_state.md), which states the ICP from [icp.md](../02_strategy/icp.md). Verified 2026-08-20: `find docs -name README.md` returns only two integration/feature index files, neither of which describes the product. |
+| LOW-02 | **OPEN** | `routes/approvals.ts` still returns `actorId` as a raw UUID. Cosmetic until a second person uses the same tenant, which has not happened, because there are no tenants. |
+| LOW-03 | **RESOLVED (by naming it)** | The two Mollie relationships are named explicitly in [mollie.md](../05_integrations/mollie.md). Nothing else can be done about a genuine ambiguity except to write it down where people read it. |
+| LOW-04 | **OPEN** | `workflow.update` audit metadata still logs only `{ active }`. ROI parameters and names still change without an audit trail, and those affect billing. Small, real, and cheap to fix in the phase that next touches that route. |
+| LOW-05 | **OPEN — founder** | SBI code choice at incorporation. Founder checklist item 1. |
 
 ---
 
@@ -81,6 +118,25 @@ better than most funded startups have, and re-earning them would cost months.
 ---
 
 ### CRIT-02 — n8n licence exposure the moment a customer pays {#crit-02}
+
+> **RESOLVED 2026-08-18.** Not by obtaining the legal opinion in mitigation 1, and
+> not by a licence: **the engine was removed.** There is one engine, it is ours,
+> and `workflows.engine` accepts exactly one value under a CHECK constraint in
+> migration 011. A CI guard fails the build if the removed engine's name reappears
+> in `apps/`, `packages/`, `infra/` or `scripts/`, and
+> `node scripts/licence-audit.mjs` fails on any dependency whose licence falls
+> outside a permissive allowlist — so the exposure cannot return through the back
+> door either.
+>
+> See [DEC-008](decisions.md#dec-008) and [adr_n8n_removal.md](adr_n8n_removal.md).
+>
+> **This finding stayed marked CRITICAL for two days after it was resolved**, and
+> `master_roadmap.md` gate G1 kept listing *"CRIT-02 answered"* as a condition
+> that was already met. Anyone opening the audit in that window was told the
+> company had an unresolved licence bomb. That is why every finding below now
+> carries an explicit status: a finding with no status is the same as a finding
+> nobody read. Recorded as **F-07** in the Phase 11 block at the end of this
+> document.
 
 **Finding.** The n8n Sustainable Use License restricts use to "internal business
 purposes" and explicitly excludes, without a separate commercial agreement
@@ -377,6 +433,42 @@ illustrations. If they read as case studies, that is misleading.
 
 ---
 
+## Phase 11 findings — measured 2026-08-20
+
+Fourteen findings, moved here from the phase brief so that the audit is where
+they live afterwards rather than a prompt nobody opens again. Every one had
+evidence when it was written; every one carries its status now.
+
+Eleven of the fourteen are a single defect wearing different clothes: **a
+document, a comment or a config value that describes a version of this product
+that no longer exists.** That is what DEC-025 and the two new guards are aimed
+at — not at the fourteen individually.
+
+| # | Finding | Status |
+|---|---|---|
+| **F-01** | The dashboard was not an app and had no icon. `apps/web/public/` held four files, all fonts: no manifest, no service worker, no favicon of any kind, no `<link rel="icon">` in `index.html`. A browser tab rendered the generic blank-page glyph and the dashboard could not be installed anywhere. | **RESOLVED** 2026-08-20 — Workstream B, [DEC-023](decisions.md#dec-023) |
+| **F-02** | Opening the app demanded a password before it said what it was. Every address outside `/register` and the four public paths rendered `<Login />`, so `app.stroomlijn.ai/` showed a stranger a password field. | **RESOLVED** 2026-08-20 — Workstream C, [DEC-024](decisions.md#dec-024) |
+| **F-03** | Three dead class names on the first screen every customer sees: `.app-orbs`, `.orb`, `.orb-1`/`.orb-2` in `views/Login.tsx`, with no definition in any of the five stylesheets. Leftovers from the Phase 9 dark theme, whose own report claimed the orbs went from 2 to 0 — they went to 0 in the CSS and stayed in the markup. | **RESOLVED** 2026-08-20 — Workstream D, plus a `style:check` rule that fails the build on any class used and never defined |
+| **F-04** | The design system was documented in three mutually exclusive versions. `design_system.md`, `tokens.css` and `design-drift.mjs` described Phase 10 (light); `decisions.md` DEC-020, `current_state.md` and `changelog.md` still described Phase 9 (dark). Three documents carrying `source_of_truth: true` described an interface that did not exist. | **RESOLVED** 2026-08-20 — [DEC-022](decisions.md#dec-022), `current_state.md`, and a Phase 10 changelog entry |
+| **F-05** | `stroomlijn-platform/README.md` stated a test count 269 tests out of date. `docs-check.mjs` catches this in `/docs/**` and did not read the platform README. Fifth time that number has been wrong. | **RESOLVED** 2026-08-20 — the number is gone from the README, and `docs:check` now reads it |
+| **F-06** | Seventeen documents carried a `last_updated` that was a fiction — `decisions.md` claimed 2026-08-11 while containing a decision dated 2026-08-19. `docs-check.mjs` verified the field existed, not that it was true. | **RESOLVED** 2026-08-20 — dates corrected and [DEC-025](decisions.md#dec-025) makes the claim measured |
+| **F-07** | `audit.md` still listed a resolved CRITICAL as CRITICAL: CRIT-02 was resolved 2026-08-18 and this file was untouched. `master_roadmap.md` gate G1 still listed *"CRIT-02 answered"* as a gate condition. | **RESOLVED** 2026-08-20 — CRIT-02 statused, every finding statused, G1 restated |
+| **F-08** | `reconciliation_engine.md` §7 listed five built subsystems as missing under the heading *"What is NOT connected yet"*: Mollie ingestion, the Exact open-item path, the repository layer, the HTTP routes with the approval UI, and the job queue. All five had shipped in Phase 5/5.2. | **RESOLVED** 2026-08-20 — §7 rewritten against the file names |
+| **F-09** | `open_questions.md` priced its most important question at a retired price: OQ-P0-003 asked *"Will anyone pay €750/month"* while [DEC-002](decisions.md) had been retired on 2026-08-12 in favour of [DEC-013](decisions.md#dec-013). | **RESOLVED** 2026-08-20 — restated, with the original kept struck through |
+| **F-10** | The live website had no way to reach the application, and no runbook step to change that. `VITE_STROOMLIJN_APP_URL` is empty in a production build, so `HAS_PORTAL` is false and *Inloggen* does not render; `/inloggen` and `/aanmelden` 301 to `/contact`. | **PARTIALLY RESOLVED** 2026-08-20 — the switch is now an ordered, verifiable runbook procedure (E1). **It is deliberately not thrown**: step 1 is DNS, and DNS does not exist. Founder checklist item 3. |
+| **F-11** | The marketing site had no deployment configuration in the repository. `docker-compose.yml` builds four services and none is the website; the Caddyfile binds `app.stroomlijn.ai` only. | **RESOLVED (configuration)** 2026-08-20 — a `website` service and a `stroomlijn.ai` site block exist. **The hosting choice itself is a founder decision** ([DEC-010](decisions.md), OQ-P0-005) because a static host is a subprocessor. |
+| **F-12** | `router.ts` documented a dashboard that had not existed for two phases: *"Het dashboard heeft precies zeven schermen"*. | **RESOLVED** 2026-08-20 — corrected, and the surrounding comment sweep is Workstream D4 |
+| **F-13** | The Shopify connector does not exist. `docs/05_integrations/shopify.md` is a design brief with `status: research` and the sentence *"No Shopify code exists anywhere in the repository."* | **RESOLVED (code)** 2026-08-20 — Workstream F. **The connector has never run against a real store**, and CON-03 — which reference field ties a Shopify order to a Mollie payment — is still OPEN and BLOCKING. Founder checklist item 9. |
+| **F-14** | Three files disagreed about the required Node version. `.nvmrc` said 22; the root and website `package.json` said `>=22`; the platform `package.json` said `>=20`; the platform README said *"Node 20+ (zie `.nvmrc`)"* — citing the file that contradicted it. CI resolved it by accident, via `node-version-file: .nvmrc`. | **RESOLVED** 2026-08-20 — all four say 22, and `npm run doctor` fails when they disagree |
+
+**Three of the fourteen are not fully closed, and saying so is the point:** F-10
+waits on DNS, F-11 waits on a hosting decision, and F-13's code exists but has
+never seen a real store. Each is in
+[founder_checklist.md](../08_operations/founder_checklist.md) with what it blocks.
+
+
+---
+
 ## What is genuinely good, and should not be "improved"
 
 Stated plainly, because an agent reading only the findings above would draw the
@@ -395,7 +487,9 @@ wrong conclusion and start rewriting things that work.
   verification, idempotency enforced by unique index, persisted before the 202.
 - **CI has a secrets gate** that fails the build on committed `.env` files or
   filled-in keys, plus typecheck, RLS verification and image builds.
-- **711 server + 17 web test cases, 0 skipped**, including cross-tenant isolation,
+- **The test suite runs green with 0 skipped** — run `npm test` for the count; it
+  is deliberately not restated here, because this is the fifth document that had
+  it wrong — including cross-tenant isolation,
   crypto, rotation, backup, the job queue under contention, and the Exception →
   Action bridge. Executed against a real PostgreSQL 18.4 with the application on a
   non-superuser role — an earlier attempt on a WASM Postgres passed while silently

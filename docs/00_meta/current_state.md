@@ -2,7 +2,7 @@
 title: Current State
 status: active
 owner: founder
-last_updated: 2026-08-11
+last_updated: 2026-08-20
 source_of_truth: true
 read_time: 2 minutes
 ---
@@ -26,9 +26,16 @@ as of 2026-08-11.
 **Pre-revenue, pre-launch, pre-deployment.** The platform is built and tested but
 **nothing is running in production** and **no customer has ever used it**.
 
+> **No customer has ever logged in. No real transaction has ever been processed.
+> Nothing is deployed. There is no legal entity. Zero of the ten G0 discovery
+> interviews have happened.**
+>
+> Those five sentences survive every green CI run, every finished screen and
+> every installable icon. Nothing below changes any of them.
+
 | Dimension | State |
 |---|---|
-| Code | ~38,500 lines of source, **711 server + 17 web test cases — all passing, 0 skipped**, typecheck clean across all 5 workspaces, dashboard builds. Executed against a real **PostgreSQL 18.4** with the application connecting as the non-superuser role `stroomlijn_cp`, so RLS is genuinely enforced rather than merely present. Re-verified 2026-08-13, see [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md) |
+| Code | ~38,500 lines of source, **1063 test cases across 57 files — all passing, 0 skipped** (measured 2026-08-20 from `.vitest-count.json`, not copied from anywhere; this figure has been wrong five times, most recently in the platform README), typecheck clean across all 5 workspaces, dashboard builds. Executed against a real **PostgreSQL 18.4** with the application connecting as the non-superuser role `stroomlijn_cp`, so RLS is genuinely enforced rather than merely present. Re-verified 2026-08-13, see [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md) |
 | Production environment | **Does not exist.** No server, no DNS for `app.stroomlijn.ai` |
 | Marketing site | Built (7 pages), **not deployed** |
 | Customers | **0** |
@@ -58,6 +65,31 @@ UI (`views/Approvals.tsx`, `views/Exceptions.tsx`, `views/ReconciliationSetup.ts
 and a PostgreSQL `SKIP LOCKED` job queue with lease reclaim (migration 009,
 `finance/worker.ts`, `finance/scheduler.ts`). The Exception → Action bridge is
 complete and covered by 52 dedicated tests.
+
+**One design system, and since 2026-08-19 it is enforced rather than intended.**
+The dashboard and the marketing site used to look like two products: graphite,
+square and self-hosted on one side, blue-black, rounded and CDN-served on the
+other. Phase 9 removed the seam by making the dashboard the site's ink
+([DEC-020](decisions.md#dec-020)); Phase 10 reversed that material half, because
+this surface is a workbench somebody reads tables in for an hour every morning
+and light builds hierarchy with air where dark needs weight
+([DEC-022](decisions.md#dec-022)). **What the dashboard is today: light.**
+`--surface-0` is `#f5f5f7`, `--text-1` is `#1d1d1f`, `--accent` is `#007aff`,
+cards are 16 px and controls 10 px. What still crosses both surfaces is the pair
+of self-hosted typefaces ([DEC-021](decisions.md#dec-021)), the motion curve, the
+brand mark, and the rule that colour only ever carries meaning. Two CI guards
+(`npm run style:check`, `npm run design:drift`) keep the shared values shared and
+print the five deliberate divergences on every run. Reference:
+[design_system.md](../03_product/design_system.md).
+
+**The dashboard is installable, and that is an icon and a shell — not a
+customer.** Since 2026-08-20 `apps/web` ships a manifest, an icon set derived
+from the site's mark, and a hand-written service worker that never caches a
+single `/api` response ([DEC-023](decisions.md#dec-023)). Opening
+`app.stroomlijn.ai/` without a session now shows a homescreen — one sentence,
+three doors and the service status — instead of a password field
+([DEC-024](decisions.md#dec-024)). Nobody has installed it, because there is
+nothing deployed to install it from.
 
 **What is still genuinely missing:** the **Shopify connector**, and a **live run**.
 **Nothing has processed a real transaction.** See
@@ -115,7 +147,13 @@ Canonical: [pricing_strategy.md](../02_strategy/pricing_strategy.md).
 
 TypeScript everywhere. Fastify API, React 18.3 + Vite dashboard, PostgreSQL 18.4
 with Row Level Security — which is also the job queue (`FOR UPDATE SKIP LOCKED`,
-migration 009) — one in-process workflow engine, Docker Compose + Caddy.
+migration 009) — one in-process workflow engine, Docker Compose + Caddy for
+production.
+
+**Local development needs Node and nothing else since 2026-08-19.** If no
+container runtime answers, `npm run dev:start` starts a bundled PostgreSQL 18.4
+from `embedded-postgres` — the same binaries the test setup uses. `npm run
+doctor` reports the environment without changing it.
 
 Stripe Billing, transactional mail (Postmark **or** a plain SMTP server) and
 Sentry are all **optional**: the platform boots, reconciles and is sellable with
@@ -142,7 +180,7 @@ pays. See [DEC-008](decisions.md#dec-008) and
 | Horizon | Goal |
 |---|---|
 | Now | Ship one real Shopify → Mollie → Exact reconciliation, safely, for one pilot |
-| Next | 3 paid pilots; prove someone pays €750+/month |
+| Next | 3 paid pilots; prove someone pays the [DEC-013](decisions.md#dec-013) price at all *(this row said "€750+/month" until 2026-08-20 — that is the retired DEC-002 number)* |
 | Later | Templates, self-service, accountant channel |
 
 Canonical: [master_roadmap.md](../11_roadmap/master_roadmap.md).
@@ -206,6 +244,12 @@ See [decisions.md](decisions.md). The load-bearing ones:
 - **DEC-008** — *(DECIDED 2026-08-18)* The external engine is removed. Its licence permits internal or non-commercial use only, which does not survive a paying customer.
 - **DEC-004** — Deterministic code owns money. An LLM never decides a financial fact.
 - **DEC-005** — Tenant isolation via PostgreSQL RLS with a non-owner application role.
+- **DEC-020** — *(DECIDED 2026-08-19)* The dashboard takes its material from the website and its structure from the iPadOS pattern language. Apple's design resources themselves are not redistributable and none of them are in this repository. *(Material half amended by DEC-022; the structural half stands.)*
+- **DEC-021** — *(DECIDED 2026-08-19)* Fonts are self-hosted per surface, not shared through a package. The Google Fonts CDN is gone from the logged-in dashboard.
+- **DEC-022** — *(DECIDED 2026-08-20, retro-recorded for Phase 10)* The dashboard is a **light** workbench. Its material no longer comes from the site; the typefaces, the motion curve and the mark still do.
+- **DEC-023** — *(DECIDED 2026-08-20)* The dashboard is an installable PWA and is **not** a mobile app: a manifest, an icon set and a hand-written service worker on the existing build. No store, no second codebase, no runtime dependency, and no `/api` response ever cached.
+- **DEC-024** — *(DECIDED 2026-08-20)* The application has a homescreen; the login form is one door in it. `/` without a session states what the product is and offers three ways forward.
+- **DEC-025** — *(DECIDED 2026-08-20)* Documentation freshness is **measured**, not asserted. `docs:check` compares every `last_updated` against the file's real age and fails on a stale one.
 
 ## CURRENT OPEN QUESTIONS
 
@@ -213,7 +257,7 @@ P0 only — full list in [open_questions.md](open_questions.md):
 
 - ~~**OQ-P0-001** Does the engine licence permit this architecture once customers pay?~~ **CLOSED 2026-08-18: no, and the engine is gone.**
 - **OQ-P0-002** How many NL businesses actually run Shopify **and** Mollie **and** Exact Online?
-- **OQ-P0-003** Will anyone pay €750/month for reconciliation? (No evidence either way.)
+- **OQ-P0-003** Will anyone pay the [DEC-013](decisions.md#dec-013) price for exception resolution? (No evidence either way. Restated 2026-08-20; it asked about the retired DEC-002 amount until then.)
 - **OQ-P0-004** Public Shopify app or custom app per merchant? Determines review burden.
 - **OQ-P0-005** Where does production run, and who is the data processor?
 

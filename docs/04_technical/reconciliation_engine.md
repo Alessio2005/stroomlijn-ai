@@ -2,7 +2,7 @@
 title: Reconciliation Engine
 status: active
 owner: founder
-last_updated: 2026-08-12
+last_updated: 2026-08-20
 source_of_truth: true
 ---
 
@@ -177,20 +177,38 @@ the account.
 
 ## 7. What is NOT connected yet — stated plainly
 
-The domain core is complete and tested. It is **not yet wired to anything**:
+**Rewritten 2026-08-20.** This table listed five subsystems as missing that had
+shipped in Phase 5 and 5.2 — with file names recorded in
+[current_state.md](../00_meta/current_state.md) at the time. Anyone reading this
+section between 2026-08-13 and 2026-08-20 was told to build things that already
+existed. Recorded as F-08 in [audit.md](../00_meta/audit.md).
+
+### What is connected — check it rather than believe it
+
+| Was listed as missing | Where it actually is |
+|---|---|
+| Connector → canonical ingestion for Mollie | `packages/connectors/src/mollieSettlements.ts` + `apps/server/src/finance/sync.ts` |
+| Exact Online open-item read + write | `packages/connectors/src/exactonline.ts`, reached through `finance/adapters/` and `finance/ports.ts` |
+| Repository layer over the new tables | `apps/server/src/repositories/finance.ts`, `repositories/integration.ts` |
+| HTTP routes and approval-queue UI | `routes/reconciliation.ts`, `routes/reconciliationSetup.ts`; `views/Approvals.tsx`, `views/Exceptions.tsx`, `views/ReconciliationSetup.tsx` |
+| Job queue / worker | migrations 009/010, `finance/worker.ts`, `finance/scheduler.ts` — PostgreSQL `FOR UPDATE SKIP LOCKED` with lease reclaim. This also closes [MED-01](../00_meta/audit.md) |
+| Shopify connector | `packages/connectors/src/shopify*.ts` since 2026-08-20 — see [shopify.md](../05_integrations/shopify.md) |
+
+The Exact Online path needs **live credentials** to be verified against the real
+API; the code exists and is covered by contract tests against fixtures. That is a
+different statement from "connected", and the difference is the whole of §7.
+
+### What is genuinely not connected
 
 | Missing | Blocked on |
 |---|---|
-| Connector → canonical ingestion for Mollie | Not blocked. Next engineering step. |
-| Exact Online open-item read + write | Not blocked, but needs live credentials to verify |
-| Shopify connector | No Partner account (B3); public-vs-custom app undecided (DEC-009) |
-| Repository layer over the new tables | Not blocked |
-| HTTP routes and approval-queue UI | Not blocked |
-| Job queue / worker | MED-01 — execution still runs in-process |
-| Any run against real data | No production environment (B1); no customer (B4) |
+| **Any run against real data** | No production environment (B1), no customer (B4), no live credentials for any provider |
+| **Which reference field ties a Shopify order to a Mollie payment** | [CON-03](../00_meta/contradictions.md#con-03) — OPEN and BLOCKING. The connector is built so this is a swappable strategy rather than an assumption in the matcher, but nobody has looked at a real payment |
 
-**Nothing in this subsystem has processed a real transaction.** Everything above is
-verified by tests against a real PostgreSQL, not by use.
+**Nothing in this subsystem has processed a real transaction.** Everything above
+is verified by tests against a real PostgreSQL and against recorded fixtures, not
+by use. A green suite proves the code does what it was written to do; it proves
+nothing about what a real Shopify store sends.
 
 ---
 

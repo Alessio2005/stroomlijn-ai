@@ -2,10 +2,282 @@
 title: Documentation Changelog
 status: active
 owner: documentation
-last_updated: 2026-08-19
+last_updated: 2026-08-20
 ---
 
 # Changelog
+
+## 2026-08-20 — Phase 11: finished, and honest about what that does not mean
+
+**Every document that lied has stopped lying, and the build now checks.** A
+hundred documents carried a `last_updated` that was provably wrong — the brief
+said seventeen, which were the ones somebody had noticed. `docs:check` now reads
+each document's real age from git and fails on a stale claim
+([DEC-025](decisions.md#dec-025)); it compares the text below the front matter,
+so fixing a date does not make the file look changed. Proven both ways: green,
+then a deliberately reverted date fails, then green again.
+
+`audit.md` gained a status for all 36 findings — CRIT-02 had sat marked CRITICAL
+for two days after the engine was removed, and `master_roadmap.md` was still
+gating on it. `contradictions.md` CON-07 had the same defect in a second
+register. `reconciliation_engine.md` §7 listed five shipped subsystems as
+missing. All corrected, with file names so the next reader can check rather than
+believe.
+
+**The dashboard is an application.** A mark derived from the site's own
+`favicon.svg` — 316 bytes, byte-compared by `design:drift` so one can never be
+updated without the other — becomes six icons totalling 7,619 bytes. A manifest,
+and a hand-written service worker whose first rule is that **no API response is
+ever cached**, made mechanically true by a CI grep for the string `/api` in the
+built worker. Verified live: three health calls through a controlled page leave
+zero cache entries; with the server stopped the app boots from cache, routes,
+and renders — and the API call fails outright rather than answering from
+yesterday. A new worker waits and offers one button; nobody is reloaded
+mid-approval ([DEC-023](decisions.md#dec-023)).
+
+**Opening the app no longer demands a password before it says what it is.** `/`
+without a session is a homescreen: the mark, one sentence taken from the site's
+own route description, three doors and the service status. With a session it is
+Overzicht, and a test pumps twenty microtask boundaries to prove the homescreen
+never flashes ([DEC-024](decisions.md#dec-024)).
+
+**Twenty-four screens, four widths, five real defects.** A new `style:check` rule
+collects every class name used in JSX and every class defined in the five
+stylesheets, and fails on the difference. It found eleven undefined classes —
+the brief named three — including two `btn btn-primary` buttons on the
+reconciliation screen that had been rendering as plain buttons. Measurement also
+found touch targets of 32–34 px at 375 px where `--target-min: 44px` already
+existed and was used nowhere, white text at 4.02:1 on `--accent` in two
+components where the token layer says `--accent-strong` (5.01) carries white
+text, and three unlabelled filters on the activity screen.
+
+**The Shopify connector exists.** GraphQL, because REST is legacy. Throttling
+paced from `extensions.cost.throttleStatus` on every response rather than a
+hardcoded rate — Shopify prices per field and the refill rate differs per plan,
+so a constant is wrong for most customers by construction. Bulk operations for
+backfill, PKCE (closing MED-05 in the declarative layer as the audit asked),
+HMAC-verified webhooks deduplicated on the delivery id, and read-only scopes with
+each one justified in writing. 57 tests including every ugly case: partial
+refunds, a refund arriving before its order, an order with no payment, a payment
+with no reference, a VAT rate carrying floating-point noise. **Zero golden files
+changed.**
+
+**And it has never spoken to Shopify.** [CON-03](contradictions.md#con-03) — which
+field ties a Shopify order to a Mollie payment — is still open and still blocking.
+The connector answers it by refusing to: it returns every candidate, named and
+uninterpreted, so the answer becomes one function instead of a rewrite. There is
+a test whose only job is to record that nobody has looked at real data.
+
+**Found in passing:** a CORS rejection returned **500 "Er ging intern iets mis"**
+instead of a 403 naming the variable — the single most expensive misconfiguration
+possible on first deploy, since a wrong `STROOMLIJN_CORS_ORIGINS` would break
+every login with a message pointing nowhere. Also a spelling error in the copy on
+the first screen every customer sees, a comment promising a 44 px touch target
+that was 36 px, and an icon set documented as fourteen that is eighteen.
+
+**What this did not change.** Zero customers, zero revenue, no legal entity,
+nothing deployed, no real transaction ever processed, and zero of the ten G0
+interviews held. The roadmap says nothing after a gate starts before that gate
+passes; G3 is now built and G0 is at zero of ten. That is written into
+`master_roadmap.md` and TEC-03 rather than smoothed over. Full account, including
+everything that could not be verified — no screenshot was taken, the app was
+never installed, and no nginx config was ever executed — in
+[phase11_final_report.md](phase11_final_report.md).
+
+## 2026-08-19 — Phase 10: the canvas became paper
+
+**Written on 2026-08-20, a day late.** Phase 10 shipped the interface that is in
+the repository and left no record of itself: no changelog entry, no decision, and
+three documents carrying `source_of_truth: true` still describing Phase 9's dark
+surface. `tokens.css`, `design_system.md` and `design-drift.mjs` described the
+light one. Recorded now as [DEC-022](decisions.md#dec-022) and F-04 in
+[audit.md](audit.md).
+
+**The dashboard is light.** Phase 9 made it the site's ink, down to the hex, so
+that site and dashboard read as one company. Phase 10 reversed that half of the
+decision on a different argument: this surface is a **workbench**. Someone opens
+it every morning and spends an hour reading tables and approving amounts. Dark
+builds hierarchy with weight, and that weight occupies exactly the space that
+makes long reading easy; light builds the same hierarchy with white and air.
+
+Five values now diverge from the site on purpose, and `npm run design:drift`
+prints all five on every run so nobody can claim they did not know:
+
+| Site | Dashboard |
+|---|---|
+| `--ink` `#101113` | `--surface-0` `#f5f5f7` |
+| `--silver` `#e7e7e3` | `--text-1` `#1d1d1f` |
+| `--green-soft` | `--accent` `#007aff` |
+| `--radius` `4px` | `10px` control · `16px` card |
+| green focus ring | blue focus ring |
+
+**What still crosses both surfaces:** the two self-hosted typefaces compared
+byte for byte, the `--ease-out` motion curve, and the rule that colour only ever
+carries meaning. The brand mark joined that list in Phase 11.
+
+**Contrast was computed, not eyeballed.** Every text token against all four
+surfaces, with the WCAG 2.1 formula — the table is in
+[design_system.md](../03_product/design_system.md) §2.3. `--text-1` on
+`--surface-1` measures 16.83:1. One cell lands under AA at 4.04 (`--text-3` on
+`--surface-3`) and is documented as a combination that must not occur, which is
+why `.tab-count` uses `--text-2`. The reference palette the phase started from
+does not itself pass — `#86868B` as muted text is 3.62:1, `#007AFF` as text is
+4.02:1 — so the system colours stay dots, fills and borders and darkened
+siblings carry the text.
+
+### The before-values, and the ones that are gone
+
+Honesty about measurement, because this entry is being written after the fact and
+the temptation is to fill the table in.
+
+- **Recoverable:** the state *before Phase 9*. `git show HEAD:…/styles.css` is
+  626 lines of the blue-black interface — two decorative blurred orbs, 12/16 px
+  radii, `rgba(255,255,255,·)` overlays, fonts from a third-party CDN.
+- **Not recoverable:** the state *after Phase 9 and before Phase 10*. That
+  intermediate — dark surfaces on the new five-file token layer — was never
+  committed. Phase 9 and Phase 10 both landed in the same uncommitted working
+  tree, so the diff that would isolate Phase 10's contribution does not exist.
+- **Therefore:** the per-value before/after table that Phase 9's entry has cannot
+  be reproduced for Phase 10, and **no number here is reconstructed from
+  memory.** What is measured is the current state: five stylesheets — `tokens.css`
+  286, `base.css` 188, `shell.css` 372, `components.css` 966, and `editor.css`
+  154 lines loaded lazily.
+
+That gap is itself the finding: **two phases of interface work exist only in a
+working tree.** Committing per workstream, which Phase 11 does, is the fix.
+
+## 2026-08-19 — The platform starts, even when the database needs a minute
+
+Four faults on one path, all found by trying to start the platform after an
+unclean shutdown.
+
+**`dev:start` waited for a port instead of an answer.** PostgreSQL binds its
+socket immediately and then refuses everything with `57P03` while it recovers —
+37 seconds on the development machine. Step 3 ran inside that window and fell
+over on a database that worked moments later. It now waits until the server
+accepts connections, on every path.
+
+**The failure surfaced as a stack trace.** `db/cli.ts` had no top-level catch, so
+Node printed `pg-protocol` internals over the start script. Database errors now
+come out as one sentence plus what to do about it.
+
+**Logging in during that window said "Er ging intern iets mis".** Connection- and
+availability-level database errors now map to **503 `database_unavailable`** with
+a readable message. Query errors and RLS refusals stay 500 on purpose — hiding a
+real bug behind "try again later" is worse.
+
+**`dev:stop` reported a failure that was not one:** with the bundled cluster
+already stopped it tried `docker compose down`, which fails whenever Docker
+Desktop leaves its command on the PATH without a running daemon. It now uses the
+same probe the start script has.
+
+## 2026-08-19 — Phase 9: one design system instead of two
+
+**The seam is gone.** The dashboard used to be blue-black, rounded, glassy and
+CDN-served while the website is graphite, square, flat and self-hosted. The
+dashboard now takes its material from the site — the ink family to the hex, the
+silver hairlines, Manrope and DM Sans, 4 px corners, no shadows, no glass — and
+its structure from the iPadOS pattern language: a sidebar that reads as chrome, a
+top bar that draws no line until something scrolls under it, a title that
+collapses into that bar, inset grouped lists and sheets. The split is recorded as
+[DEC-020](decisions.md#dec-020).
+
+**One vocabulary.** `styles.css` (703 lines, one file) became `tokens.css`,
+`base.css`, `shell.css`, `components.css` and a lazily loaded `editor.css`.
+Fifteen font sizes became seven; seventeen improvised white alphas became two
+line tokens and four surfaces; thirty-nine padding shorthands became a six-step
+grid; **96 inline `style={{}}` became one**, and that one is a computed
+percentage with its exception documented in the guard.
+
+**The screen that is the product was styled with class names that did not
+exist.** `views/Exceptions.tsx` used `btn-ghost`, `btn-primary`, `numeric`,
+`definitions`, `timeline` and `row gap`; none of the six was defined anywhere.
+The visible consequence was that the money column was **not right-aligned**. That
+screen is now the workbench: a list beside a detail, arrow-key navigation, and
+the decision controls pinned to the bottom of the pane so you never scroll to
+decide. *Goedkeuringen* uses the same template.
+
+**Accessibility.** Below 820 px the sidebar hid its labels with `display: none`,
+and because every icon is `aria-hidden`, all fourteen destinations lost their
+accessible name. The labels are clipped now, not removed. Measured after the
+change: every text token clears WCAG AA on all four surfaces (tightest 4.83:1),
+the focus ring measures `solid 2px rgb(127, 168, 148)` at 2 px offset on a
+keyboard-focused control, and the mobile menu traps focus, closes on Escape and
+returns focus to its trigger.
+
+**No more third parties.** The Google Fonts link is gone; Manrope and DM Sans are
+served from `apps/web/public/fonts/` with their licences beside them
+([DEC-021](decisions.md#dec-021), SRC-038 and SRC-039 in [sources.md](sources.md)).
+A CI step fails if an external host reappears in the built `index.html`.
+
+**Two new guards.** `npm run style:check` fails on any colour, size, padding or
+radius outside the token layer; `npm run design:drift` compares the twelve values
+that site and dashboard share and fails when they diverge. Both run in CI.
+
+Full report: [phase9_final_report.md](phase9_final_report.md). Reference:
+[design_system.md](../03_product/design_system.md).
+
+
+## 2026-08-19 — Phase 8, part 1: the platform starts without Docker, and a new tenant knows what to do
+
+**Startup.** `npm run dev:start` required a working container runtime for its
+database. On the machine this repository is developed on, that runtime has
+failed to start across three phases — so the platform could not be started for a
+reason that had nothing to do with the platform. It now falls back to a bundled
+PostgreSQL 18.4 (`embedded-postgres`, the same binaries the test setup already
+used), with the data in `.dev-database/`. Verified end to end on this machine:
+cluster created, migrations applied, RLS verified, deep health green.
+
+**A latent blocker this exposed.** `bootstrap` claimed in its own docblock to
+create the owner role and did not. Any fresh database — new volume, new cluster,
+new server — failed on `role "stroomlijn" does not exist`, with the only
+workaround living in the CI configuration. It now creates both roles, both
+`NOSUPERUSER NOBYPASSRLS`.
+
+**`npm run doctor`** — reports Node version, dependencies, `.env`, ports, the
+container runtime, the database, migrations and disk space, and changes nothing.
+Every failure names the cause and the command that fixes it.
+
+**CI: `schone-kloon`** clones into an empty directory, installs, starts with
+`--no-container`, requires every health component green and the dashboard
+served, then requires `dev:stop` to leave nothing listening.
+
+**First run.** A new tenant landed on four zeroed statistics with fourteen
+equal-weight menu entries and no indication of what to do first. The overview now
+shows an **Aan de slag** checklist built from the `nextSteps` the server already
+computed. It is derived, never dismissed, and only the first incomplete step
+carries a button.
+
+**Navigation** is grouped — *Dagelijks werk* · *Inrichten* · *Beheer*
+([DEC-019](decisions.md#dec-019)) — with two new icons so no two destinations
+look alike, and *Executies* labelled *Verwerkingen* in the interface. Routes are
+unchanged.
+
+**Corrections to things that were quietly wrong:**
+- The overview told a tenant with nothing connected that "2 van de 7 koppelingen"
+  were active. KVK and VIES are platform connectors that are always available;
+  the counter now counts only what the customer connects.
+- The empty approval queue said the platform "handles everything independently".
+  In an unconfigured environment nothing is handled, and DEC-018 says only an
+  exact match proceeds without a person.
+- `bootstrap` printed the application role's password even when it came from the
+  environment. It now prints it only when it generated it.
+
+**Accessibility.** There was no visible focus anywhere in the stylesheet, no
+`prefers-reduced-motion` handling, and `--faint` carried 11px text at roughly
+2.9:1. Measured in the running page afterwards: 5.79:1, and a keyboard `Tab`
+produces a 2px focus ring.
+
+**Resilience.** There was no error boundary; one render error blanked the page.
+There is one per screen now, inside the shell so the menu survives, and it tells
+a stale lazy-chunk apart from a real fault.
+
+**Not done, and stated plainly:** the fonts still load from a third-party CDN
+(self-hosting needs a deliberate download decision); nothing in Workstreams C and
+D was attempted — no Shopify decision, no live run, no deployment. See
+[phase8_final_report.md](phase8_final_report.md).
+
+---
 
 ## 2026-08-19 — De website: twee versies worden er één
 

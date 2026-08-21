@@ -1,0 +1,173 @@
+---
+title: Founder Checklist — everything no agent can do
+status: active
+owner: founder
+last_updated: 2026-08-20
+source_of_truth: true
+---
+
+# Founder Checklist
+
+Every open item in this repository that needs a signature, money, an external
+account or a conversation with another human. Nothing here can be written by an
+agent, and nothing below this line gets less true by shipping more code.
+
+**The ordering rule is not "most important first".** It is *cheapest thing that
+could invalidate everything after it*. That puts two phone-call-and-spreadsheet
+exercises above incorporation, hosting and the Shopify Partner account — because
+if items 1 and 2 come back negative, items 3 to 6 were money spent on the wrong
+product.
+
+> **[CON-02](../00_meta/contradictions.md#con-02) is the standing objection to
+> exactly this ordering, and it is OPEN.** It argues that gate G1 in
+> [master_roadmap.md](../11_roadmap/master_roadmap.md) puts incorporation and
+> hosting on the critical path of a spreadsheet exercise. This document takes the
+> other side by putting them lower — and that is a proposal, not a resolution.
+> **Do not treat this ordering as settling CON-02.** It is a founder decision and
+> it stays open until the founder closes it.
+
+---
+
+## The order
+
+| # | Action | Cost | Blocks | Register |
+|---|---|---|---|---|
+| **1** | **Run the ten G0 discovery interviews** | ~1 week, €0 | the entire roadmap | G0, ASM-001, [OQ-P0-002](../00_meta/open_questions.md) |
+| **2** | **Get one merchant's real export and run the offline match test** | 1–2 days, €0 | gate G2, the whole matching thesis | [OQ-P1-001](../00_meta/open_questions.md), [CON-01](../00_meta/contradictions.md#con-01) |
+| **3** | **Run the pricing test inside those same calls** | €0, same conversations | [DEC-013](../00_meta/decisions.md#dec-013) validation | [CON-04](../00_meta/contradictions.md), OQ-P0-003 |
+| **4** | **Answer the Shopify ↔ Mollie reference question on live data** | hours | the matching design | [CON-03](../00_meta/contradictions.md#con-03), [shopify.md](../05_integrations/shopify.md) |
+| **5** | **Trial ZioSync, xCore and Combidesk** | < €100 | HIGH-05, the differentiation claim | [OQ-P1-005](../00_meta/open_questions.md) |
+| **6** | **Register `app.stroomlijn.ai` DNS** | ~€10/yr | everything customer-facing | B1, F-10, runbook §1 |
+| **7** | **Choose hosting and data residency; sign the DPA; record the subprocessor** | €20–80/mo | deployment, GDPR Art. 30 | [DEC-010](../00_meta/decisions.md), OQ-P0-005 |
+| **8** | **Decide website hosting: same host, or a static host** | €0–20/mo | site deployment | E3, subprocessor register |
+| **9** | **Incorporate, or decide to trade as a sole trader** | €50–800 | DPA signing, the first pilot | [DEC-011](../00_meta/decisions.md), OQ-P0-006, B5, LOW-05 |
+| **10** | **Create the Shopify Partner account; decide [DEC-009](../00_meta/decisions.md)** | €0 | Shopify connector distribution | MED-07, B3 |
+
+---
+
+## Why in this order
+
+**1 and 2 come first because they can end the project.** Ten conversations and
+one spreadsheet answer whether the unmatched remainder is painful enough to pay
+for, and whether it can actually be matched. Both cost about a week and nothing
+in money. Every item below them costs money or a signature, and every one of them
+is wasted if 1 or 2 come back negative.
+
+There is a specific failure mode item 1 is aimed at: **if merchants hand the
+remainder to a bookkeeper and never see it, the buyer is the accountant and the
+entire go-to-market changes** — pricing, positioning, the onboarding flow, and
+[DEC-012](../00_meta/decisions.md), which is still OPEN.
+
+**3 rides along with 1** and costs nothing extra. Do not schedule it separately;
+the decision rules are already fixed in
+[pricing_strategy.md](../02_strategy/pricing_strategy.md) §7, so fix them before
+the first call and do not adjust them afterwards.
+
+**4 is engineering-blocking and cheap.** The connector is built so that reference
+extraction is a named, tested, swappable strategy rather than an assumption baked
+into the matcher — precisely because nobody knows the answer yet. That design
+survives any answer. What it cannot do is *be* the answer.
+
+**5 is under €100** and turns an inference into an observation. The claim that
+the incumbents fail at exception handling currently rests on reading their
+marketing pages.
+
+**6 through 10 are the money and signature items.** They unblock deployment and
+the first pilot, and none of them makes the product more likely to be wanted.
+
+---
+
+## What each item actually means
+
+### 1. Ten discovery interviews
+Ten Dutch Shopify merchants using Mollie and Exact Online. The success condition
+is fixed in advance: **≥ 5 of 10 recognise the unmatched remainder as an acute
+problem** (ASM-001). Fewer than that is a finding, not a reason to reword the
+question.
+
+### 2. The offline match test
+One merchant's Shopify order export plus their Mollie settlement export, matched
+by hand in a spreadsheet. Measure **both** numbers: the match rate, and the
+unmatched volume × time to clear it. The second number is the product — see
+[DEC-015](../00_meta/decisions.md#dec-015). Read
+[CON-01](../00_meta/contradictions.md#con-01) first: the ≥ 70 % threshold in gate
+G2 is contested by the assumption register, and running the test against a
+threshold that is wrong wastes the one export you managed to get.
+
+### 3. The pricing test
+Inside the same ten calls. The amounts are in
+[pricing_strategy.md](../02_strategy/pricing_strategy.md) and are deliberately not
+repeated here (`AGENTS.md` rule 3).
+
+### 4. The Shopify ↔ Mollie reference
+How do Shopify's own `transactions` reconcile against Mollie payments when Mollie
+is the gateway? Needs one live store, one live Mollie account, and one order
+followed end to end. Write the answer into
+[shopify.md](../05_integrations/shopify.md) §"Reference extraction" with the
+evidence — and if the answer is "none yet", write "none yet".
+
+### 5. Trial the incumbents
+ZioSync, xCore, Combidesk. Install each, feed it a messy month, and record what it
+does when something does not match. That is the whole differentiation argument in
+one afternoon.
+
+### 6. DNS
+`app.stroomlijn.ai` and `stroomlijn.ai` A/AAAA records. This is runbook step 1
+and it is also the first of the four steps in runbook §15 that turn on the
+portal link from the website. Nothing about the deployment works before it.
+
+### 7. Hosting and the DPA
+Pick a provider with an EU/NL region, sign their DPA, record them in the
+subprocessor register **before** any customer data exists. Note the
+sequencing: you cannot sign a DPA without item 9, so 7 and 9 land together in
+practice even though 7 is listed first — 7 is the choice, 9 is the signature.
+
+### 8. Website hosting
+Two options, written out with the trade-off in
+[implementation.md](implementation.md) and in `docker-compose.yml`:
+
+- **Same host, behind the existing Caddy** — one machine, one proxy, one
+  certificate authority, no new subprocessor. The configuration for this exists
+  in the repository as of 2026-08-20.
+- **A static host** (Netlify, Cloudflare Pages, S3+CDN) — genuinely cheaper and
+  faster, and it **adds a subprocessor**: a GDPR Article 30 entry and a line in
+  the subprocessor register, which visitors can read.
+
+This is not a technical decision, which is why it is here and not in a `DEC-`.
+
+### 9. Legal entity
+`B.V. i.o.` cannot sign a DPA. A pilot handling financial data without a valid
+processor agreement is a GDPR breach on day one. Decide deliberately: incorporate,
+or contract as a sole trader with the liability that implies. While you are at
+the KvK, settle the SBI code (LOW-05): 62020 is plausible for consultancy;
+62010/63111 may fit a SaaS product better.
+
+### 10. Shopify Partner account and DEC-009
+Free to create. The decision it unblocks — public app (Shopify review, App Store
+listing, ongoing compliance) versus custom app per merchant (no review, manual
+install, no distribution) — is [DEC-009](../00_meta/decisions.md), still OPEN.
+**The connector is already built for the custom-app path** and says so in its own
+code and in [shopify.md](../05_integrations/shopify.md); only the OAuth
+installation flow differs, so deciding late costs little.
+
+---
+
+## What is NOT on this list, and why
+
+- **Anything an agent can do.** If it can be written, tested and committed, it is
+  not a founder item and it does not belong here.
+- **Marketing, content, outbound.** Not blocked by anything, and not urgent
+  before item 1 says there is a buyer.
+- **More connectors, the editor, Peppol, SSO, i18n, analytics.** `AGENTS.md`
+  §SCOPE DISCIPLINE: not without a named paying customer asking.
+
+---
+
+## The state this list is written against
+
+> Stroomlijn has **zero customers**, **zero revenue**, **no legal entity** and
+> **nothing deployed**. It has **never processed a real transaction**. **None** of
+> the ten G0 discovery interviews has taken place.
+
+Ten items. Two of them cost under €100 and about a week together, and they are
+the two that could stop everything else from being worth doing.

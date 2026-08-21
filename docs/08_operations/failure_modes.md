@@ -2,7 +2,7 @@
 title: Failure Modes of the Reconciliation Chain
 status: active
 owner: engineering
-last_updated: 2026-08-18
+last_updated: 2026-08-20
 ---
 
 # Failure Modes of the Reconciliation Chain
@@ -157,6 +157,77 @@ real settlement arrives.
 
 This is not a gap that more testing closes. It closes with one supervised run;
 see [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md).
+
+---
+
+## 9. Shopify: een bulk-operatie die nooit klaar komt
+
+**Nieuw 2026-08-20 met de Shopify-connector.** Een backfill loopt via een bulk
+operation: je dient hem in, Shopify voert hem asynchroon uit, en je pollt tot hij
+klaar is. Er is geen tijdslimiet aan hun kant en geen belofte over hoe lang het
+duurt.
+
+**Wat er kan gebeuren.** Status blijft `RUNNING` en beweegt niet, of komt terug
+als `FAILED`/`EXPIRED` met een `errorCode`. En zolang er één loopt, weigert
+Shopify een tweede — dus een vastgelopen operatie blokkeert elke volgende
+backfill voor die winkel.
+
+**Hoe je het ziet.** `pollBulkOperation()` geeft `status`, `objectCount` en
+`errorCode`. Beweegt `objectCount` niet over meerdere pollrondes, dan gebeurt er
+niets meer.
+
+**Wat je doet.** Annuleer de operatie aan Shopify's kant en dien hem opnieuw in
+over een kleiner tijdvak. `startBulkOrders` neemt een `updatedAtMin`; een
+backfill in maandstukken duurt langer maar strandt niet in zijn geheel.
+
+**Wat er níet gebeurt:** de dagelijkse sync loopt gewoon door. Die gebruikt de
+gepagineerde weg en deelt alleen het kostenbudget, niet de bulk-slot.
+
+---
+
+## 10. Shopify: het kostenbudget raakt op midden in een backfill
+
+Shopify rekent per veld en niet per verzoek, en het budget is gedeeld tussen
+alles wat deze app voor deze winkel doet — de sync, een webhookverwerking, en een
+handmatige actie tegelijk.
+
+**Wat er kan gebeuren.** `ShopifyCostThrottle` houdt een reserve van 50 punten
+aan juist om dit te voorkomen. Raakt het budget tóch op, dan komt er een
+`THROTTLED`-fout terug — **met HTTP 200**, want dit is GraphQL — en die wordt
+vertaald naar een `rate_limit`-fout die herhaalbaar is.
+
+**Wat je doet.** Niets, in eerste instantie: de throttle rekent zelf uit hoe lang
+hij moet wachten en doet dat. Zie je het herhaaldelijk, dan draait er iets
+buiten de throttle om, of staat de reserve te laag voor een winkel die zelf ook
+apps draait.
+
+**Wat je niet doet:** een vaste vertraging inbouwen. Het budget herstelt met
+`restoreRate` punten per seconde en dat getal verschilt per Shopify-abonnement;
+een constante is per definitie voor de helft van de klanten fout.
+
+---
+
+## 11. Shopify: een webhook komt binnen vóórdat het token is opgeslagen
+
+**De onvermijdelijke race bij installatie.** Shopify registreert webhooks bij de
+app en niet bij een sessie, dus een `orders/create` kan aankomen in het venster
+tussen "de klant heeft de app geïnstalleerd" en "wij hebben het token in de kluis
+gezet".
+
+**Wat er gebeurt.** De HMAC-verificatie slaagt — die gebruikt het app-geheim en
+niet het token — dus de webhook wordt correct als echt herkend, ruw opgeslagen en
+in de wachtrij gezet. Pas bij het verwerken blijkt er geen koppeling te zijn.
+
+**Waarom dat goed is.** De volgorde uit de ingress is precies hierop gebouwd:
+verifiëren → ruw opslaan → dedupliceren → in de wachtrij → 200 → verwerken. Het
+feit is dan al veilig, en de verwerking mag mislukken en opnieuw. Zou de
+verwerking vóór de 200 zitten, dan zou Shopify blijven herhalen op iets wat pas
+over tien seconden kan lukken.
+
+**Wat je doet.** Niets. De job faalt, wordt opnieuw geprobeerd met backoff, en
+slaagt zodra het token er is. Blijft hij falen tot dead-letter, dan is de
+installatie zelf misgegaan — en dan is de webhook het symptoom en niet het
+probleem.
 
 ---
 

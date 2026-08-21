@@ -2,7 +2,7 @@
 title: Open Questions
 status: active
 owner: founder
-last_updated: 2026-08-11
+last_updated: 2026-08-20
 source_of_truth: true
 ---
 
@@ -32,10 +32,29 @@ question without an action is a musing and does not belong here.
 - **Action:** bottom-up estimate — NL Shopify stores (BuiltWith / Shopify store data), × plausible Mollie share, × plausible Exact share, sanity-checked with an e-commerce accountant. Publish the method, not just the number.
 - **Owner:** founder · **By:** before any funding conversation
 
-### OQ-P0-003 — Will anyone pay €750/month for this?
+### OQ-P0-003 — Will anyone pay the [DEC-013](decisions.md#dec-013) price for exception resolution?
+- ~~*Will anyone pay €750/month for this?*~~ — **restated 2026-08-20.** The
+  original wording is kept, struck through, because the history of what was asked
+  matters: this question was priced against [DEC-002](decisions.md), which was
+  retired on 2026-08-12. For eight days the most important open question in the
+  business was stated against a number nobody was selling, in a document carrying
+  `source_of_truth: true`.
 - **Why it blocks:** zero customers. Everything else is theory.
-- **Action:** 10 discovery interviews → 5 paid pilot offers. Success ≥3 paid pilots; failure ≤1 → revisit price or problem (ASM-002).
-- **Owner:** founder · **By:** before building the Shopify connector
+- **What is actually being asked now:** whether a merchant pays the current
+  hypothesis at all, and — the sharper half — whether they pay for *exception
+  resolution* ([DEC-015](decisions.md#dec-015)) rather than for a sync. The
+  amounts live in [pricing_strategy.md](../02_strategy/pricing_strategy.md) and
+  are deliberately not repeated here (AGENTS.md rule 3).
+- **Action:** 10 discovery interviews → 5 paid pilot offers, with the pricing test
+  from [pricing_strategy.md](../02_strategy/pricing_strategy.md) §7 run inside the
+  same calls and its decision rules fixed in advance. Success ≥3 paid pilots;
+  failure ≤1 → revisit price or problem (ASM-002). CON-04 in
+  [contradictions.md](contradictions.md) is the objection to running the pricing
+  test that way and is still OPEN.
+- **Owner:** founder · **By:** before building the Shopify connector — a deadline
+  that has now passed, since Workstream F built it first. Recorded rather than
+  quietly moved: see [CON-02](contradictions.md), which is the standing objection
+  to exactly this ordering.
 
 ### OQ-P0-004 — Public Shopify app or custom app per merchant?
 - **Why it blocks:** determines OAuth flow, review burden, timeline and distribution. Public apps must use GraphQL and pass Shopify review (SRC-003, SRC-004).

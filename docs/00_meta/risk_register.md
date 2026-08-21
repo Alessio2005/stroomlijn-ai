@@ -2,7 +2,7 @@
 title: Risk Register
 status: active
 owner: founder
-last_updated: 2026-08-12
+last_updated: 2026-08-20
 source_of_truth: true
 confidence: MEDIUM
 review_date: 2026-09-12
@@ -55,7 +55,12 @@ mood.
   to match.
 - **Owner:** founder · **Status:** OPEN
 
-### MKT-02 — Nobody pays €750/month {#mkt-02}
+### MKT-02 — Nobody pays the price we are asking {#mkt-02}
+
+> *Heette tot 2026-08-20 "Nobody pays €750/month".* Dat bedrag is
+> [DEC-002](decisions.md) en die is op 2026-08-12 teruggetrokken; de hypothese
+> staat in [pricing_strategy.md](../02_strategy/pricing_strategy.md). Het risico
+> zelf verandert niet — alleen het getal waar het over gaat.
 
 - **Probability:** MEDIUM · **Impact:** CRITICAL
 - **Evidence:** zero customers, zero discovery interviews recorded (ASM-002,
@@ -95,9 +100,16 @@ mood.
 - **Mitigation:** answer OQ-P0-SHOPIFY-MOLLIE-REFERENCE empirically before any
   matching code. Design the matching hierarchy with tier 1 treated as
   *optional*, so the engine degrades rather than breaks.
+- **Wat er op 2026-08-20 van die mitigatie is gedaan:** de tweede helft wél, de
+  eerste niet. De matching-hiërarchie behandelt de deterministische verwijzing
+  als optioneel en de connector levert **alle** kandidaten benoemd en
+  ongeïnterpreteerd (`orderReferenceCandidates`), zodat het antwoord straks één
+  functie is en geen herbouw. Maar de connector is gebouwd *vóórdat* de vraag
+  empirisch beantwoord was, en dat is precies wat hier stond dat niet moest.
+  Zie [shopify.md](../05_integrations/shopify.md) §"Reference extraction".
 - **Trigger:** result is UNRELIABLE → re-derive the matching hierarchy and
   re-run the G2 band estimate before committing to the wedge.
-- **Owner:** engineering · **Status:** OPEN
+- **Owner:** engineering · **Status:** **OPEN en BLOKKEREND.** Founder-checklistpunt 4.
 
 ### PRD-02 — Match rate lands in the 70–90% band {#prd-02}
 
@@ -154,6 +166,21 @@ mood.
 
 ### TEC-03 — The reconciliation core does not exist and is a substantial new subsystem {#tec-03}
 
+> **Gebouwd, en de trigger is overtreden. Gestatust 2026-08-20.**
+>
+> Alles wat hieronder als ontbrekend staat, bestaat: het canonieke model, de
+> matching-engine, de uitzonderingentaxonomie, de policy-engine, financiële
+> goedkeuring met hervalidatie, de gouden suite — en sinds 2026-08-20 de
+> Shopify-connector.
+>
+> **De trigger van dit risico luidt: "elke verleiding om de Shopify-connector te
+> beginnen vóórdat G0 slaagt → weiger. Dit is de duurste beschikbare fout."**
+> G0 staat op nul van de tien gesprekken. De connector is er toch gekomen, op
+> opdracht van de eigenaar in fase 11. Dat is geen reden om deze regel te
+> herschrijven — het is precies de reden om hem te laten staan, want het risico
+> dat hij beschrijft is nu gelopen en niet weggenomen. Zie
+> [CON-02](contradictions.md#con-02) en founder-checklistpunt 1.
+
 - **Probability:** HIGH (it is a fact, not a risk of one) · **Impact:** HIGH
 - **Evidence:** CRIT-01 in [audit.md](audit.md#crit-01) — no Shopify connector,
   no canonical transaction model, no matching engine, no exception taxonomy, no
@@ -163,7 +190,8 @@ mood.
   on top, and only after G0 and G2.
 - **Trigger:** any temptation to start the Shopify connector before G0 passes →
   refuse. This is the single most expensive available mistake.
-- **Owner:** engineering · **Status:** OPEN
+- **Owner:** engineering · **Status:** **PARTLY CLOSED 2026-08-20** — de code bestaat, de
+  volgorde-overtreding staat. Wat resteert is een echte run met echte gegevens.
 
 ---
 
@@ -200,6 +228,10 @@ mood.
 ## Legal
 
 ### LEG-01 — n8n licence exposure the moment a customer is invoiced {#leg-01}
+
+> **RESOLVED 2026-08-18.** De motor is verwijderd in plaats van gelicentieerd.
+> Zie [DEC-008](decisions.md#dec-008) en [CON-07](contradictions.md#con-07).
+> Gestatust op 2026-08-20; hij stond twee dagen open nadat hij dicht was.
 
 - **Probability:** MEDIUM · **Impact:** HIGH
 - **Evidence:** [RF-04](research_plan.md#rf-04) /
