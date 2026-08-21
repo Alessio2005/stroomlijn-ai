@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowUpRight, Close, Mark, Menu } from "@/components/Icons";
+import { HAS_PORTAL, PORTAL } from "@/portal";
 import { CONTACT_EMAIL } from "@/routes";
 
 const navItems = [
@@ -94,6 +95,17 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="header-actions">
+          {/*
+            Alleen zichtbaar als er een portaal is om heen te gaan; zie
+            portal.ts voor waarom dat een voorwaarde is en geen detail (W-05).
+            Bewust een gewone <a> en geen wouter-<Link>: dit verlaat de site en
+            is dus navigatie, geen route.
+          */}
+          {HAS_PORTAL && (
+            <a className="header-login" href={PORTAL.inloggen}>
+              Inloggen
+            </a>
+          )}
           <Link className="header-cta" href="/contact">
             Plan een gesprek <ArrowUpRight />
           </Link>
@@ -129,6 +141,7 @@ export function SiteHeader() {
             <div className="mobile-nav-utility">
               <Link href="/over-ons">Over ons</Link>
               <Link href="/contact">Plan een gesprek</Link>
+              {HAS_PORTAL && <a href={PORTAL.inloggen}>Inloggen</a>}
             </div>
           </div>
         </div>
@@ -155,6 +168,7 @@ export function SiteFooter() {
           <Link href="/uitzonderingen">Uitzonderingen</Link>
           <Link href="/integraties">Integraties</Link>
           <Link href="/prijzen">Prijzen</Link>
+          {HAS_PORTAL && <a href={PORTAL.inloggen}>Inloggen op het portaal</a>}
         </div>
         <div>
           <h2>Bedrijf</h2>

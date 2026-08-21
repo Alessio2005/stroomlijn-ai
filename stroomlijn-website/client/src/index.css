@@ -365,6 +365,26 @@ h3 {
   gap: 16px;
 }
 
+/*
+ * Inloggen staat naast de call-to-action, niet erin.
+ *
+ * Wie al klant is hoeft geen gesprek te plannen, en wie dat nog niet is moet
+ * niet twee even zware knoppen zien. Vandaar een stille tekstlink tegen de
+ * gevulde knop aan: dezelfde typografie als de navigatie, zodat hij bij de
+ * header hoort en niet bij het aanbod. Verschijnt alleen als er een portaal is
+ * (zie client/src/portal.ts).
+ */
+.header-login {
+  font: 600 12px "Manrope", sans-serif;
+  color: #b7b9b5;
+  padding: 4px 0;
+  transition: color 0.18s;
+}
+
+.header-login:hover {
+  color: var(--silver);
+}
+
 .header-cta,
 .button {
   display: inline-flex;
@@ -2354,6 +2374,7 @@ h3 {
 
 @media (max-width: 980px) {
   .desktop-nav,
+  .header-actions .header-login,
   .header-actions .header-cta {
     display: none;
   }

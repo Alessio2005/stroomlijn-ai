@@ -65,6 +65,12 @@ export const ROUTES: RouteDef[] = [
       "Vertel welke kanalen, betaalproviders en boekhouding je gebruikt. Eén gesprek van een half uur, geen verkooptraject.",
   },
   {
+    path: "/app",
+    title: "Stroomlijn op uw beginscherm",
+    description:
+      "Het portaal als applicatie op Windows, macOS, iOS en Android. Wat installeren oplevert, wat het niet doet, en drie stappen per systeem.",
+  },
+  {
     path: "/privacy",
     title: "Privacyverklaring — Stroomlijn",
     description:
