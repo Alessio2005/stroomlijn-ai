@@ -92,7 +92,10 @@ suite('Facturatie', () => {
       expect(billingEnabled).toBe(true);
       expect(plans.map((plan) => plan.code)).toEqual(['starter', 'groei', 'schaal']);
       // Centen in de database, euro's naar buiten — nooit floats in de opslag.
-      expect(plans[0]?.monthlyPriceEur).toBe(750);
+      // Het bedrag komt uit 012_pricing_dec013.sql en hoort gelijk te zijn aan
+      // wat /prijzen op de site noemt; liepen die uit elkaar, dan zag een klant
+      // hier een ander bedrag dan waarop hij binnenkwam.
+      expect(plans[0]?.monthlyPriceEur).toBe(99);
       expect(plans[1]?.includedExecutions).toBe(10_000);
     });
   });
@@ -210,7 +213,10 @@ suite('Facturatie', () => {
       expect(body.subscription.planCode).toBe('starter');
       expect(body.usage.overageExecutions).toBe(300);
       expect(body.usage.estimatedOverageEur).toBe(15);
-      expect(body.usage.estimatedTotalEur).toBe(765);
+      // 99 abonnement + 15 meerkosten. Dat die 15 nu 15% van de maand is en
+      // vóór DEC-013 2%, is geen rekenfout maar het openstaande punt bij
+      // DEC-013: het tarief per uitvoering is nooit opnieuw vastgesteld.
+      expect(body.usage.estimatedTotalEur).toBe(114);
     });
 
     it('toont het verbruik van een andere omgeving niet', async () => {

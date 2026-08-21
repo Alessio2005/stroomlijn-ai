@@ -396,7 +396,7 @@ export function normalizeSettlement(bundle: SettlementBundle): {
   }
 
   return {
-    batch: { payouts: [payout], payments, refunds, openItems: [] },
+    batch: { orders: [], payouts: [payout], payments, refunds, openItems: [] },
     rejected,
   };
 }
@@ -497,7 +497,7 @@ export class MollieAdapter implements FinancialConnector {
     }
 
     return {
-      batch: { payouts, payments, refunds, openItems: [] },
+      batch: { orders: [], payouts, payments, refunds, openItems: [] },
       rejected,
       nextCursor: cursor,
       pagesFetched,

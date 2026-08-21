@@ -478,4 +478,47 @@ describe.skipIf(!DATABASE_AVAILABLE)('Authenticatie en sessiebeheer', () => {
       expect(body.tenant?.id).not.toBe(other.id);
     });
   });
+
+  /**
+   * Een origin buiten de allowlist wordt geweigerd — met een leesbare 403.
+   *
+   * Aanleiding, gemeten op 2026-08-20 tijdens de browserdoorloop van fase 11:
+   * een inlogpoging vanaf een origin die niet in `STROOMLIJN_CORS_ORIGINS`
+   * stond, leverde **500 "Er ging intern iets mis"** op. De weigering zelf was
+   * juist — de beveiliging was nooit in het geding — maar de melding wees
+   * nergens heen. Wie na een deploy de verkeerde origin heeft ingesteld, zoekt
+   * dan in de verkeerde hoek: dit lijkt een storing en het is configuratie.
+   *
+   * De test toetst allebei de kanten, want alleen de foutkant zou ook groen zijn
+   * als CORS per ongeluk helemaal uitstond.
+   */
+  describe('CORS', () => {
+    it('laat een origin van de allowlist door', async () => {
+      const response = await context.app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { origin: 'https://app.stroomlijn.test' },
+        payload: { email: tenant.email, password: tenant.password },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['access-control-allow-origin']).toBe('https://app.stroomlijn.test');
+    });
+
+    it('weigert een onbekende origin met 403 en zegt waar het aan ligt', async () => {
+      const response = await context.app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { origin: 'https://kwaadaardig.example' },
+        payload: { email: tenant.email, password: tenant.password },
+      });
+
+      expect(response.statusCode).toBe(403);
+      const body = JSON.parse(response.body) as { error: { code: string; message: string } };
+      expect(body.error.code).toBe('forbidden');
+      // De melding moet naar de oorzaak wijzen, niet naar "er ging iets mis".
+      expect(body.error.message).toContain('STROOMLIJN_CORS_ORIGINS');
+      // En hij mag de origin niet alsnog toestaan.
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
 });

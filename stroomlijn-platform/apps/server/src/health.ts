@@ -157,6 +157,45 @@ export function describeQueue(depth: QueueDepth): { ok: boolean; detail: string 
   };
 }
 
+/**
+ * Een storing in één zin, met de oorzaak en wat eraan te doen is.
+ *
+ * Hier stond `(error as Error).message`, en dat leverde op het systeemstatus-
+ * scherm letterlijk "connect ECONNREFUSED 127.0.0.1:5433" op. Voor wie de
+ * codebase kent is dat genoeg; voor de ondernemer die om half zes kijkt of zijn
+ * boekhouding bijgewerkt is, staat er een foutcode zonder handeling. De
+ * financiële uitzonderingen in dit systeem noemen probleem, oorzaak, actie en
+ * gevolg — een storingsmelding hoort dat net zo goed te doen.
+ *
+ * De technische tekst blijft er achter staan. Die is nodig zodra iemand hem
+ * moet doorgeven, en weglaten zou de melding onbruikbaar maken voor degene die
+ * hem uiteindelijk oplost.
+ */
+export function explainFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = (error as { code?: string } | null)?.code ?? '';
+
+  if (message.includes('ECONNREFUSED')) {
+    return `De database antwoordt niet — er luistert niets op dat adres. Start hem met \`npm run dev:start\`, of controleer STROOMLIJN_DATABASE_URL. (${message})`;
+  }
+  if (code === '28P01' || /password authentication failed/i.test(message)) {
+    return `De database weigert het wachtwoord. Dit gebeurt als de database opnieuw is aangemaakt terwijl .env het oude wachtwoord houdt. Controleer STROOMLIJN_DATABASE_URL. (${message})`;
+  }
+  if (code === '3D000' || /database .* does not exist/i.test(message)) {
+    return `De database bestaat nog niet. \`npm run db:prepare\` maakt hem aan en draait de migraties. (${message})`;
+  }
+  if (code === '42P01' || /relation .* does not exist/i.test(message)) {
+    return `Een tabel ontbreekt — de migraties zijn niet (volledig) toegepast. Draai \`npm run migrate\`. (${message})`;
+  }
+  if (code === '53300' || /too many clients/i.test(message)) {
+    return `De database accepteert geen verbindingen meer. Verlaag STROOMLIJN_DB_POOL_SIZE of verhoog max_connections. (${message})`;
+  }
+  if (message.includes('ETIMEDOUT') || message.includes('ENOTFOUND')) {
+    return `De database is niet te bereiken over het netwerk. Controleer host, poort en firewall. (${message})`;
+  }
+  return message;
+}
+
 export async function collectHealth(services: Services): Promise<HealthReport> {
   const { config, database, worker, syncScheduler } = services;
 
@@ -165,7 +204,7 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
       await database.withSystem((tx) => tx.query('SELECT 1'));
       return { ok: true, detail: 'verbinding in orde' };
     } catch (error) {
-      return { ok: false, detail: (error as Error).message };
+      return { ok: false, detail: explainFailure(error) };
     }
   });
 
@@ -174,7 +213,7 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
       await database.assertRowLevelSecurity();
       return { ok: true, detail: 'row level security actief op de applicatierol' };
     } catch (error) {
-      return { ok: false, detail: (error as Error).message };
+      return { ok: false, detail: explainFailure(error) };
     }
   });
 
@@ -199,7 +238,7 @@ export async function collectHealth(services: Services): Promise<HealthReport> {
       const depth = await measureQueue(services);
       return { ...describeQueue(depth), depth };
     } catch (error) {
-      return { ok: false, detail: (error as Error).message, depth: null as QueueDepth | null };
+      return { ok: false, detail: explainFailure(error), depth: null as QueueDepth | null };
     }
   });
 

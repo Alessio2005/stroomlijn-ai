@@ -230,7 +230,7 @@ export class ExactAdapter implements WritingConnector {
     }
 
     return {
-      batch: { payouts: [], payments: [], refunds: [], openItems },
+      batch: { orders: [], payouts: [], payments: [], refunds: [], openItems },
       rejected,
       nextCursor: null,
       pagesFetched: maxPages,

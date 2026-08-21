@@ -11,7 +11,7 @@ import {
   type SyncCounters,
   type SyncTrigger,
 } from '../repositories/integration.js';
-import { upsertOpenItem, upsertPayment, upsertPayout, upsertRefund } from '../repositories/finance.js';
+import { upsertOpenItem, upsertOrder, upsertPayment, upsertPayout, upsertRefund } from '../repositories/finance.js';
 import type { CanonicalBatch, FinancialConnector, RejectedRecord } from './ports.js';
 
 /**
@@ -89,6 +89,9 @@ async function persistBatch(
     else duplicate += 1;
   };
 
+  // Orders eerst: een betaling of creditering die naar een order verwijst,
+  // hoort die order al te kunnen vinden binnen dezelfde transactie.
+  for (const order of batch.orders) count(await upsertOrder(tx, tenantId, order));
   for (const payout of batch.payouts) count(await upsertPayout(tx, tenantId, payout));
   for (const payment of batch.payments) count(await upsertPayment(tx, tenantId, payment));
   for (const refund of batch.refunds) count(await upsertRefund(tx, tenantId, refund));

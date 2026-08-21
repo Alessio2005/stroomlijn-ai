@@ -76,11 +76,61 @@ async function bootstrap(options: { withHints?: boolean } = {}): Promise<void> {
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
   try {
+    /*
+     * De eigenaarsrol.
+     *
+     * Deze functie beloofde hem in zijn eigen toelichting al aan te maken, en
+     * deed dat niet. Het gevolg was dat een verse database — of dat nu een
+     * lege Docker-volume, een meegeleverd cluster of een nieuwe server was —
+     * strandde op `role "stroomlijn" does not exist`, met als enige uitweg een
+     * psql-commando dat alleen in de CI-configuratie stond. De testopstelling
+     * loste het apart op, CI loste het apart op, en wie het lokaal probeerde
+     * kwam er niet uit.
+     *
+     * Hij wordt hier aangemaakt en nergens anders. Bewust NOSUPERUSER en
+     * NOBYPASSRLS: de eigenaar hoeft RLS niet te omzeilen om zijn werk te doen —
+     * hij bezit de tabellen, dus policies gelden voor hem toch al niet. Wat hij
+     * níét mag, is dat recht óók nog formeel hebben, want dan is de enige
+     * overgebleven controle op een verkeerd geconfigureerde applicatierol
+     * (`assertRowLevelSecurity()`) niet meer betekenisvol.
+     */
+    const ownerPassword =
+      process.env['STROOMLIJN_DB_OWNER_PASSWORD'] ?? passwordFromUrl(process.env['STROOMLIJN_DATABASE_URL']);
+    const existingOwner = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [ownerRole]);
+    if (existingOwner.rowCount === 0) {
+      if (ownerPassword === undefined) {
+        fail(
+          `Rol ${ownerRole} bestaat niet en er is geen wachtwoord om hem mee aan te maken.\n` +
+            `  Oorzaak:     STROOMLIJN_DB_OWNER_PASSWORD ontbreekt en STROOMLIJN_DATABASE_URL bevat geen wachtwoord.\n` +
+            `  Oplossing:   zet STROOMLIJN_DATABASE_URL met wachtwoord in apps/server/.env en draai opnieuw.\n` +
+            `  Gevolg:      zonder eigenaarsrol kan de database niet aangemaakt worden.`,
+        );
+      }
+      await admin.query(
+        `CREATE ROLE ${ownerRole} LOGIN PASSWORD ${literal(ownerPassword)} NOSUPERUSER NOBYPASSRLS NOCREATEROLE`,
+      );
+      out(`✓ eigenaarsrol ${ownerRole} aangemaakt`);
+    } else {
+      out(`• eigenaarsrol ${ownerRole} bestaat al`);
+    }
+
     const existingRole = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
     if (existingRole.rowCount === 0) {
       await admin.query(`CREATE ROLE ${appRole} LOGIN PASSWORD ${literal(appPassword)} NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`);
       out(`✓ applicatierol ${appRole} aangemaakt`);
-      out(`  wachtwoord: ${appPassword}`);
+      /*
+       * Het wachtwoord alleen tonen als het hier bedacht is.
+       *
+       * Kwam het uit de omgeving, dan weet de aanroeper het al en is afdrukken
+       * puur verlies: het staat daarna in de terminalgeschiedenis, in het
+       * logbestand van het opstartscript en in de uitvoer van elke CI-run die
+       * dit commando draait. AGENTS.md verbiedt het loggen van een wachtwoord;
+       * de uitzondering is een waarde die anders onherhaalbaar verloren gaat.
+       */
+      if (process.env['STROOMLIJN_DB_APP_PASSWORD'] === undefined) {
+        out(`  wachtwoord: ${appPassword}`);
+        out('  zet dit in STROOMLIJN_DB_APP_PASSWORD — het is hierna niet meer op te vragen');
+      }
     } else {
       if (process.env['STROOMLIJN_DB_APP_PASSWORD'] !== undefined) {
         await admin.query(`ALTER ROLE ${appRole} PASSWORD ${literal(appPassword)}`);
@@ -130,6 +180,22 @@ async function bootstrap(options: { withHints?: boolean } = {}): Promise<void> {
 /** PostgreSQL-stringliteral; alleen voor waarden die niet als parameter kunnen. */
 function literal(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
+}
+
+/**
+ * Het wachtwoord uit een verbindings-URL, als er een in staat.
+ *
+ * Zo hoeft niemand hetzelfde wachtwoord op twee plekken te zetten: de URL die
+ * de applicatie tóch al gebruikt, is de bron.
+ */
+function passwordFromUrl(url: string | undefined): string | undefined {
+  if (url === undefined || url.trim() === '') return undefined;
+  try {
+    const password = new URL(url).password;
+    return password === '' ? undefined : decodeURIComponent(password);
+  } catch {
+    return undefined;
+  }
 }
 
 async function migrate(): Promise<void> {
@@ -211,23 +277,79 @@ async function prepare(): Promise<void> {
   await checkRls();
 }
 
+/**
+ * Wat PostgreSQL zei, in één zin.
+ *
+ * Zonder deze vertaling belandde een databasefout hier als onafgehandelde
+ * afwijzing, en dumpte Node veertien regels stacktrace uit `pg-protocol` over
+ * het opstartscript heen. Dat is precies wat `AGENTS.md` verbiedt: een
+ * startfout hoort een zin te zijn waar iemand iets mee kan, en niet het
+ * binnenwerk van een pakket dat hij niet heeft geschreven.
+ *
+ * Alleen codes die hier daadwerkelijk zijn voorgekomen of die logisch volgen
+ * uit de vier dingen die dit commando doet — verbinden, aanmaken, migreren,
+ * controleren. Voor de rest blijft de oorspronkelijke melding staan.
+ */
+function verklaar(error: unknown): { melding: string; oplossing: string } | null {
+  const code = (error as { code?: string } | null)?.code ?? '';
+  switch (code) {
+    case '57P03':
+      return {
+        melding: 'De database luistert wel, maar is nog bezig met opstarten.',
+        oplossing:
+          'Dit lost zichzelf op: PostgreSQL herstelt van een vorige sessie. Wacht tot ' +
+          '.dev-database/postgres.log "ready to accept connections" meldt en start opnieuw.',
+      };
+    case '57P02':
+      return {
+        melding: 'De database is tijdens deze opdracht afgesloten.',
+        oplossing: 'Kijk in .dev-database/postgres.log waarom, en start het platform opnieuw.',
+      };
+    case '28P01':
+    case '28000':
+      return {
+        melding: 'De database weigert de opgegeven gegevens.',
+        oplossing:
+          'Het wachtwoord in apps/server/.env past niet bij deze database. Zet het juiste ' +
+          'wachtwoord, of verwijder .dev-database/ voor een verse database.',
+      };
+    case 'ECONNREFUSED':
+      return {
+        melding: 'Er luistert niets op het adres van de database.',
+        oplossing: 'Start het platform met `npm run dev:start`, dat zet de database zelf klaar.',
+      };
+    default:
+      return null;
+  }
+}
+
 const command = process.argv[2];
-switch (command) {
-  case 'bootstrap':
-    await bootstrap();
-    break;
-  case 'migrate':
-    await migrate();
-    break;
-  case 'check-rls':
-    await checkRls();
-    break;
-  case 'prepare':
-    await prepare();
-    break;
-  case 'seed-tenant':
-    await seedTenant();
-    break;
-  default:
-    fail('Onbekend commando. Gebruik: bootstrap | migrate | check-rls | prepare | seed-tenant');
+try {
+  switch (command) {
+    case 'bootstrap':
+      await bootstrap();
+      break;
+    case 'migrate':
+      await migrate();
+      break;
+    case 'check-rls':
+      await checkRls();
+      break;
+    case 'prepare':
+      await prepare();
+      break;
+    case 'seed-tenant':
+      await seedTenant();
+      break;
+    default:
+      fail('Onbekend commando. Gebruik: bootstrap | migrate | check-rls | prepare | seed-tenant');
+  }
+} catch (error) {
+  const uitleg = verklaar(error);
+  if (uitleg === null) {
+    fail(error instanceof Error ? error.message : String(error));
+  } else {
+    process.stderr.write(`${uitleg.melding}\n${uitleg.oplossing}\n`);
+    process.exit(1);
+  }
 }

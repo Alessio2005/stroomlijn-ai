@@ -221,6 +221,161 @@ export async function findPaymentByExternalId(
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Orders                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * De verkoopkant.
+ *
+ * `canonical_orders` bestaat sinds migratie 006 en had tot 2026-08-20 geen
+ * schrijfweg: er was geen kanaal dat orders leverde. Met de Shopify-connector is
+ * die er wel, en dit is de enige plek waar een order een rij wordt.
+ *
+ * Let op wat er **niet** in dit type staat: geen `shopifyOrderId`, geen
+ * `shopName`, geen enkel veld dat naar één leverancier ruikt. Er is een
+ * `channel` en een `externalId`, en die laatste is betekenisloos voor de
+ * matchingregels. Dat is DEC-014 en het is de reden dat Amazon en bol.com straks
+ * een connector zijn en geen verbouwing.
+ */
+export interface OrderLineInput {
+  readonly lineReference: string;
+  readonly description: string;
+  readonly quantity: number;
+  readonly unitPriceExclVat: Money;
+  readonly vatAmount: Money;
+  /** Hele procenten: 21, 9 of 0. Nooit 0.21 — AGENTS.md-regel 4. */
+  readonly vatRatePercent: number;
+  readonly totalInclVat: Money;
+}
+
+export interface OrderInput {
+  readonly channel: string;
+  readonly externalId: string;
+  readonly reference: string;
+  readonly placedAt: Date;
+  readonly status: string;
+  readonly totalExclVat: Money;
+  readonly totalVat: Money;
+  readonly totalInclVat: Money;
+  readonly vatCountry: string | null;
+  readonly customerReference: string | null;
+  readonly lines: readonly OrderLineInput[];
+  readonly raw: unknown;
+}
+
+/**
+ * Legt een order vast, of stelt vast dat we hem al ongewijzigd hadden.
+ *
+ * Zelfde revisiemodel als bij betalingen, en om dezelfde reden: een sync die
+ * dezelfde pagina opnieuw ophaalt — na een crash, of omdat de cursor terugstapte
+ * — mag géén nieuwe revisie maken. Alleen een *gewijzigd* record verdient er een.
+ *
+ * De vingerafdruk bevat het aantal regels en hun totalen. Zonder dat zou een
+ * order waarvan alleen een regel verandert — een deelcreditering die één regel
+ * op nul zet — als ongewijzigd langskomen, en dan klopt de boeking niet meer met
+ * de bron.
+ *
+ * De databasecontrole `canonical_orders_balances` eist dat excl. + btw = incl.
+ * Dat is bewust een CHECK en geen validatie hier: een order die zichzelf
+ * tegenspreekt is een inleesfout, en die hoort te knallen op de plek waar hij
+ * niet weggeprogrammeerd kan worden.
+ */
+export async function upsertOrder(tx: Tx, tenantId: string, input: OrderInput): Promise<UpsertResult> {
+  const current = await tx.queryOne<{ id: string; revision: number; fingerprint: string }>(
+    `SELECT o.id, o.revision,
+            o.status || '|' || o.total_incl_vat::text || '|' || o.currency || '|' ||
+            o.reference || '|' || coalesce(o.customer_reference, '') || '|' ||
+            (SELECT count(*)::text FROM canonical_order_lines l
+              WHERE l.tenant_id = o.tenant_id AND l.order_id = o.id) AS fingerprint
+       FROM canonical_orders o
+      WHERE o.tenant_id = $1 AND o.channel = $2 AND o.external_id = $3
+      ORDER BY o.revision DESC
+      LIMIT 1`,
+    [tenantId, input.channel, input.externalId],
+  );
+
+  const fingerprint = [
+    input.status,
+    String(input.totalInclVat.amount),
+    input.totalInclVat.currency,
+    input.reference,
+    input.customerReference ?? '',
+    String(input.lines.length),
+  ].join('|');
+
+  if (current !== undefined && current.fingerprint === fingerprint) {
+    return { id: current.id, inserted: false, revision: current.revision };
+  }
+
+  const revision = (current?.revision ?? 0) + 1;
+  const row = await tx.queryOne<{ id: string }>(
+    `INSERT INTO canonical_orders
+       (tenant_id, channel, external_id, revision, reference, placed_at, status,
+        currency, total_excl_vat, total_vat, total_incl_vat, vat_country,
+        customer_reference, raw)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     RETURNING id`,
+    [
+      tenantId,
+      input.channel,
+      input.externalId,
+      revision,
+      input.reference,
+      input.placedAt,
+      input.status,
+      input.totalInclVat.currency,
+      input.totalExclVat.amount,
+      input.totalVat.amount,
+      input.totalInclVat.amount,
+      input.vatCountry,
+      input.customerReference,
+      JSON.stringify(input.raw ?? {}),
+    ],
+  );
+  if (row === undefined) throw new Error('INSERT canonical_orders gaf geen rij terug');
+
+  for (const line of input.lines) {
+    await tx.execute(
+      `INSERT INTO canonical_order_lines
+         (tenant_id, order_id, line_reference, description, quantity,
+          unit_price_excl_vat, vat_amount, vat_rate_percent, total_incl_vat, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        tenantId,
+        row.id,
+        line.lineReference,
+        line.description,
+        line.quantity,
+        line.unitPriceExclVat.amount,
+        line.vatAmount.amount,
+        line.vatRatePercent,
+        line.totalInclVat.amount,
+        line.totalInclVat.currency,
+      ],
+    );
+  }
+
+  return { id: row.id, inserted: true, revision };
+}
+
+/** De huidige revisie van één order, opgezocht op het id van het kanaal. */
+export async function findOrderByExternalId(
+  tx: Tx,
+  tenantId: string,
+  channel: string,
+  externalId: string,
+): Promise<{ id: string; revision: number; reference: string } | undefined> {
+  return tx.queryOne<{ id: string; revision: number; reference: string }>(
+    `SELECT id, revision, reference
+       FROM canonical_orders
+      WHERE tenant_id = $1 AND channel = $2 AND external_id = $3
+      ORDER BY revision DESC
+      LIMIT 1`,
+    [tenantId, channel, externalId],
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Uitbetalingen                                                              */
 /* -------------------------------------------------------------------------- */
 

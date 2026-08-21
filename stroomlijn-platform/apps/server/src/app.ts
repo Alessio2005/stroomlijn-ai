@@ -3,7 +3,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.js';
 import { collectHealth } from './health.js';
-import { registerErrorHandler } from './http/errors.js';
+import { ApiError, registerErrorHandler } from './http/errors.js';
 import { registerRawBodyParsers } from './http/rawBody.js';
 import { httpDuration, httpRequests, renderMetrics, routeLabel } from './observability/metrics.js';
 import { captureError } from './observability/sentry.js';
@@ -80,7 +80,33 @@ export async function buildApp(config: Config, overrides: ServiceOverrides = {})
         callback(null, true);
         return;
       }
-      callback(new Error(`Origin ${origin} staat niet op de allowlist`), false);
+      /*
+       * Weigeren met een 403 die zégt wat er mis is, niet met een kale Error.
+       *
+       * Hier stond `new Error(...)`. Het verzoek werd correct geweigerd — de
+       * beveiliging was nooit in het geding — maar de foutafhandelaar maakte er
+       * **500 "Er ging intern iets mis"** van. Gemeten op 2026-08-20: een
+       * inlogpoging vanaf een origin buiten de allowlist geeft 500, dezelfde
+       * origin binnen de allowlist geeft 200.
+       *
+       * Dat is de duurste soort foutmelding die dit platform kan geven. Wie na
+       * een deploy `STROOMLIJN_CORS_ORIGINS` verkeerd heeft staan — bijvoorbeeld
+       * op `https://stroomlijn.ai` in plaats van `https://app.stroomlijn.ai` —
+       * krijgt op het inlogscherm te horen dat er intern iets misging, en niets
+       * wijst naar de oorzaak. `design_system.md` §3 vraagt oorzaak, gevolg en
+       * handeling; dit gaf geen van drieën.
+       *
+       * De uitkomst voor de browser verandert niet: geen CORS-header, dus het
+       * antwoord is voor hem alsnog onbruikbaar. Wat verandert is wat er in de
+       * serverlogs en in een curl-controle staat.
+       */
+      callback(
+        ApiError.forbidden(
+          `Origin ${origin} staat niet op de CORS-allowlist. Zet hem in STROOMLIJN_CORS_ORIGINS, ` +
+            'of gebruik het adres dat daar wél in staat.',
+        ),
+        false,
+      );
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

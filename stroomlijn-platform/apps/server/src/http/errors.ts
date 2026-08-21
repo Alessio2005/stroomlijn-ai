@@ -15,6 +15,29 @@ import { VaultError } from '../security/vault.js';
  * `requestId` die de klant terugkrijgt zodat een melding te herleiden is.
  */
 
+/**
+ * Toestanden waarin de database er even niet is.
+ *
+ * Bewust alleen verbindings- en beschikbaarheidscodes. Een fout in een query,
+ * een geschonden constraint of een RLS-afwijzing hoort hier níét bij: dat zijn
+ * echte fouten die zichtbaar moeten blijven, en die wegmoffelen als "probeer
+ * het straks nog eens" zou een bug maskeren tot hij bij een klant opduikt.
+ */
+const DATABASE_ONBEREIKBAAR: ReadonlySet<string> = new Set([
+  '57P03', // the database system is starting up
+  '57P02', // crash shutdown
+  '57P01', // admin shutdown
+  '08006', // connection failure
+  '08001', // unable to connect
+  '08003', // connection does not exist
+  '08004', // rejected connection
+  '53300', // too many connections
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+]);
+
 export class ApiError extends Error {
   readonly statusCode: number;
   readonly code: string;
@@ -111,6 +134,30 @@ function classify(error: unknown): { status: number; code: string; message: stri
   }
   if (error instanceof TenantContextError) {
     return { status: 500, code: 'tenant_context', message: 'Interne fout in de tenant-context' };
+  }
+
+  /*
+   * De database is even niet bereikbaar — en dat is geen interne fout.
+   *
+   * Gemeten geval: wie inlogde terwijl PostgreSQL nog herstelde van een vorige
+   * sessie, kreeg `Er ging intern iets mis`. Dat is drie keer verkeerd. Het is
+   * niet intern (de database antwoordt, met "ik start nog op"), het is niet
+   * blijvend (een halve minuut later werkt het), en het zegt de klant niets
+   * over wat hij nu moet doen.
+   *
+   * 503 is de eerlijke status: tijdelijk niet beschikbaar. Dezelfde redenering
+   * als bij ConnectorError hierboven — een storing aan de andere kant hoort
+   * niet als een fout van ons te lezen.
+   *
+   * De SQLSTATE zelf blijft binnen; die gaat het log in, niet het antwoord.
+   */
+  const sqlState = (error as { code?: unknown } | null)?.code;
+  if (typeof sqlState === 'string' && DATABASE_ONBEREIKBAAR.has(sqlState)) {
+    return {
+      status: 503,
+      code: 'database_unavailable',
+      message: 'De database is op dit moment niet bereikbaar. Probeer het over een halve minuut opnieuw.',
+    };
   }
 
   const fastifyError = error as FastifyError;

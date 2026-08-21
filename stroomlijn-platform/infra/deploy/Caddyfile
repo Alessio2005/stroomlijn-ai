@@ -41,3 +41,42 @@
 		reverse_proxy dashboard:8080
 	}
 }
+
+# -----------------------------------------------------------------------------
+# De marketingsite: stroomlijn.ai (en www ernaartoe).
+#
+# Toegevoegd 2026-08-20 (F-11). Twee dingen die per se anders zijn dan bij het
+# portaal hierboven, en allebei zijn ze een fout waard als je ze vergeet:
+#
+#  1. **Géén `noindex`.** Het dashboard zet `<meta name="robots" content=
+#     "noindex, nofollow">` in zijn HTML en dat hoort zo; de site moet juist
+#     gevonden worden. De headers hieronder zijn daarom identiek aan die van het
+#     portaal behalve dat er niets over indexering in staat — dat blijft een
+#     zaak van de pagina zelf en van robots.txt, die de site zelf uitserveert.
+#  2. **`X-Frame-Options: SAMEORIGIN` in plaats van `DENY`.** Er staat op deze
+#     site niets dat clickjacking-gevoelig is (geen sessie, geen formulier dat
+#     iets doet behalve een mail sturen), en DENY breekt legitieme inbedding van
+#     bijvoorbeeld een uitnodiging in een e-mailclient met previews.
+#
+# De site draait op zijn eigen kleine Node-server en niet op nginx, omdat een
+# onbekend adres een échte 404 moet geven en de oude adressen een 301. Zie
+# stroomlijn-website/Dockerfile.
+{$STROOMLIJN_WEBSITE_HOST:stroomlijn.ai} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	reverse_proxy website:3000
+}
+
+# www → apex, permanent. Eén canoniek adres: twee die allebei antwoorden, is
+# twee keer dezelfde site in de index van een zoekmachine.
+www.{$STROOMLIJN_WEBSITE_HOST:stroomlijn.ai} {
+	redir https://{$STROOMLIJN_WEBSITE_HOST:stroomlijn.ai}{uri} permanent
+}

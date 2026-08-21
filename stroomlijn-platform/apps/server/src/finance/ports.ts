@@ -1,5 +1,5 @@
 import type { FinancialAction, Money, SourceSystem } from '@stroomlijn/finance';
-import type { PayoutInput, OpenItemInput, PaymentInput, RefundInput } from '../repositories/finance.js';
+import type { OrderInput, PayoutInput, OpenItemInput, PaymentInput, RefundInput } from '../repositories/finance.js';
 
 /**
  * De poorten waarlangs het financiële domein met de buitenwereld praat.
@@ -59,6 +59,11 @@ export interface SyncRequest {
  * daar alleen een switch aan toevoegen.
  */
 export interface CanonicalBatch {
+  /**
+   * Verkooporders. Toegevoegd 2026-08-20 met de Shopify-connector; `canonical_orders`
+   * bestond al sinds migratie 006 maar had geen kanaal dat hem vulde.
+   */
+  readonly orders: readonly OrderInput[];
   readonly payouts: readonly PayoutInput[];
   readonly payments: readonly PaymentInput[];
   readonly refunds: readonly RefundInput[];
@@ -66,6 +71,7 @@ export interface CanonicalBatch {
 }
 
 export const EMPTY_BATCH: CanonicalBatch = Object.freeze({
+  orders: Object.freeze([]),
   payouts: Object.freeze([]),
   payments: Object.freeze([]),
   refunds: Object.freeze([]),
