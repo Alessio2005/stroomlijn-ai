@@ -95,11 +95,15 @@ export {
   EXACT_ONLINE_OAUTH,
   MONEYBIRD_OAUTH,
   OAUTH2_PROVIDERS,
+  SHOPIFY_OAUTH,
   buildAuthorizationUrl,
+  createPkcePair,
   getOAuth2Provider,
   parseOAuth2TokenResponse,
+  shopifyUrls,
   type OAuth2ProviderDefinition,
   type OAuth2TokenResponse,
+  type PkcePair,
 } from './oauth2.js';
 
 export {
@@ -173,6 +177,33 @@ export {
 } from './mollieSettlements.js';
 
 export {
+  SHOPIFY_API_VERSION,
+  SHOPIFY_WEBHOOK_SPEC,
+  ShopifyConnector,
+  ShopifyCostThrottle,
+  assertNoGraphqlErrors,
+  collectBulkOrders,
+  orderReferenceCandidates,
+  parseShopifyCost,
+  parseShopifyOrder,
+  parseShopifyWebhook,
+  shopifyGraphqlUrl,
+  shopifyWebhookIdempotencyKey,
+  type ReferenceCandidate,
+  type ShopifyBulkStatus,
+  type ShopifyConnectorOptions,
+  type ShopifyCost,
+  type ShopifyCostThrottleOptions,
+  type ShopifyMoney,
+  type ShopifyOrder,
+  type ShopifyOrderLine,
+  type ShopifyPage,
+  type ShopifyRefund,
+  type ShopifyTransaction,
+  type ShopifyWebhookEvent,
+} from './shopify.js';
+
+export {
   KVK_API_BASE_URL,
   KVK_TEST_API_BASE_URL,
   KVK_TEST_API_KEY,
@@ -202,6 +233,7 @@ export {
  */
 import { MOLLIE_WEBHOOK_SPEC as MOLLIE_SPEC } from './mollie.js';
 import { MONEYBIRD_WEBHOOK_SPEC as MONEYBIRD_SPEC } from './moneybird.js';
+import { SHOPIFY_WEBHOOK_SPEC as SHOPIFY_SPEC } from './shopify.js';
 import type { WebhookVerificationSpec } from './webhookSignature.js';
 
 /** Stripe tekent `"<timestamp>.<body>"` en zet dat in `Stripe-Signature`. */
@@ -217,6 +249,7 @@ export const STRIPE_WEBHOOK_SPEC: WebhookVerificationSpec = {
 export const WEBHOOK_SPECS: Readonly<Record<string, WebhookVerificationSpec>> = {
   mollie: MOLLIE_SPEC,
   moneybird: MONEYBIRD_SPEC,
+  shopify: SHOPIFY_SPEC,
   stripe: STRIPE_WEBHOOK_SPEC,
 };
 
