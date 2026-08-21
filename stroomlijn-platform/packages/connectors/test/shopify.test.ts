@@ -11,6 +11,8 @@ import {
   parseShopifyCost,
   parseShopifyOrder,
   parseShopifyWebhook,
+  SHOPIFY_DOCUMENTS,
+  SHOPIFY_VELDGEBRUIK,
   shopifyGraphqlUrl,
   shopifyWebhookIdempotencyKey,
 } from '../src/shopify.js';
@@ -27,6 +29,26 @@ import { createHmac } from 'node:crypto';
  * zonder retouren bestaat niet, en een matcher die alleen de schone gevallen
  * aankan, automatiseert precies het werk dat toch al geen tijd kostte.
  */
+
+/**
+ * De identifiers in een GraphQL-document, zonder de inhoud van stringliteralen.
+ *
+ * Zonder die uitzondering lekt de datum uit het bulkfilter
+ * (`updated_at:>='2026-01-01T00:00:00.000Z'`) als de "velden" `T00` en `Z` naar
+ * binnen. Het `"""`-blok blijft wél staan: dat draagt de bulk-query zelf, en
+ * juist die velden moeten meegeteld worden.
+ */
+function graphqlIdentifiers(document: string): string[] {
+  const BEWAAR = 'DRIEQUOTE';
+  const zonderStrings = document
+    .split('"""')
+    .join(BEWAAR)
+    .replace(/'[^']*'/g, ' ')
+    .replace(/"[^"]*"/g, ' ')
+    .split(BEWAAR)
+    .join(' ');
+  return zonderStrings.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+}
 
 const SHOP = 'testwinkel.myshopify.com';
 
@@ -56,8 +78,7 @@ function orderJson(overrides: Record<string, unknown> = {}): Record<string, unkn
             title: 'Tuinstoel',
             quantity: 2,
             originalTotalSet: geld('121.00'),
-            totalTaxSet: geld('21.00'),
-            taxLines: [{ rate: 0.21 }],
+            taxLines: [{ rate: 0.21, priceSet: geld('21.00') }],
           },
         },
       ],
@@ -471,6 +492,175 @@ describe('Shopify — de lelijke gevallen', () => {
     expect(kandidaten[0]).toEqual({ source: 'order.name', value: '#1042', strength: 'heuristic' });
   });
 
+  /* ------------------------------------------------------------------------ */
+  /*  Btw per regel — het gat dat de contractcontrole zichtbaar maakte           */
+  /* ------------------------------------------------------------------------ */
+
+  /**
+   * Deze vier tests bestaan omdat er tot 2026-08-21 géén test was die het
+   * btw-bedrag van een orderregel las.
+   *
+   * De query vroeg `totalTaxSet` op `LineItem`, dat veld bestaat daar niet, en
+   * de 38 tests hierboven bleven groen — want de fixtures bevatten hetzelfde
+   * verzonnen veld dat de query vroeg. Een fixture die uit dezelfde lezing komt
+   * als de query kan die lezing niet tegenspreken. `scripts/contract-shopify.ts`
+   * kan dat wel en deed het binnen een seconde; deze tests zorgen dat het
+   * bedrag daarna ook werkelijk ergens op wordt vastgelegd.
+   */
+  it('telt het btw-bedrag van een regel uit taxLines', () => {
+    const order = parseShopifyOrder(orderJson());
+    expect(order.lines[0]!.totalTaxSet).toEqual({ amount: '21.00', currencyCode: 'EUR' });
+  });
+
+  it('telt meerdere belastingregels op één orderregel bij elkaar op', () => {
+    // Twee jurisdicties op één regel is de normale vorm zodra een winkel naar
+    // een land verkoopt met een deelstaat- of provinciebelasting. Alleen de
+    // eerste nemen zou het verschil stilzwijgend laten verdwijnen.
+    const order = parseShopifyOrder(
+      orderJson({
+        lineItems: {
+          edges: [
+            {
+              node: {
+                id: 'l1',
+                title: 'Tuinstoel',
+                quantity: 1,
+                originalTotalSet: geld('100.00'),
+                taxLines: [
+                  { rate: 0.05, priceSet: geld('5.00') },
+                  { rate: 0.0975, priceSet: geld('9.75') },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(order.lines[0]!.totalTaxSet).toEqual({ amount: '14.75', currencyCode: 'EUR' });
+  });
+
+  it('telt op zonder drijvende-komma ruis', () => {
+    // 0.1 + 0.2 is in JavaScript 0.30000000000000004. Op een btw-bedrag is dat
+    // het verschil tussen een boeking die klopt en een uitzondering die een
+    // mens moet wegwerken. AGENTS.md regel 4: geld is nooit een float.
+    const order = parseShopifyOrder(
+      orderJson({
+        lineItems: {
+          edges: [
+            {
+              node: {
+                id: 'l1',
+                title: 'Tuinstoel',
+                quantity: 1,
+                originalTotalSet: geld('100.00'),
+                taxLines: [
+                  { rate: 0.01, priceSet: geld('0.10') },
+                  { rate: 0.02, priceSet: geld('0.20') },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(order.lines[0]!.totalTaxSet.amount).toBe('0.30');
+  });
+
+  it('geeft nul btw met de valuta van de order als er geen belastingregels zijn', () => {
+    const order = parseShopifyOrder(
+      orderJson({
+        currencyCode: 'SEK',
+        lineItems: {
+          edges: [
+            {
+              node: {
+                id: 'l1',
+                title: 'Tuinstoel',
+                quantity: 1,
+                originalTotalSet: geld('100.00', 'SEK'),
+                taxLines: [],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(order.lines[0]!.totalTaxSet).toEqual({ amount: '0.00', currencyCode: 'SEK' });
+  });
+
+  /**
+   * De bulk-mutatie draagt zijn query in een `"""`-blok, en GraphQL valideert
+   * de inhoud daarvan niet. Daardoor kon dezelfde veldfout er twee keer in
+   * zitten terwijl de contractcontrole er maar één zag.
+   *
+   * Sinds 2026-08-21 komen beide documenten uit dezelfde bladveld-constanten.
+   * Deze test houdt dat zo: elk veld in de bulk-mutatie moet ook in de
+   * gepagineerde query staan, en die wordt wél tegen Shopify's schema getoetst.
+   */
+  it('de bulk-mutatie gebruikt geen veld dat de gepagineerde query niet kent', () => {
+    const velden = (document: string): Set<string> =>
+      new Set(
+        graphqlIdentifiers(document).filter(
+          (woord) => !['query', 'mutation', 'edges', 'node', 'first', 'after', 'sortKey'].includes(woord),
+        ),
+      );
+
+    const gepagineerd = SHOPIFY_DOCUMENTS.find((d) => d.naam === 'orders');
+    const bulk = SHOPIFY_DOCUMENTS.find((d) => d.naam.startsWith('bulk-orders'));
+    expect(gepagineerd).toBeDefined();
+    expect(bulk).toBeDefined();
+
+    const bekend = velden(gepagineerd!.document);
+    // Wat alleen de bulk-mutatie zelf mag noemen: de mutatie-omhulling.
+    const omhulling = new Set([
+      'StroomlijnBulkOrders',
+      'bulkOperationRunQuery',
+      'bulkOperation',
+      'status',
+      'userErrors',
+      'field',
+      'message',
+      'updated_at',
+    ]);
+
+    const onbekend = [...velden(bulk!.document)].filter(
+      (veld) => !bekend.has(veld) && !omhulling.has(veld) && !/^\d/.test(veld),
+    );
+    expect(onbekend).toEqual([]);
+  });
+
+  /**
+   * Houdt `SHOPIFY_VELDGEBRUIK` gelijk aan wat de documenten werkelijk vragen.
+   *
+   * Die lijst voedt de verouderingscontrole in `scripts/contract-shopify.ts`, en
+   * die controle vond op 2026-08-21 dat `currentBulkOperation` in alle vier de
+   * ondersteunde versies verouderd was. Een handgeschreven lijst die achterloopt
+   * op de documenten, controleert precies de velden die niet meer gebruikt
+   * worden — en laat het nieuwe veld ongezien. Deze test is de enige reden dat
+   * die lijst met de hand mag worden bijgehouden.
+   */
+  it('elk veld in de documenten staat in SHOPIFY_VELDGEBRUIK', () => {
+    const bekend = new Set(Object.values(SHOPIFY_VELDGEBRUIK).flat());
+    // GraphQL-sleutelwoorden, argumentnamen, typenamen en waarden: die zijn geen
+    // veld en horen niet in de lijst.
+    const geenVeld = new Set([
+      'query', 'mutation', 'edges', 'node', 'first', 'after', 'before', 'last',
+      'cursor', 'sortKey', 'reverse', 'String', 'Int', 'Boolean',
+      'UPDATED_AT', 'CREATED_AT', 'StroomlijnOrders', 'StroomlijnBulkOrders',
+      'updated_at', 'true', 'false', 'null',
+    ]);
+
+    const ontbrekend = new Set<string>();
+    for (const { document } of SHOPIFY_DOCUMENTS) {
+      for (const woord of graphqlIdentifiers(document)) {
+        if (bekend.has(woord) || geenVeld.has(woord)) continue;
+        if (woord in SHOPIFY_VELDGEBRUIK) continue; // een typenaam
+        ontbrekend.add(woord);
+      }
+    }
+    expect([...ontbrekend].sort()).toEqual([]);
+  });
+
   it('een order met nul btw — export buiten de EU', () => {
     const order = parseShopifyOrder(
       orderJson({
@@ -485,7 +675,6 @@ describe('Shopify — de lelijke gevallen', () => {
                 title: 'Tuinstoel',
                 quantity: 1,
                 originalTotalSet: geld('100.00'),
-                totalTaxSet: geld('0.00'),
                 taxLines: [],
               },
             },
@@ -510,8 +699,7 @@ describe('Shopify — de lelijke gevallen', () => {
                 title: 'Tuinstoel',
                 quantity: 1,
                 originalTotalSet: geld('121.00'),
-                totalTaxSet: geld('21.00'),
-                taxLines: [{ rate: 0.20999999999999999 }],
+                taxLines: [{ rate: 0.20999999999999999, priceSet: geld('21.00') }],
               },
             },
           ],
@@ -617,8 +805,7 @@ describe('Shopify — bulk operations', () => {
         title: 'Tuinstoel',
         quantity: 1,
         originalTotalSet: geld('121.00'),
-        totalTaxSet: geld('21.00'),
-        taxLines: [{ rate: 0.21 }],
+        taxLines: [{ rate: 0.21, priceSet: geld('21.00') }],
       });
       yield '';
       yield JSON.stringify({
@@ -670,13 +857,19 @@ describe('Shopify — bulk operations', () => {
     const { fetch } = stubFetch([
       {
         data: {
-          currentBulkOperation: {
-            id: 'gid://shopify/BulkOperation/1',
-            status: 'COMPLETED',
-            errorCode: null,
-            objectCount: '18432',
-            url: 'https://storage.example/bulk.jsonl',
-            partialDataUrl: null,
+          bulkOperations: {
+            edges: [
+              {
+                node: {
+                  id: 'gid://shopify/BulkOperation/1',
+                  status: 'COMPLETED',
+                  errorCode: null,
+                  objectCount: '18432',
+                  url: 'https://storage.example/bulk.jsonl',
+                  partialDataUrl: null,
+                },
+              },
+            ],
           },
         },
       },
@@ -686,6 +879,30 @@ describe('Shopify — bulk operations', () => {
     expect(stand.status).toBe('COMPLETED');
     expect(stand.objectCount).toBe(18432);
     expect(stand.url).toBe('https://storage.example/bulk.jsonl');
+  });
+
+  it('meldt NONE wanneer er nog nooit een bulk-operatie gedraaid heeft', async () => {
+    // Een lege verzameling is een geldige toestand en geen fout. Vóór de
+    // migratie weg van het verouderde `currentBulkOperation` was dit een
+    // ontbrekend object; nu is het een lege lijst randen, en dat verschil moet
+    // ergens vastliggen.
+    const { fetch } = stubFetch([{ data: { bulkOperations: { edges: [] } } }]);
+    const connector = new ShopifyConnector({ shop: SHOP, accessToken: 't', fetch });
+    const stand = await connector.pollBulkOperation();
+    expect(stand).toEqual({ id: null, status: 'NONE', objectCount: 0, url: null, errorCode: null });
+  });
+
+  it('vraagt de bulkstand niet meer op via het verouderde currentBulkOperation', async () => {
+    // Verouderd in alle vier de ondersteunde API-versies, met een expliciete
+    // vervanger. Dit houdt de migratie vast: terugvallen zou werken tot de
+    // versie waarin Shopify het weghaalt, en dan stilvallen op het backfillpad
+    // van een nieuwe klant.
+    const { fetch, calls } = stubFetch([{ data: { bulkOperations: { edges: [] } } }]);
+    const connector = new ShopifyConnector({ shop: SHOP, accessToken: 't', fetch });
+    await connector.pollBulkOperation();
+    const verstuurd = (calls[0]!.body as { query: string }).query;
+    expect(verstuurd).not.toContain('currentBulkOperation');
+    expect(verstuurd).toContain('bulkOperations');
   });
 
   it('bouwt geen first-argument in een bulkquery', async () => {

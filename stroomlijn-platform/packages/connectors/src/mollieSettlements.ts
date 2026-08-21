@@ -321,6 +321,45 @@ function embedded(payload: unknown, key: string): { rows: readonly unknown[]; ne
   };
 }
 
+/**
+ * Welk veld deze connector uit welke Mollie-resource leest.
+ *
+ * **Waarom dit bestaat.** `scripts/contract-mollie.ts` toetst deze lijst tegen
+ * Mollie's eigen OpenAPI 3.1-specificatie. Zonder zo'n lijst zou de controle de
+ * velden uit de broncode moeten vissen, en dan toetst hij vroeg of laat iets
+ * anders dan wat de parsers werkelijk lezen.
+ *
+ * De aanleiding staat aan de Shopify-kant: daar vroeg een query jarenlang een
+ * veld op dat niet bestaat (`LineItem.totalTaxSet`), en geen enkele test merkte
+ * het, omdat de fixtures uit dezelfde lezing kwamen als de query. Dat kan hier
+ * net zo goed gebeuren, en het gaat hier over uitbetalingsbedragen.
+ *
+ * **`settlementAmount` staat er bewust in, en de controle waarschuwt erover.**
+ * Mollie's specificatie declareert dat veld niet in `entity-payment`,
+ * `entity-refund` of `entity-chargeback`, maar toont het wél in zijn eigen
+ * voorbeeldantwoorden. Het bestaat dus en we hebben het nodig — het is het
+ * bedrag dat werkelijk uitbetaald wordt, na koers en kosten — maar Mollie belooft
+ * het formeel niet. Dat verschil hoort zichtbaar te zijn en niet weggepoetst.
+ *
+ * De sleutels zijn de schemanamen uit de specificatie, niet onze typenamen.
+ */
+export const MOLLIE_VELDGEBRUIK: Readonly<Record<string, readonly string[]>> = {
+  'entity-settlement': ['id', 'reference', 'createdAt', 'settledAt', 'status', 'amount', 'balanceId', 'periods'],
+  'entity-payment': [
+    'id',
+    'status',
+    'amount',
+    'settlementAmount',
+    'description',
+    'method',
+    'createdAt',
+    'paidAt',
+    'metadata',
+  ],
+  'entity-refund': ['id', 'paymentId', 'amount', 'settlementAmount', 'description', 'createdAt'],
+  'entity-chargeback': ['id', 'paymentId', 'amount', 'settlementAmount', 'reason', 'createdAt'],
+};
+
 export function parseMollieSettlement(payload: unknown): MollieSettlement {
   const body = expectObject(CONNECTOR, payload, '$.settlement');
   return {

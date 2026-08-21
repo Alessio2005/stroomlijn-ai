@@ -94,13 +94,37 @@ const CONNECTOR = 'shopify';
 /**
  * De API-versie, letterlijk vastgelegd.
  *
- * Shopify brengt elk kwartaal een versie uit en ondersteunt er twaalf maanden.
- * Geen versie meesturen betekent de oudste ondersteunde krijgen, en dus zonder
- * aankondiging kapotgaan wanneer die uit ondersteuning loopt. Deze waarde
- * verhogen is een bewuste handeling met een testronde erachter, geen
- * onderhoudstaak.
+ * Shopify brengt elk kwartaal een versie uit en ondersteunt er minstens twaalf
+ * maanden. Geen versie meesturen betekent de oudste ondersteunde krijgen, en dus
+ * zonder aankondiging kapotgaan wanneer die uit ondersteuning loopt.
+ *
+ * ----------------------------------------------------------------------------
+ * WAT HIER OP 2026-08-21 GEBEURDE, ZODAT HET NIET TWEE KEER GEBEURT
+ * ----------------------------------------------------------------------------
+ *
+ * Deze waarde stond op `2025-07`. Die versie werd ondersteund tot **2026-07-16**
+ * en was dus vijf weken verlopen. Het probleem is niet dat zo'n verzoek faalt,
+ * want het faalt niet: Shopify **valt vooruit** en bedient een ingetrokken
+ * versie met de oudste nog beschikbare stabiele versie. De connector kreeg dus
+ * stilzwijgend een andere API dan die waartegen zijn contracttests geschreven
+ * zijn. Elke brekende wijziging daartussen zou zijn binnengekomen als een
+ * databug, niet als een fout.
+ *
+ * Er was er ook één, en hij was financieel: `LineItem.totalTaxSet` bestaat niet
+ * en heeft in geen enkele nog ondersteunde versie bestaan. Zie
+ * `LINE_ITEM_FIELDS`.
+ *
+ * **`2026-07` en niet `2026-10`.** De proxy bediende op 2026-08-21 al `2026-10`,
+ * maar dat is een release candidate — beschikbaar vóór zijn ingangsdatum, en
+ * dus nog veranderlijk. Vastpinnen op iets wat nog verandert haalt de hele reden
+ * van deze constante weg.
+ *
+ * `scripts/contract-shopify.ts` bewaakt dit nu: het faalt zodra deze versie niet
+ * meer bediend wordt, en waarschuwt zodra hij meer dan twee versies achterloopt
+ * op de nieuwste **stabiele**. Verhogen blijft een bewuste handeling met een
+ * changelogronde erachter — zie `docs/05_integrations/shopify.md`.
  */
-export const SHOPIFY_API_VERSION = '2025-07';
+export const SHOPIFY_API_VERSION = '2026-07';
 
 /** Eén endpoint voor alles. GraphQL kent geen paden per resource. */
 export function shopifyGraphqlUrl(shop: string): string {
@@ -388,14 +412,91 @@ function vatRatePercent(regel: JsonObject): number {
   return Math.round(rate * 100);
 }
 
-function parseLine(node: unknown): ShopifyOrderLine {
+/**
+ * Telt decimale bedragen exact op, zonder ooit een float aan te raken.
+ *
+ * `AGENTS.md`-regel 4: geld is nooit een drijvende-komma getal. `0.1 + 0.2`
+ * is `0.30000000000000004`, en op een btw-bedrag is dat het verschil tussen een
+ * boeking die klopt en een boeking die met één cent afwijkt — waarna een
+ * uitzondering ontstaat die een mens moet wegwerken.
+ *
+ * Er staat geen valuta-exponent in: er wordt opgeteld op het grootste aantal
+ * decimalen dat in de invoer voorkomt. Dat is exact voor elke valuta, van JPY
+ * met nul decimalen tot BHD met drie, zonder een tabel die kan verouderen.
+ *
+ * @param bedragen Decimale strings zoals Shopify ze levert (`"12.34"`, `"0.00"`).
+ */
+function sommeerDecimalen(bedragen: readonly string[]): string {
+  if (bedragen.length === 0) return '0.00';
+
+  const ontleed = bedragen.map((ruw) => {
+    const schoon = ruw.trim();
+    const negatief = schoon.startsWith('-');
+    const zonderTeken = negatief ? schoon.slice(1) : schoon;
+    const [heel = '0', deel = ''] = zonderTeken.split('.');
+    return { negatief, heel, deel };
+  });
+
+  const decimalen = Math.max(2, ...ontleed.map((x) => x.deel.length));
+  let totaal = 0n;
+  for (const { negatief, heel, deel } of ontleed) {
+    const cijfers = `${heel}${deel.padEnd(decimalen, '0')}`;
+    if (!/^\d+$/.test(cijfers)) {
+      throw new ConnectorError(CONNECTOR, 'validation', `Onleesbaar bedrag in taxLines: ${JSON.stringify(bedragen)}`);
+    }
+    const waarde = BigInt(cijfers);
+    totaal += negatief ? -waarde : waarde;
+  }
+
+  const negatief = totaal < 0n;
+  const absoluut = (negatief ? -totaal : totaal).toString().padStart(decimalen + 1, '0');
+  const heel = absoluut.slice(0, absoluut.length - decimalen);
+  const deel = absoluut.slice(absoluut.length - decimalen);
+  return `${negatief ? '-' : ''}${heel}.${deel}`;
+}
+
+/**
+ * Het btw-bedrag van één orderregel.
+ *
+ * **Waarom dit een som is en geen veld.** Tot 2026-08-21 vroeg de query
+ * `totalTaxSet` op `LineItem`. Dat veld bestaat daar niet — zie de toelichting
+ * bij `LINE_ITEM_FIELDS`. Het bedrag komt uit `taxLines[].priceSet`, en een
+ * regel kan er meer dan één hebben: bij een gesplitst tarief of bij twee
+ * jurisdicties staat het bedrag verdeeld over meerdere belastingregels. Alleen
+ * de eerste nemen zou het verschil stilzwijgend laten verdwijnen.
+ *
+ * De valuta komt van de eerste regel. Shopify levert `shopMoney` altijd in de
+ * valuta van de winkel, dus ze zijn per definitie gelijk; is er geen enkele
+ * belastingregel, dan valt hij terug op de valuta van de order.
+ */
+function regelBtw(regel: JsonObject, valutaVanOrder: string): ShopifyMoney {
+  const taxLines = optionalArray(regel, 'taxLines') ?? [];
+  const bedragen: string[] = [];
+  let valuta: string | undefined;
+
+  for (const ruweRegel of taxLines) {
+    const belastingregel = expectObject(CONNECTOR, ruweRegel);
+    const priceSet = optionalObject(belastingregel, 'priceSet');
+    if (priceSet === undefined) continue;
+    const shop = optionalObject(priceSet, 'shopMoney');
+    if (shop === undefined) continue;
+    const bedrag = optionalString(shop, 'amount');
+    if (bedrag === undefined) continue;
+    bedragen.push(bedrag);
+    valuta ??= optionalString(shop, 'currencyCode');
+  }
+
+  return { amount: sommeerDecimalen(bedragen), currencyCode: valuta ?? valutaVanOrder };
+}
+
+function parseLine(node: unknown, valutaVanOrder: string): ShopifyOrderLine {
   const regel = expectObject(CONNECTOR, node);
   return {
     id: expectString(CONNECTOR, regel, 'id', 'lineItem.id'),
     title: optionalString(regel, 'title') ?? '',
     quantity: typeof regel['quantity'] === 'number' ? regel['quantity'] : 0,
     originalTotalSet: geld(regel, 'originalTotalSet'),
-    totalTaxSet: geld(regel, 'totalTaxSet'),
+    totalTaxSet: regelBtw(regel, valutaVanOrder),
     vatRatePercent: vatRatePercent(regel),
   };
 }
@@ -436,6 +537,9 @@ function knopen(bron: JsonObject, veld: string): readonly unknown[] {
 
 export function parseShopifyOrder(node: unknown): ShopifyOrder {
   const order = expectObject(CONNECTOR, node);
+  // De valuta van de order, één keer, want de regels vallen erop terug wanneer
+  // een regel geen enkele belastingregel heeft (0 % btw).
+  const valuta = expectString(CONNECTOR, order, 'currencyCode', 'order.currencyCode');
   return {
     id: expectString(CONNECTOR, order, 'id', 'order.id'),
     name: expectString(CONNECTOR, order, 'name', 'order.name'),
@@ -443,7 +547,7 @@ export function parseShopifyOrder(node: unknown): ShopifyOrder {
     displayFinancialStatus: optionalString(order, 'displayFinancialStatus') ?? null,
     displayFulfillmentStatus: optionalString(order, 'displayFulfillmentStatus') ?? null,
     cancelledAt: optionalString(order, 'cancelledAt') ?? null,
-    currencyCode: expectString(CONNECTOR, order, 'currencyCode', 'order.currencyCode'),
+    currencyCode: valuta,
     totalPriceSet: geld(order, 'totalPriceSet'),
     totalTaxSet: geld(order, 'totalTaxSet'),
     customerEmail: optionalString(order, 'email') ?? null,
@@ -451,7 +555,7 @@ export function parseShopifyOrder(node: unknown): ShopifyOrder {
       const adres = optionalObject(order, 'billingAddress');
       return adres === undefined ? null : (optionalString(adres, 'countryCodeV2') ?? null);
     })(),
-    lines: knopen(order, 'lineItems').map(parseLine),
+    lines: knopen(order, 'lineItems').map((regel) => parseLine(regel, valuta)),
     transactions: knopen(order, 'transactions').map(parseTransaction),
     refunds: knopen(order, 'refunds').map(parseRefund),
     raw: order,
@@ -587,7 +691,12 @@ export function shopifyWebhookIdempotencyKey(event: ShopifyWebhookEvent): string
  * beperkt zich tot de landcode, want daar hangt de btw-behandeling aan (OSS) en
  * verder niets.
  */
-const ORDER_FIELDS = `
+const GELD = 'shopMoney { amount currencyCode }';
+
+/**
+ * De ordervelden op ordernniveau. Geen connecties, dus overal gelijk.
+ */
+const ORDER_SCALARS = `
   id
   name
   createdAt
@@ -597,33 +706,78 @@ const ORDER_FIELDS = `
   currencyCode
   email
   billingAddress { countryCodeV2 }
-  totalPriceSet { shopMoney { amount currencyCode } }
-  totalTaxSet { shopMoney { amount currencyCode } }
+  totalPriceSet { ${GELD} }
+  totalTaxSet { ${GELD} }
+`;
+
+/**
+ * De velden per orderregel — en de plek waar op 2026-08-21 een echte fout zat.
+ *
+ * Hier stond `totalTaxSet { shopMoney { … } }`. **Dat veld bestaat niet op
+ * `LineItem`.** Het bestaat op `Order`, en daar staat het ook, maar op een
+ * regel niet — niet in 2026-07, niet in 2026-04, niet in 2026-01, en niet in
+ * 2025-10. De 38 contracttests van deze connector merkten er niets van, omdat
+ * ze tegen onze eigen fixtures draaien en die fixtures hetzelfde veld bevatten
+ * dat de query vroeg. Fixtures die uit dezelfde lezing komen als de query
+ * kunnen die lezing niet tegenspreken; `scripts/contract-shopify.ts` kan dat
+ * wel, en deed het binnen een seconde.
+ *
+ * De btw per regel komt uit `taxLines[].priceSet`. Een regel kan **meerdere**
+ * belastingregels dragen — meerdere jurisdicties, of een gesplitst tarief — dus
+ * het regelbedrag is een som en geen enkel veld. `parseLine` telt ze op, exact,
+ * over de decimale string en niet over een float.
+ */
+const LINE_ITEM_FIELDS = `
+  id
+  title
+  quantity
+  originalTotalSet { ${GELD} }
+  taxLines { rate priceSet { ${GELD} } }
+`;
+
+/** De velden per creditering. */
+const REFUND_FIELDS = `
+  id
+  createdAt
+  note
+  totalRefundedSet { ${GELD} }
+`;
+
+/**
+ * De velden per transactie.
+ *
+ * Alleen in de gepagineerde query. Een bulk operation levert geen transacties
+ * mee — vandaar dat de backfill de betalingskant uit Mollie haalt en niet uit
+ * Shopify.
+ */
+const TRANSACTION_FIELDS = `
+  id
+  kind
+  status
+  gateway
+  paymentId
+  processedAt
+  amountSet { ${GELD} }
+`;
+
+/**
+ * De ordervelden voor de gepagineerde query.
+ *
+ * **Waarom dit uit stukken is opgebouwd en niet één string is.** Tot 2026-08-21
+ * stond de veldenlijst twee keer in dit bestand: hier, en nog eens binnen de
+ * bulk-mutatie. Toen bleek dat `LineItem.totalTaxSet` niet bestaat, zat de fout
+ * er dus twee keer in — en de contractcontrole kon er maar één van zien, omdat
+ * de bulk-variant zijn query in een `"""`-blok meestuurt en GraphQL de inhoud
+ * daarvan niet valideert. Eén bron voor de bladvelden maakt die tweede,
+ * onzichtbare kopie onmogelijk. Een test in `test/shopify.test.ts` houdt het zo.
+ */
+const ORDER_FIELDS = `
+  ${ORDER_SCALARS}
   lineItems(first: 100) {
-    edges { node {
-      id
-      title
-      quantity
-      originalTotalSet { shopMoney { amount currencyCode } }
-      totalTaxSet { shopMoney { amount currencyCode } }
-      taxLines { rate }
-    } }
+    edges { node { ${LINE_ITEM_FIELDS} } }
   }
-  transactions(first: 20) {
-    id
-    kind
-    status
-    gateway
-    paymentId
-    processedAt
-    amountSet { shopMoney { amount currencyCode } }
-  }
-  refunds {
-    id
-    createdAt
-    note
-    totalRefundedSet { shopMoney { amount currencyCode } }
-  }
+  transactions(first: 20) { ${TRANSACTION_FIELDS} }
+  refunds { ${REFUND_FIELDS} }
 `;
 
 /**
@@ -632,8 +786,15 @@ const ORDER_FIELDS = `
  * Een connectie kost `first` × de kosten per knoop. Met honderd regels en twintig
  * transacties per order zit een pagina van 250 orders ruim boven de harde grens
  * van **1.000 punten per query** — en die grens is geen throttle maar een
- * weigering. 100 is gemeten veilig; hoger gaan hoort met een `Shopify-GraphQL-
- * Cost-Debug: 1`-meting erbij, niet met optimisme.
+ * weigering.
+ *
+ * **Sinds 2026-08-21 is "gemeten veilig" ook werkelijk gemeten.**
+ * `scripts/contract-shopify.ts` stuurt deze query naar Shopify's eigen publieke
+ * proxy en leest `extensions.cost.requestedQueryCost` terug: **218 punten** op
+ * API-versie 2026-07. Daarvóór stond hier het woord "gemeten" bij een getal dat
+ * niemand ooit had opgevraagd. Er is dus ruimte, maar verhogen hoort met een
+ * nieuwe meting erbij en niet met een schatting — het script drukt het getal bij
+ * elke run af.
  */
 const ORDERS_QUERY = `
   query StroomlijnOrders($cursor: String, $query: String) {
@@ -643,6 +804,159 @@ const ORDERS_QUERY = `
     }
   }
 `;
+
+/** De goedkoopste query die er is: één scalar. Voor "werkt de koppeling?". */
+const PING_QUERY = '{ shop { name } }';
+
+/**
+ * De stand van de laatst gestarte bulk-operatie.
+ *
+ * **Waarom niet `currentBulkOperation`.** Dat veld is verouderd — in álle vier
+ * de ondersteunde versies, met `Use \`bulkOperations\` with status filter
+ * instead.` als reden. Verouderd is nog niet verwijderd, maar een veld dat in
+ * elke ondersteunde versie al verouderd is, is een veld dat in een volgende
+ * versie verdwijnt; en het pad waarop dat gebeurt is de backfill, die alleen bij
+ * een nieuwe klant loopt en dus pas opvalt als het misgaat bij een nieuwe klant.
+ * Gevonden op 2026-08-21 door de gebruikte velden mechanisch over de vier
+ * versies te vergelijken.
+ *
+ * **Geen statusfilter, wel op datum omgekeerd sorteren.** Shopify's advies noemt
+ * een statusfilter, maar wij willen juist de laatste operatie ongeacht status:
+ * `COMPLETED` en `FAILED` zijn precies de uitkomsten waarop `pollBulkOperation`
+ * moet kunnen antwoorden. Filteren op `running` zou een afgeronde export
+ * onzichtbaar maken en de poll eeuwig laten wachten.
+ */
+const BULK_STATUS_QUERY = `
+  {
+    bulkOperations(first: 1, sortKey: CREATED_AT, reverse: true) {
+      edges { node { id status errorCode objectCount url partialDataUrl } }
+    }
+  }
+`;
+
+/**
+ * De bulk-mutatie, met of zonder datumfilter.
+ *
+ * Let op: binnen een bulk operation mag geen enkele connectie een
+ * `first`-argument dragen. Shopify weigert de mutatie anders — bulk levert per
+ * definitie álles, en pagineren binnen iets dat niet pagineert is tegenstrijdig.
+ * Daarom is dit niet simpelweg `ORDERS_QUERY` in een string.
+ *
+ * @param filter Leeg, of `(query: "updated_at:>='…'")`.
+ */
+function bulkOrdersDocument(filter: string): string {
+  return `
+      mutation StroomlijnBulkOrders {
+        bulkOperationRunQuery(
+          query: """
+            { orders${filter} { edges { node {
+              ${ORDER_SCALARS}
+              lineItems { edges { node { ${LINE_ITEM_FIELDS} } } }
+              refunds { ${REFUND_FIELDS} }
+            } } } }
+          """
+        ) {
+          bulkOperation { id status }
+          userErrors { field message }
+        }
+      }
+    `;
+}
+
+/**
+ * Elk GraphQL-document dat deze connector ooit verstuurt, op één plek.
+ *
+ * **Waarom dit bestaat.** `scripts/contract-shopify.mjs` stuurt deze documenten
+ * naar Shopify's publieke introspectieproxy en laat de build vallen op een veld
+ * dat niet bestaat of een query die boven de duizend punten uitkomt. Zou die
+ * controle de documenten uit de broncode moeten vissen met een reguliere
+ * expressie, dan toetst hij vroeg of laat iets anders dan wat hier verstuurd
+ * wordt — en een contractcontrole die het verkeerde contract toetst is erger
+ * dan geen.
+ *
+ * Een nieuwe query hoort dus hier bij te komen. Doet iemand dat niet, dan is de
+ * query ongetoetst; dat is de enige manier waarop deze lijst kan verouderen, en
+ * daarom staat hij naast de queries en niet in het script.
+ *
+ * `variables` bevat wat de proxy nodig heeft om te valideren, niet wat productie
+ * meestuurt: de proxy draait tegen een demowinkel en de waarden doen er niet toe.
+ */
+/**
+ * Welk veld op welk type deze connector selecteert.
+ *
+ * **Waarom dit naast `SHOPIFY_DOCUMENTS` staat.** Een GraphQL-document valideren
+ * tegen het schema vertelt je of een veld *bestaat*. Het vertelt je niet of het
+ * **verouderd** is — Shopify beantwoordt een verouderd veld gewoon, tot de
+ * versie waarin het weg is. Op 2026-08-21 bleek `QueryRoot.currentBulkOperation`
+ * in alle vier de ondersteunde versies verouderd te zijn, met een expliciete
+ * vervanger; niets in deze repository merkte dat op. Nu wel:
+ * `scripts/contract-shopify.ts` introspecteert elk type hieronder en faalt op
+ * een veld dat wij gebruiken en Shopify afraadt.
+ *
+ * De lijst is met de hand bijgehouden, en dat is een risico — daarom houdt
+ * `test/shopify.test.ts` bij dat elk woord uit de documenten hier voorkomt.
+ * Zonder die test zou een nieuw veld ongemerkt buiten de controle vallen, en
+ * dat is precies het defect dat dit moet vinden.
+ */
+export const SHOPIFY_VELDGEBRUIK: Readonly<Record<string, readonly string[]>> = {
+  QueryRoot: ['orders', 'shop', 'bulkOperations'],
+  Mutation: ['bulkOperationRunQuery'],
+  Shop: ['name'],
+  Order: [
+    'id',
+    'name',
+    'createdAt',
+    'displayFinancialStatus',
+    'displayFulfillmentStatus',
+    'cancelledAt',
+    'currencyCode',
+    'email',
+    'billingAddress',
+    'totalPriceSet',
+    'totalTaxSet',
+    'lineItems',
+    'transactions',
+    'refunds',
+  ],
+  LineItem: ['id', 'title', 'quantity', 'originalTotalSet', 'taxLines'],
+  TaxLine: ['rate', 'priceSet'],
+  Refund: ['id', 'createdAt', 'note', 'totalRefundedSet'],
+  OrderTransaction: ['id', 'kind', 'status', 'gateway', 'paymentId', 'processedAt', 'amountSet'],
+  MoneyBag: ['shopMoney'],
+  MoneyV2: ['amount', 'currencyCode'],
+  MailingAddress: ['countryCodeV2'],
+  BulkOperation: ['id', 'status', 'errorCode', 'objectCount', 'url', 'partialDataUrl'],
+  BulkOperationRunQueryPayload: ['bulkOperation', 'userErrors'],
+  UserError: ['field', 'message'],
+  OrderConnection: ['edges', 'pageInfo'],
+  OrderEdge: ['cursor', 'node'],
+  PageInfo: ['hasNextPage', 'endCursor'],
+};
+
+export const SHOPIFY_DOCUMENTS: readonly {
+  readonly naam: string;
+  readonly document: string;
+  readonly variables: Readonly<Record<string, unknown>>;
+  /**
+   * Draait dit document binnen een bulk operation?
+   *
+   * Bulk-mutaties omzeilen de kostenlimiet volledig, dus de puntengrens van
+   * 1.000 geldt er niet voor. De grens toch toepassen zou een geldige mutatie
+   * afkeuren.
+   */
+  readonly bulk: boolean;
+}[] = [
+  { naam: 'ping', document: PING_QUERY, variables: {}, bulk: false },
+  { naam: 'orders', document: ORDERS_QUERY, variables: { cursor: null, query: null }, bulk: false },
+  { naam: 'bulk-status', document: BULK_STATUS_QUERY, variables: {}, bulk: false },
+  { naam: 'bulk-orders (zonder filter)', document: bulkOrdersDocument(''), variables: {}, bulk: true },
+  {
+    naam: 'bulk-orders (met datumfilter)',
+    document: bulkOrdersDocument(`(query: "updated_at:>='2026-01-01T00:00:00.000Z'")`),
+    variables: {},
+    bulk: true,
+  },
+];
 
 /* -------------------------------------------------------------------------- */
 /*  De connector                                                               */
@@ -715,7 +1029,7 @@ export class ShopifyConnector {
 
   /** Werkt de koppeling? Goedkoopste query die er is: één scalar. */
   async ping(): Promise<string> {
-    const payload = await this.query('{ shop { name } }', {});
+    const payload = await this.query(PING_QUERY, {});
     const data = expectObject(CONNECTOR, payload['data']);
     const shop = expectObject(CONNECTOR, data['shop']);
     return expectString(CONNECTOR, shop, 'name', 'shop.name');
@@ -768,39 +1082,7 @@ export class ShopifyConnector {
    */
   async startBulkOrders(updatedAtMin?: Date): Promise<string> {
     const filter = updatedAtMin === undefined ? '' : `(query: "updated_at:>='${updatedAtMin.toISOString()}'")`;
-    // Let op: binnen een bulk operation mag geen enkele connectie een
-    // `first`-argument dragen. Shopify weigert de mutatie anders — bulk levert
-    // per definitie álles, en pagineren binnen iets dat niet pagineert is
-    // tegenstrijdig.
-    const document = `
-      mutation StroomlijnBulkOrders {
-        bulkOperationRunQuery(
-          query: """
-            { orders${filter} { edges { node {
-              id name createdAt displayFinancialStatus displayFulfillmentStatus
-              cancelledAt currencyCode email
-              billingAddress { countryCodeV2 }
-              totalPriceSet { shopMoney { amount currencyCode } }
-              totalTaxSet { shopMoney { amount currencyCode } }
-              lineItems { edges { node {
-                id title quantity
-                originalTotalSet { shopMoney { amount currencyCode } }
-                totalTaxSet { shopMoney { amount currencyCode } }
-                taxLines { rate }
-              } } }
-              refunds {
-                id createdAt note
-                totalRefundedSet { shopMoney { amount currencyCode } }
-              }
-            } } } }
-          """
-        ) {
-          bulkOperation { id status }
-          userErrors { field message }
-        }
-      }
-    `;
-    const payload = await this.query(document, {});
+    const payload = await this.query(bulkOrdersDocument(filter), {});
     const data = expectObject(CONNECTOR, payload['data']);
     const resultaat = expectObject(CONNECTOR, data['bulkOperationRunQuery']);
     assertNoUserErrors(resultaat);
@@ -815,12 +1097,14 @@ export class ShopifyConnector {
    * geldige uitkomst en geen fout — een winkel zonder orders in de periode.
    */
   async pollBulkOperation(): Promise<ShopifyBulkStatus> {
-    const payload = await this.query(
-      '{ currentBulkOperation { id status errorCode objectCount url partialDataUrl } }',
-      {},
-    );
+    const payload = await this.query(BULK_STATUS_QUERY, {});
     const data = expectObject(CONNECTOR, payload['data']);
-    const huidige = optionalObject(data, 'currentBulkOperation');
+    // Eén rand of geen. Geen rand betekent: er is nooit een bulk-operatie
+    // gestart voor deze app — een geldige toestand, geen fout.
+    const verzameling = optionalObject(data, 'bulkOperations');
+    const randen = verzameling === undefined ? [] : (optionalArray(verzameling, 'edges') ?? []);
+    const eerste = randen[0];
+    const huidige = eerste === undefined ? undefined : optionalObject(expectObject(CONNECTOR, eerste), 'node');
     if (huidige === undefined) {
       return { id: null, status: 'NONE', objectCount: 0, url: null, errorCode: null };
     }
