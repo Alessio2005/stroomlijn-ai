@@ -62,10 +62,9 @@ export function Register(props: { onAuthenticated: () => void; onSwitchToLogin: 
 
   return (
     <div className="login-page">
-      <div className="app-orbs" aria-hidden="true">
-        <div className="orb orb-1" />
-        <div className="orb orb-2" />
-      </div>
+      {/* De twee sierbollen van het donkere thema uit fase 9 stonden hier nog;
+          hun CSS was toen wél verwijderd. Zie de docblock van regel 5 in
+          scripts/style-guard.mjs. */}
 
       <div className="portal-stack wide">
         <BackToSite />
@@ -134,17 +133,16 @@ export function Register(props: { onAuthenticated: () => void; onSwitchToLogin: 
           )}
 
           {error !== null && (
-            <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+            <div className="alert" role="alert">
               {error}
             </div>
           )}
 
           <button
             type="submit"
-            className="btn primary"
+            className="btn primary block"
             disabled={!canSubmit}
-            style={{ width: '100%', justifyContent: 'center' }}
-          >
+         >
             {busy ? <Spinner /> : 'Omgeving aanmaken'}
           </button>
 

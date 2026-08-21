@@ -27,10 +27,9 @@ function tokenFromLocation(): string {
 function PortalShell(props: { children: ReactNode }): JSX.Element {
   return (
     <div className="login-page">
-      <div className="app-orbs" aria-hidden="true">
-        <div className="orb orb-1" />
-        <div className="orb orb-2" />
-      </div>
+      {/* De twee sierbollen van het donkere thema uit fase 9 stonden hier nog;
+          hun CSS was toen wél verwijderd. Zie de docblock van regel 5 in
+          scripts/style-guard.mjs. */}
       <div className="portal-stack">
         <BackToSite />
         {props.children}
@@ -75,10 +74,9 @@ export function ForgotPassword(props: { onBackToLogin: () => void }): JSX.Elemen
           </p>
           <button
             type="button"
-            className="btn primary"
-            style={{ width: '100%', justifyContent: 'center' }}
+            className="btn primary block"
             onClick={props.onBackToLogin}
-          >
+         >
             Terug naar inloggen
           </button>
         </div>
@@ -101,7 +99,7 @@ export function ForgotPassword(props: { onBackToLogin: () => void }): JSX.Elemen
             />
           </div>
 
-          <button type="submit" className="btn primary" disabled={busy} style={{ width: '100%', justifyContent: 'center' }}>
+          <button type="submit" className="btn primary block" disabled={busy}>
             {busy ? <Spinner /> : 'Stuur de herstellink'}
           </button>
 
@@ -150,7 +148,7 @@ export function ResetPassword(props: { onDone: () => void }): JSX.Element {
         <div className="login-card">
           <h1>Onvolledige link</h1>
           <p className="sub">Deze link mist het herstel-token. Vraag een nieuwe herstelmail aan.</p>
-          <button type="button" className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={props.onDone}>
+          <button type="button" className="btn primary block" onClick={props.onDone}>
             Naar inloggen
           </button>
         </div>
@@ -167,7 +165,7 @@ export function ResetPassword(props: { onDone: () => void }): JSX.Element {
             Alle openstaande sessies zijn beëindigd — ook op uw andere apparaten. Log opnieuw in met uw nieuwe
             wachtwoord.
           </p>
-          <button type="button" className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={props.onDone}>
+          <button type="button" className="btn primary block" onClick={props.onDone}>
             Naar inloggen
           </button>
         </div>
@@ -187,7 +185,7 @@ export function ResetPassword(props: { onDone: () => void }): JSX.Element {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
-            {tooShort && <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>Nog {12 - password.length} tekens te gaan.</p>}
+            {tooShort && <p className="field-hint">Nog {12 - password.length} tekens te gaan.</p>}
           </div>
 
           <div className="field">
@@ -200,21 +198,20 @@ export function ResetPassword(props: { onDone: () => void }): JSX.Element {
               value={repeat}
               onChange={(event) => setRepeat(event.target.value)}
             />
-            {mismatch && <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>De twee wachtwoorden zijn niet gelijk.</p>}
+            {mismatch && <p className="field-hint">De twee wachtwoorden zijn niet gelijk.</p>}
           </div>
 
           {error !== null && (
-            <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+            <div className="alert" role="alert">
               {error}
             </div>
           )}
 
           <button
             type="submit"
-            className="btn primary"
+            className="btn primary block"
             disabled={busy || tooShort || mismatch || password === ''}
-            style={{ width: '100%', justifyContent: 'center' }}
-          >
+         >
             {busy ? <Spinner /> : 'Wachtwoord instellen'}
           </button>
         </form>
@@ -276,7 +273,7 @@ export function VerifyEmail(props: { onDone: () => void }): JSX.Element {
           </>
         )}
         {state !== 'bezig' && (
-          <button type="button" className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={props.onDone}>
+          <button type="button" className="btn primary block" onClick={props.onDone}>
             Naar het dashboard
           </button>
         )}
@@ -352,7 +349,7 @@ export function AcceptInvitation(props: { onDone: () => void }): JSX.Element {
           <h1>Uitnodiging niet geldig</h1>
           <p className="sub">{loadError}</p>
           <p className="sub">Vraag uw beheerder om een nieuwe uitnodiging.</p>
-          <button type="button" className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={props.onDone}>
+          <button type="button" className="btn primary block" onClick={props.onDone}>
             Naar inloggen
           </button>
         </div>
@@ -366,7 +363,7 @@ export function AcceptInvitation(props: { onDone: () => void }): JSX.Element {
         <div className="login-card">
           <h1>Welkom bij {preview?.tenantName}</h1>
           <p className="sub">Uw account staat klaar. Log in met uw e-mailadres en het wachtwoord dat u zojuist koos.</p>
-          <button type="button" className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={props.onDone}>
+          <button type="button" className="btn primary block" onClick={props.onDone}>
             Naar inloggen
           </button>
         </div>
@@ -422,7 +419,7 @@ export function AcceptInvitation(props: { onDone: () => void }): JSX.Element {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          {tooShort && <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>Minstens twaalf tekens.</p>}
+          {tooShort && <p className="field-hint">Minstens twaalf tekens.</p>}
         </div>
 
         <div className="field">
@@ -435,21 +432,20 @@ export function AcceptInvitation(props: { onDone: () => void }): JSX.Element {
             value={repeat}
             onChange={(event) => setRepeat(event.target.value)}
           />
-          {mismatch && <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>De twee wachtwoorden zijn niet gelijk.</p>}
+          {mismatch && <p className="field-hint">De twee wachtwoorden zijn niet gelijk.</p>}
         </div>
 
         {error !== null && (
-          <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+          <div className="alert" role="alert">
             {error}
           </div>
         )}
 
         <button
           type="submit"
-          className="btn primary"
+          className="btn primary block"
           disabled={busy || tooShort || mismatch || password === ''}
-          style={{ width: '100%', justifyContent: 'center' }}
-        >
+       >
           {busy ? <Spinner /> : 'Account aanmaken'}
         </button>
       </form>

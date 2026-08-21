@@ -80,7 +80,7 @@ export function FlowNode(props: NodeProps<EditorFlowNode>): JSX.Element {
           // Bij twee takken moeten de twee uitgangen zichtbaar uit elkaar
           // liggen, anders raadt de klant welke de "ja"-tak is.
           style={branches.length === 1 ? undefined : { top: `${30 + index * 34}px` }}
-        >
+       >
           {BRANCH_LABEL[branch] !== '' && <span className="flow-branch-label">{BRANCH_LABEL[branch] ?? branch}</span>}
         </Handle>
       ))}

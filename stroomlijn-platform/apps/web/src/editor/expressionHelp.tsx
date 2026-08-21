@@ -123,7 +123,7 @@ export function ExpressionPicker(props: {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
         title="Verwijzing naar gegevens invoegen"
-      >
+     >
         {'{ }'}
       </button>
       {open && (
@@ -141,7 +141,7 @@ export function ExpressionPicker(props: {
                     props.onPick(item.expression);
                     setOpen(false);
                   }}
-                >
+               >
                   <span className="expr-item-label">{item.label}</span>
                   <code>{item.expression}</code>
                 </button>

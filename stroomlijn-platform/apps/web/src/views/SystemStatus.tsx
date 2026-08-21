@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { fetchHealth, type HealthReport } from '../api.js';
-import { Card, Empty, Spinner, formatDateTime } from '../components/ui.js';
+import { Section, Empty, Spinner, formatDateTime } from '../components/ui.js';
 
 /**
  * Systeemstatus.
@@ -40,7 +40,7 @@ export function SystemStatus(): JSX.Element {
 
   return (
     <>
-      <Card
+      <Section
         title="Systeemstatus"
         subtitle="Live controle van de onderdelen waar het platform op draait"
         actions={
@@ -59,13 +59,13 @@ export function SystemStatus(): JSX.Element {
               className="btn small"
               disabled={health.isFetching}
               onClick={() => void health.refetch()}
-            >
+           >
               {health.isFetching ? <Spinner /> : 'Nu controleren'}
             </button>
           </div>
         }
         padded={false}
-      >
+     >
         {health.isPending ? (
           <div className="empty">
             <Spinner />
@@ -94,9 +94,9 @@ export function SystemStatus(): JSX.Element {
             </div>
           </>
         )}
-      </Card>
+      </Section>
 
-      <Card title="Hoe dit is opgebouwd" subtitle="Zodat een storing te plaatsen is">
+      <Section title="Hoe dit is opgebouwd" subtitle="Zodat een storing te plaatsen is">
         <ol className="prose">
           <li>
             <strong>PostgreSQL</strong> bewaart alles van het Control Plane: tenants, workflows, executies en
@@ -118,7 +118,7 @@ export function SystemStatus(): JSX.Element {
             gebeurt ook niets.
           </li>
         </ol>
-      </Card>
+      </Section>
     </>
   );
 }

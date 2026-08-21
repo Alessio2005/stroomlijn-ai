@@ -10,7 +10,7 @@ import {
   type TeamMember,
 } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner, formatDateTime } from '../components/ui.js';
+import { Section, Empty, Spinner, formatDateTime } from '../components/ui.js';
 
 /**
  * Teambeheer: wie er in de omgeving zit en wie er is uitgenodigd.
@@ -94,7 +94,7 @@ export function Team(): JSX.Element {
 
   return (
     <>
-      <Card title="Collega uitnodigen" subtitle="Uw collega kiest zelf een wachtwoord; u krijgt het niet te zien.">
+      <Section title="Collega uitnodigen" subtitle="Uw collega kiest zelf een wachtwoord; u krijgt het niet te zien.">
         <form onSubmit={submit}>
           <div className="field-row">
             <div className="field">
@@ -117,14 +117,14 @@ export function Team(): JSX.Element {
               </select>
             </div>
           </div>
-          <p className="muted" style={{ margin: '-4px 0 14px', fontSize: 12 }}>{ROLE_HINT[role]}</p>
+          <p className="field-hint">{ROLE_HINT[role]}</p>
           <button type="submit" className="btn primary" disabled={invite.isPending}>
             {invite.isPending ? <Spinner /> : 'Uitnodiging versturen'}
           </button>
         </form>
-      </Card>
+      </Section>
 
-      <Card title="Openstaande uitnodigingen" padded={openInvitations.length === 0}>
+      <Section title="Openstaande uitnodigingen" padded={openInvitations.length === 0}>
         {invitations.isLoading ? (
           <Spinner />
         ) : openInvitations.length === 0 ? (
@@ -148,13 +148,13 @@ export function Team(): JSX.Element {
                     <td>{entry.email}</td>
                     <td>{ROLE_LABEL[entry.role] ?? entry.role}</td>
                     <td>{formatDateTime(entry.expiresAt)}</td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="right">
                       <button
                         type="button"
                         className="btn small"
                         disabled={withdraw.isPending}
                         onClick={() => withdraw.mutate(entry.id)}
-                      >
+                     >
                         Intrekken
                       </button>
                     </td>
@@ -164,9 +164,9 @@ export function Team(): JSX.Element {
             </table>
           </div>
         )}
-      </Card>
+      </Section>
 
-      <Card title="Teamleden" padded={(team.data ?? []).length === 0}>
+      <Section title="Teamleden" padded={(team.data ?? []).length === 0}>
         {team.isLoading ? (
           <Spinner />
         ) : (team.data ?? []).length === 0 ? (
@@ -189,7 +189,7 @@ export function Team(): JSX.Element {
                     <td>{member.email}</td>
                     <td>
                       {ROLE_LABEL[member.role] ?? member.role}
-                      {member.status !== 'active' && <span className="badge danger" style={{ marginLeft: 8 }}>Gedeactiveerd</span>}
+                      {member.status !== 'active' && <span className="badge danger">Gedeactiveerd</span>}
                     </td>
                     <td>{member.lastLoginAt === null ? 'Nooit' : formatDateTime(member.lastLoginAt)}</td>
                   </tr>
@@ -198,10 +198,10 @@ export function Team(): JSX.Element {
             </table>
           </div>
         )}
-      </Card>
+      </Section>
 
       {history.length > 0 && (
-        <Card title="Eerdere uitnodigingen" padded={false}>
+        <Section title="Eerdere uitnodigingen" padded={false}>
           <div className="table-scroll">
             <table>
               <thead>
@@ -228,7 +228,7 @@ export function Team(): JSX.Element {
               </tbody>
             </table>
           </div>
-        </Card>
+        </Section>
       )}
     </>
   );

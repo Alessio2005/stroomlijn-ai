@@ -135,15 +135,46 @@ describe('abonnement en verbruik', () => {
     expect(screen.getByText('huidig pakket')).toBeInTheDocument();
   });
 
-  it('legt uit dat er niets af te sluiten valt zolang Stripe ontbreekt', async () => {
+  it('wijst zonder Stripe naar de prijzenpagina in plaats van een dode knop', async () => {
     const fetch = stubFetch(routes({}, false));
     renderWithProviders(<Billing />);
 
     expect(await screen.findByText(/loopt op dit platform nog niet via Stripe/)).toBeInTheDocument();
-    // De pakketten zijn wel zichtbaar, maar er valt niets te bestellen.
-    for (const button of screen.getAllByRole('button', { name: 'Dit pakket kiezen' })) {
-      expect(button).toBeDisabled();
+
+    /*
+     * Hier stonden drie uitgeschakelde knoppen. Die zagen eruit als een keuze
+     * en deden niets, en een klant die wilde kopen liep erop dood. Nu is elke
+     * tegel een link naar de prijzenpagina van de site — ook omdat de bedragen
+     * hierboven uit `004_billing.sql` komen (DEC-002) en de site de geldende
+     * prijsstelling noemt (DEC-013).
+     */
+    const links = screen.getAllByRole('link', { name: /Bekijk dit pakket op/ });
+    expect(links).toHaveLength(PLANS.length);
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', expect.stringContaining('/prijzen'));
+      // Verlaat het portaal: nieuw tabblad, en zonder toegang tot window.opener.
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
+
+    // Er valt nog steeds niets te bestellen: er gaat geen enkel verzoek uit.
+    expect(screen.queryByRole('button', { name: 'Dit pakket kiezen' })).toBeNull();
     expect(fetch.calls.some((call) => call.url === '/api/billing/checkout')).toBe(false);
+  });
+
+  it('zet de drie pakketten in één rij naast elkaar', async () => {
+    stubFetch(routes({}, false));
+    const { container } = renderWithProviders(<Billing />);
+
+    /*
+     * `tile-grid` alleen vult met `auto-fill` en een minimumbreedte van 288px,
+     * en dat liet de derde tegel op een eigen regel vallen zodra de inhoud net
+     * te smal werd — alsof het duurste pakket iets anders was dan de andere
+     * twee. De modifier dwingt drie kolommen af; zie components.css.
+     */
+    await screen.findByText('Groei');
+    const grid = container.querySelector('.tile-grid--plans');
+    expect(grid).not.toBeNull();
+    expect(grid?.querySelectorAll('.tile')).toHaveLength(PLANS.length);
   });
 });

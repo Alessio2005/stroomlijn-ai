@@ -597,6 +597,34 @@ export async function fetchHealth(): Promise<HealthReport> {
 
 /* ------------------------------- Domeintypes ------------------------------- */
 
+/**
+ * De stand van de reconciliatie-inrichting.
+ *
+ * Deze vorm stond eerst alleen in `views/ReconciliationSetup.tsx`. Sinds het
+ * overzicht dezelfde stand toont — het is de eerste vraag die een nieuwe klant
+ * heeft, en die hoort niet achter een menu-item te zitten dat hij nog niet kent
+ * — staat hij hier. Eén vorm, één plek; twee kopieën lopen uiteen zodra de
+ * server een veld toevoegt.
+ */
+export interface SetupStep {
+  readonly step: string;
+  readonly done: boolean;
+  readonly detail: string;
+}
+
+export interface ReconciliationSetupStatus {
+  readonly mollie: { ready: boolean; detail: string };
+  readonly exact: { ready: boolean; detail: string; missing: readonly string[] };
+  readonly settings: {
+    readonly exactDivision: number | null;
+    readonly exactBankJournalCode: string | null;
+    readonly exactSuspenseGlAccount: string | null;
+    readonly syncEnabled: boolean;
+    readonly syncIntervalMinutes: number;
+  };
+  readonly nextSteps: readonly SetupStep[];
+}
+
 export interface MeResponse {
   readonly actorType: string;
   readonly role: string;

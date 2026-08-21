@@ -1,0 +1,424 @@
+/* ============================================================
+   Het raamwerk — zijbalk, kop, paginakop, inhoudskolom.
+
+   Zijn taak is vergeten te worden. Alles wat hier gebeurt gaat
+   over vindbaarheid en niet over aandacht: de zijbalk zegt waar
+   je bent, de kop scheidt alleen wanneer er iets te scheiden
+   valt, en de kolom houdt het werk in het midden van het scherm.
+   ============================================================ */
+
+.app { position: relative; display: flex; height: 100%; overflow: hidden; background: var(--surface-0); }
+
+/* ---------------------------------------------------------- zijbalk
+
+   Vier groepen, zes bestemmingen. Hiervoor stonden er veertien
+   bestemmingen in drie groepen, allemaal even zwaar aangezet — een
+   gereedschapskist voor wie hem gebouwd heeft. Wat eruit is, is niet
+   weg: het zit een niveau dieper, achter een tabstrook op de pagina
+   waar het thuishoort.
+
+   De balk is iets lichter dan het canvas in plaats van donkerder.
+   Donker maakt van het menu het zwaarste element op het scherm,
+   terwijl het het element is waar je het minst naar kijkt. */
+
+.rail {
+  position: relative; z-index: 3;
+  width: var(--rail-w); flex-shrink: 0;
+  display: flex; flex-direction: column;
+  background: var(--chrome-solid);
+  border-right: 1px solid var(--line);
+}
+
+.brand {
+  display: flex; align-items: center; gap: var(--space-3);
+  height: var(--topbar-h); flex: none;
+  padding: 0 var(--space-4);
+}
+.brand-mark {
+  flex: none; width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-mark);
+  background: var(--text-1); color: var(--surface-1);
+  font: var(--type-ui-strong); letter-spacing: var(--tracking-tight);
+}
+.brand-text { min-width: 0; }
+.brand-name {
+  font: var(--type-ui-strong); color: var(--text-1); letter-spacing: var(--tracking-tight);
+}
+.brand-sub {
+  font: var(--type-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase;
+  color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.nav {
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-5);
+  flex: 1; overflow-y: auto;
+}
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+
+/* Het kopje is een wegwijzer, geen knop: zacht, klein en niet aan te klikken.
+   Zet je hem zwaarder aan, dan concurreert hij met de items eronder. */
+.nav-group-label {
+  padding: 0 var(--space-3) var(--space-2);
+  font: var(--type-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase;
+  color: var(--text-3);
+}
+
+/*
+ * 34px op een muisscherm, 44px zodra er getikt wordt.
+ *
+ * Hier stond dat het item "34px hoog is maar 44px aanraakt, omdat de marge
+ * tussen de items meetelt". Dat klopte niet: `.nav-group` heeft `gap: 2px`,
+ * dus het raakvlak was 36px en niet 44px. Gemeten op 375px op 2026-08-20, en
+ * daarmee de tweede soort defect die deze fase opruimt — een commentaar dat
+ * een geruststelling geeft die niemand meer nagerekend heeft.
+ *
+ * Wat er nu staat: 34px waar met een muis gewezen wordt (een lijst waar je
+ * elke dag doorheen loopt mag dicht zijn), en `--target-min` onder 768px, waar
+ * een duim het doet. Zie de mediaquery onderaan dit bestand.
+ *
+ * Actief is een zacht blauw vlak met blauwe tekst — geen donkere balk. Op een
+ * licht canvas is een donkere markering het zwaarste dat er staat, en het
+ * menu hoort niet het zwaarste te zijn.
+ */
+.nav-item {
+  position: relative;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: 0 var(--space-3); min-height: var(--control-m);
+  border-radius: var(--radius-control);
+  background: none; border: none; width: 100%; text-align: left;
+  color: var(--text-2); font: var(--type-ui);
+  transition: var(--transition-control);
+}
+.nav-item:hover { background: var(--surface-2); color: var(--text-1); }
+.nav-item[aria-current='page'] {
+  background: var(--accent-soft); color: var(--accent-text); font: var(--type-ui-strong);
+}
+.nav-item[aria-current='page'] svg { color: var(--accent); }
+.nav-item svg { flex: none; color: var(--text-3); transition: color var(--dur-instant) var(--ease-out); }
+.nav-item:hover svg { color: var(--text-2); }
+.nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Een telling naast een bestemming, voor werk dat op iemand wacht. Alleen
+   zichtbaar als het getal boven nul staat: een badge met een 0 erin is ruis
+   die elke dag om aandacht vraagt zonder ooit iets te betekenen. */
+.nav-count {
+  flex: none; min-width: 20px; height: 18px; padding: 0 var(--space-1);
+  display: grid; place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--warn-fill); color: var(--warn-text);
+  font: var(--type-micro); font-variant-numeric: tabular-nums;
+}
+.nav-item[aria-current='page'] .nav-count { background: var(--surface-1); color: var(--warn-text); }
+
+/* ---------------------------------------------------------- account
+
+   Onderaan de balk, met een streep erboven. Dit is de enige plek waar staat
+   wie je bent en in welke omgeving je zit, en die vraag stel je zelden — dus
+   staat hij ver van het werk af. */
+
+.rail-foot { flex: none; padding: var(--space-3); border-top: 1px solid var(--line); }
+.account {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none; border: none; text-align: left;
+  border-radius: var(--radius-control);
+  transition: var(--transition-control);
+}
+.account:hover { background: var(--surface-2); }
+.avatar {
+  flex: none; width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3); color: var(--text-2);
+  font: var(--type-ui-strong); text-transform: uppercase;
+}
+.account-text { min-width: 0; flex: 1; }
+.account-text strong {
+  display: block; font: var(--type-ui); color: var(--text-1); font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.account-text span {
+  display: block; font: var(--type-micro); letter-spacing: var(--tracking-micro);
+  text-transform: uppercase; color: var(--text-3);
+}
+.account svg { flex: none; color: var(--text-3); }
+
+/* Het uitklapmenu onder het account. Een popover en geen dialoog: er staan
+   drie regels in, en een dialoog voor drie regels is een sloot om een
+   plas. */
+.menu {
+  position: absolute; bottom: calc(100% + var(--space-2)); left: var(--space-3); right: var(--space-3);
+  z-index: 20; padding: var(--space-2);
+  background: var(--surface-1); border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control); box-shadow: var(--shadow-float);
+  animation: menu-in var(--dur-quick) var(--ease-out);
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.menu-item {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  padding: var(--space-2) var(--space-3); min-height: var(--control-m);
+  background: none; border: none; text-align: left;
+  color: var(--text-2); font: var(--type-ui); text-decoration: none;
+  border-radius: var(--radius-mark);
+  transition: var(--transition-control);
+}
+.menu-item:hover { background: var(--surface-2); color: var(--text-1); }
+.menu-item svg { flex: none; color: var(--text-3); }
+.menu-sep { height: 1px; margin: var(--space-2) 0; background: var(--line); }
+
+/* ---------------------------------------------------------- hoofdkolom */
+
+.main {
+  position: relative; z-index: 1; flex: 1;
+  display: flex; flex-direction: column; overflow: hidden;
+  min-width: 0;
+}
+
+/*
+ * De kop scheidt niets zolang de inhoud bovenaan staat, dus tekent hij ook
+ * niets. Zodra er iets onderdoor schuift verschijnt de haarlijn: dat is de
+ * scroll-rand uit de vormtaal van iPadOS, en het verschil met een permanente
+ * streep is precies dat hij iets betekent.
+ *
+ * Glas staat hier en op de sheet, en verder nergens. Het heeft één functie —
+ * laten voelen dat er inhoud onderdoor schuift — en zodra het decoratie
+ * wordt, is het de duurste decoratie die er is.
+ */
+.topbar {
+  position: relative; z-index: 2; flex: none;
+  display: flex; align-items: center; gap: var(--space-3);
+  height: var(--topbar-h); padding: 0 var(--space-7);
+  background: var(--chrome);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-quick) var(--ease-out);
+}
+.main[data-scrolled='true'] .topbar { border-bottom-color: var(--line); }
+
+/* De titel in de kop is een kopie van de <h1> in de inhoud; precies één van
+   de twee is zichtbaar. Voor een schermlezer bestaat alleen de <h1>. */
+.topbar-title {
+  font: var(--type-ui-strong); color: var(--text-1); letter-spacing: var(--tracking-tight);
+  opacity: 0; transform: translateY(4px);
+  transition: opacity var(--dur-move) var(--ease-out), transform var(--dur-move) var(--ease-out);
+}
+.main[data-collapsed='true'] .topbar-title { opacity: 1; transform: none; }
+
+.topbar-actions { display: flex; align-items: center; gap: var(--space-2); }
+
+.rail-toggle {
+  display: none;
+  background: none; border: none; padding: var(--space-2);
+  margin-left: calc(var(--space-2) * -1);
+  color: var(--text-2); border-radius: var(--radius-control);
+  transition: var(--transition-control);
+}
+.rail-toggle:hover { color: var(--text-1); background: var(--surface-2); }
+
+.content { flex: 1; overflow-y: auto; padding: var(--space-7) var(--space-7) var(--space-10); }
+.content-inner {
+  max-width: var(--content-max); margin: 0 auto;
+  display: flex; flex-direction: column; gap: var(--space-6);
+}
+.content-inner.wide { max-width: var(--content-max-wide); }
+
+/* ---------------------------------------------------------- paginakop
+
+   Titel, één zin die zegt waar dit scherm over gaat, en rechts de primaire
+   actie. Die ene zin is geen opsmuk: hij is het verschil tussen een scherm
+   dat je moet leren kennen en een scherm dat zichzelf uitlegt. */
+
+.page-header { display: flex; align-items: flex-start; gap: var(--space-5); flex-wrap: wrap; }
+.page-header-text { flex: 1; min-width: 260px; }
+.page-header h1 { font: var(--type-title); letter-spacing: var(--tracking-tight); }
+.page-header p {
+  margin-top: var(--space-2); max-width: 68ch;
+  font: var(--type-body-lg); color: var(--text-2);
+}
+.page-header-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+
+/* De strook onder de paginakop. Hij hoort bij de kop en niet bij de inhoud,
+   dus staat hij dichter tegen de titel aan dan tegen wat eronder komt. */
+.page-tabs { margin-top: calc(var(--space-2) * -1); }
+
+/* ---------------------------------------------------------- 1024–1439 */
+
+@media (max-width: 1439px) {
+  .content-inner { max-width: none; }
+}
+
+/* ---------------------------------------------------------- 768–1023
+
+   De zijbalk klapt in tot iconen. Het label verdwijnt uit beeld maar níét
+   uit de toegankelijkheidsboom: met `display:none` verliezen alle
+   bestemmingen hun naam, en dan is het menu voor wie met een schermlezer
+   werkt een rij naamloze knoppen. */
+
+@media (max-width: 1023px) {
+  .rail { width: var(--rail-collapsed-w); }
+  .rail .nav-label, .brand-text, .account-text, .nav-group-label {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .brand { justify-content: center; padding: 0; }
+  .nav { padding: var(--space-2); }
+  .nav-item { justify-content: center; padding: 0; }
+  .nav-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; }
+  .nav-group { gap: var(--space-1); }
+  .account { justify-content: center; padding: var(--space-2); }
+  .account > svg { display: none; }
+  .menu { left: var(--space-2); right: auto; width: 240px; }
+  .topbar { padding: 0 var(--space-6); }
+  .content { padding: var(--space-6) var(--space-6) var(--space-9); }
+}
+
+/* ---------------------------------------------------------- < 768
+
+   Buiten beeld tot je hem roept. Escape, een klik naast het paneel en elke
+   navigatie sluiten hem; de focus blijft binnen het paneel zolang hij open
+   staat. Dezelfde afspraken als het menu van de site — dat gedrag is daar al
+   goed, en wordt hier nagebouwd omdat de twee projecten bewust geen code
+   delen. */
+
+@media (max-width: 767px) {
+  .rail {
+    position: fixed; inset: 0 auto 0 0; width: min(288px, 84vw);
+    transform: translateX(-100%);
+    transition: transform var(--dur-move) var(--ease-out);
+    box-shadow: var(--shadow-float);
+  }
+  .rail[data-open='true'] { transform: none; }
+  .rail .nav-label, .brand-text, .account-text, .nav-group-label {
+    position: static; width: auto; height: auto; margin: 0;
+    overflow: visible; clip: auto; border: 0;
+  }
+  .brand { justify-content: flex-start; padding: 0 var(--space-4); }
+  .nav { padding: var(--space-2) var(--space-3) var(--space-4); }
+  /* Onder 768px wordt er getikt en niet geklikt, en dan is 34px te weinig.
+     `--target-min` bestond al met precies dit doel in zijn eigen commentaar —
+     "44px blijft de minimale raakvlakmaat op aanraakschermen" — en werd hier
+     nergens gebruikt. Gemeten op 375px vóór deze regel: menu 32px, elk
+     menu-item 34px. Mo klaart zijn wachtrij met zijn duim; dat is precies de
+     breedte waarop dit telde. */
+  .nav-item { justify-content: flex-start; padding: 0 var(--space-3); min-height: var(--target-min); }
+  .nav-count { position: static; min-width: 20px; height: 18px; }
+  .account { justify-content: flex-start; padding: var(--space-2) var(--space-3); }
+  .account > svg { display: block; }
+  .menu { left: var(--space-3); right: var(--space-3); width: auto; }
+  .rail-scrim {
+    position: fixed; inset: 0; z-index: 2;
+    background: var(--scrim);
+    animation: fade-in var(--dur-quick) var(--ease-out);
+  }
+  .rail-toggle { display: inline-flex; justify-content: center; min-width: var(--target-min); min-height: var(--target-min); }
+  .topbar { padding: 0 var(--space-4); }
+  .content { padding: var(--space-5) var(--space-4) var(--space-9); }
+  .content-inner { gap: var(--space-5); }
+  .page-header h1 { font: var(--type-metric-sm); letter-spacing: var(--tracking-tight); }
+  .page-header p { font: var(--type-body); }
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------------------------------------------------------- portaal
+
+   Inloggen, aanmelden, wachtwoord herstellen. Dit is de naad met de website:
+   het enige scherm dat een vreemde ziet, en dus het scherm dat er het meest
+   als stroomlijn.ai uit hoort te zien. */
+
+.login-page {
+  display: grid; place-items: center; height: 100%;
+  padding: var(--space-6); overflow-y: auto;
+  background: var(--surface-0);
+}
+
+.portal-stack { width: 100%; max-width: 400px; }
+.portal-stack.wide { max-width: 464px; }
+.portal-stack .login-card { max-width: none; }
+
+.login-card {
+  width: 100%; max-width: 400px; padding: var(--space-7);
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+.login-card.wide { max-width: 464px; }
+.login-card h1 {
+  font: var(--type-heading); letter-spacing: var(--tracking-tight); margin-bottom: var(--space-2);
+}
+.login-card .sub { font: var(--type-body); color: var(--text-2); margin-bottom: var(--space-6); }
+.login-card .switch {
+  margin-top: var(--space-5); text-align: center; font: var(--type-small); color: var(--text-3);
+}
+
+/* Het beginscherm. Sjabloon A op zijn eenvoudigst: één gecentreerde kolom,
+   begrensde breedte, ruime verticale maat. Dezelfde `.login-page` eronder als
+   het inlogscherm, zodat de stap van hier naar inloggen een verandering van
+   inhoud is en niet van plaats. Zie DEC-024. */
+.home-card {
+  width: 100%; padding: var(--space-7);
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+  text-align: center;
+}
+.home-brand {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+/* Het merk uit `favicon.svg` — hetzelfde bestand als het tabblad en het
+   beginschermicoon. `design:drift` vergelijkt het byte voor byte met de site. */
+.home-mark { display: block; border-radius: var(--radius-control); }
+.home-brand h1 { font: var(--type-heading); letter-spacing: var(--tracking-tight); }
+.home-lead {
+  font: var(--type-body); color: var(--text-2);
+  margin-bottom: var(--space-6); text-wrap: pretty;
+}
+/* De drie deuren zijn `.btn.large` — 40px — en dat is onder de minimale
+   raakvlakmaat. Hier telt die maat op élke breedte en niet alleen op een
+   telefoon: dit is de eerste handeling die iemand in dit product doet, en de
+   knoppen staan alle drie onder elkaar, dus er is ruimte zat. Gemeten op
+   2026-08-20: 40px vóór deze regel, 44px erna. */
+.home-doors { display: grid; gap: var(--space-3); }
+.home-doors .btn { min-height: var(--target-min); }
+/* De externe deur is een <a> en geen <button>: hij gaat ergens heen. Dat kost
+   deze twee regels, want een link krijgt geen knopuitlijning cadeau. */
+.home-door-out {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: var(--space-2); text-decoration: none;
+}
+.home-status { margin-top: var(--space-6); }
+
+.back-to-site {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  font: var(--type-ui); color: var(--text-3); text-decoration: none;
+  transition: color var(--dur-instant) var(--ease-out);
+}
+.back-to-site:hover { color: var(--text-1); }
+.back-to-site svg { transition: transform var(--dur-instant) var(--ease-out); }
+.back-to-site:hover svg { transform: translateX(-2px); }
+
+.portal-foot {
+  margin-top: var(--space-4); padding: var(--space-5); text-align: center;
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.portal-foot-lead { font: var(--type-ui-strong); color: var(--text-1); margin-bottom: var(--space-1); }
+.portal-foot-body { font: var(--type-small); color: var(--text-3); margin-bottom: var(--space-4); }
+.portal-foot-body a {
+  color: var(--accent-text); text-decoration: underline;
+  text-underline-offset: 3px; text-decoration-color: var(--accent-line);
+}
+.portal-foot-body a:hover { text-decoration-color: currentColor; }
+.portal-foot-links { display: flex; gap: var(--space-2); justify-content: center; flex-wrap: wrap; }
+.portal-foot-links .btn { text-decoration: none; }
+
+/* Systeemstatus terwijl er nog niemand ingelogd kan zijn. */
+.offline-page { height: 100%; overflow-y: auto; padding: var(--space-7); background: var(--surface-0); }
+.offline-status { max-width: 880px; margin: 0 auto; }

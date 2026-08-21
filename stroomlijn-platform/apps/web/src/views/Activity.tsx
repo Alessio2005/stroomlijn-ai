@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { fetchAudit, type AuditEntry } from '../api.js';
-import { Card, Empty, Spinner, formatDateTime } from '../components/ui.js';
+import { Section, Empty, Spinner, formatDateTime } from '../components/ui.js';
 
 /**
  * Het logboek: wie deed wat, en wanneer.
@@ -99,13 +99,21 @@ export function Activity(): JSX.Element {
   }
 
   return (
-    <Card
+    <Section
       title="Activiteit"
       subtitle="Elke wijziging in dit account, nieuwste eerst"
       padded={false}
       actions={
+        /*
+          Drie filters zonder zichtbaar label: de eerste optie ("Alle
+          handelingen", "Iedereen") vertelt een ziende lezer waar het over gaat.
+          Een schermlezer krijgt die aanwijzing niet — die hoort alleen drie keer
+          "keuzelijst". Vandaar aria-label, en niet een <label>: er is geen plek
+          voor drie opschriften in een kopregel, en de zichtbare aanwijzing is
+          er al.
+        */
         <div className="row wrap">
-          <select value={action} onChange={(event) => setAction(event.target.value)} style={{ width: 210 }}>
+          <select aria-label="Filter op handeling" value={action} onChange={(event) => setAction(event.target.value)} >
             <option value="">Alle handelingen</option>
             {(log.data?.actions ?? []).map((entry) => (
               <option key={entry} value={entry}>
@@ -113,7 +121,7 @@ export function Activity(): JSX.Element {
               </option>
             ))}
           </select>
-          <select value={actorId} onChange={(event) => setActorId(event.target.value)} style={{ width: 190 }}>
+          <select aria-label="Filter op wie het deed" value={actorId} onChange={(event) => setActorId(event.target.value)} >
             <option value="">Iedereen</option>
             {[...actors.entries()].map(([id, email]) => (
               <option key={id} value={id}>
@@ -121,7 +129,7 @@ export function Activity(): JSX.Element {
               </option>
             ))}
           </select>
-          <select value={period} onChange={(event) => setPeriod(event.target.value)} style={{ width: 150 }}>
+          <select aria-label="Filter op periode" value={period} onChange={(event) => setPeriod(event.target.value)} >
             {PERIODS.map((entry) => (
               <option key={entry.value} value={entry.value}>
                 {entry.label}
@@ -130,7 +138,7 @@ export function Activity(): JSX.Element {
           </select>
         </div>
       }
-    >
+   >
       {log.isPending ? (
         <div className="empty">
           <Spinner />
@@ -165,7 +173,7 @@ export function Activity(): JSX.Element {
           </table>
         </div>
       )}
-    </Card>
+    </Section>
   );
 }
 

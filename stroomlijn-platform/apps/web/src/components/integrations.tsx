@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, type Connector, type ConnectorId } from '../api.js';
-import { Card, Spinner, StatusBadge } from './ui.js';
+import { Section, Spinner, StatusBadge } from './ui.js';
 
 /**
  * De koppelstatus van de MKB-pakketten, compact genoeg voor het startscherm.
@@ -48,25 +48,35 @@ export function IntegrationStatus(props: { onOpenConnections: () => void }): JSX
   });
 
   const tiles = connectors.data ?? [];
-  const live = tiles.filter((entry) => entry.status === 'connected').length;
-  const attention = tiles.filter((entry) => entry.status === 'expired' || entry.status === 'error').length;
+  /*
+   * Alleen tellen wat de klant zelf moet koppelen.
+   *
+   * KVK en VIES hebben `kind: 'platform'`: Stroomlijn levert die toegang en de
+   * klant hoeft er niets voor te doen, dus ze staan altijd op `connected`. Ze
+   * meetellen leverde de zin "2 van de 7 koppelingen actief" op in een omgeving
+   * waar nog helemaal niets gekoppeld was — een geruststelling over iets dat
+   * niet klopt is erger dan een lege teller.
+   */
+  const own = tiles.filter((entry) => entry.kind !== 'platform');
+  const live = own.filter((entry) => entry.status === 'connected').length;
+  const attention = own.filter((entry) => entry.status === 'expired' || entry.status === 'error').length;
 
   return (
-    <Card
+    <Section
       title="Uw automatisering op de achtergrond"
       subtitle={
         connectors.isPending
           ? 'De koppelingen worden opgehaald…'
           : attention > 0
-            ? `${live} van de ${tiles.length} koppelingen actief — ${attention} vraagt aandacht`
-            : `${live} van de ${tiles.length} koppelingen actief`
+            ? `${live} van de ${own.length} koppelingen actief — ${attention} vraagt aandacht`
+            : `${live} van de ${own.length} koppelingen actief`
       }
       actions={
         <button type="button" className="btn small" onClick={props.onOpenConnections}>
           Beheren
         </button>
       }
-    >
+   >
       {connectors.isPending ? (
         <div className="empty">
           <Spinner />
@@ -80,7 +90,7 @@ export function IntegrationStatus(props: { onOpenConnections: () => void }): JSX
               className="integration"
               onClick={props.onOpenConnections}
               title={connector.description}
-            >
+           >
               <span className="integration-mark" aria-hidden="true">
                 {CONNECTOR_MARK[connector.id]}
               </span>
@@ -93,6 +103,6 @@ export function IntegrationStatus(props: { onOpenConnections: () => void }): JSX
           ))}
         </div>
       )}
-    </Card>
+    </Section>
   );
 }

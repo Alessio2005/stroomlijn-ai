@@ -55,8 +55,12 @@ export function NodeInspector(props: {
 }): JSX.Element {
   const suggestions = suggestionsFor(props.graph, props.node.id, props.samples);
 
+  // Deze <div> droeg de klassenaam `inspector`, die in geen enkele stylesheet
+  // stond. De omhullende `.editor-inspector` in WorkflowEditor.tsx doet de
+  // opmaak, dus het weghalen verandert niets aan wat je ziet — en dat is precies
+  // waarom het er twee fasen lang kon blijven staan.
   return (
-    <div className="inspector">
+    <div>
       <div className="inspector-head">
         <div>
           <strong>{props.type?.label ?? props.node.type}</strong>
@@ -106,7 +110,7 @@ export function NodeInspector(props: {
             id="node-onerror"
             value={props.node.onError ?? 'stop'}
             onChange={(event) => props.onMeta({ onError: event.target.value === 'continue' ? 'continue' : 'stop' })}
-          >
+         >
             <option value="stop">De hele run stopt met een fout</option>
             <option value="continue">Doorgaan met een foutmelding als uitvoer</option>
           </select>
@@ -341,7 +345,7 @@ function KeyValueEditor(props: {
             className="btn small"
             aria-label={`Veld ${index + 1} verwijderen`}
             onClick={() => write(rows.filter((_row, position) => position !== index))}
-          >
+         >
             ×
           </button>
         </div>
@@ -425,7 +429,7 @@ function ConditionsEditor(props: {
               aria-label={`Vergelijking ${index + 1}`}
               value={operator}
               onChange={(event) => patch(index, 'operator', event.target.value)}
-            >
+           >
               {CONDITION_OPERATORS.map((candidate) => (
                 <option key={candidate} value={candidate}>
                   {OPERATOR_LABEL[candidate] ?? candidate}
@@ -447,7 +451,7 @@ function ConditionsEditor(props: {
               className="btn small"
               aria-label={`Voorwaarde ${index + 1} verwijderen`}
               onClick={() => write(rows.filter((_row, position) => position !== index))}
-            >
+           >
               ×
             </button>
           </div>
@@ -457,7 +461,7 @@ function ConditionsEditor(props: {
         type="button"
         className="btn small"
         onClick={() => write([...rows, { left: '', operator: 'equals', right: '' }])}
-      >
+     >
         Voorwaarde toevoegen
       </button>
     </div>

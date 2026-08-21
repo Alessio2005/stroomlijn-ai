@@ -9,9 +9,21 @@ import {
   type WebhookEndpoint,
   type WebhookEvent,
 } from '../api.js';
+import { IconShield } from '../components/icons.js';
 import { CONNECTOR_MARK } from '../components/integrations.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner, StatusBadge, formatDateTime } from '../components/ui.js';
+import {
+  Empty,
+  ErrorState,
+  PageHeader,
+  Section,
+  Spinner,
+  StatusBadge,
+  Tabs,
+  formatDateTime,
+  type TabDefinition,
+} from '../components/ui.js';
+import type { HubProps } from './screen.js';
 
 /**
  * Koppelingen en geheimen.
@@ -68,7 +80,7 @@ function secretForm(id: string): { label: string; short: string; placeholder: st
   );
 }
 
-export function Connections(): JSX.Element {
+export function Connections(props: HubProps): JSX.Element {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [keyFor, setKeyFor] = useState<ConnectorId | null>(null);
@@ -172,203 +184,223 @@ export function Connections(): JSX.Element {
     entry.connections.map((connection) => ({ connector: entry, connection })),
   );
 
+  /*
+   * Drie tabbladen in plaats van vijf secties onder elkaar.
+   *
+   * Geheimen en webhook-adressen zijn geen dagelijkse handelingen — je richt ze
+   * één keer in en kijkt er daarna alleen naar als er iets misgaat. Ze stonden
+   * onder de connectoren op hetzelfde scherm, en zorgden ervoor dat de pagina
+   * waar iemand elke week komt, begon met twee tabellen die hij nooit nodig
+   * heeft.
+   *
+   * Het webhook-tabblad is er niet wanneer het recht ontbreekt: een leeg
+   * tabblad met een 403 erachter is geen navigatie maar een val.
+   */
+  const tabs: TabDefinition[] = [
+    { id: 'integraties', label: 'Integraties', path: '/koppelingen' },
+    { id: 'geheimen', label: 'Geheimen', path: '/koppelingen/geheimen', count: credentials.data?.length ?? 0 },
+  ];
+  if (endpoints.isSuccess) {
+    tabs.push({ id: 'webhooks', label: 'Webhooks', path: '/koppelingen/webhooks' });
+  }
+  const active = tabs.find((tab) => tab.path === props.path) ?? tabs[0];
+
   return (
     <>
-      <Card
-        title="Koppelingen"
-        subtitle="Wat het platform met uw boekhouding, betalingen en bedrijfsgegevens mag doen"
+      <PageHeader
+        title={props.destination.title}
+        description={props.destination.description}
         actions={
           <button
             type="button"
-            className="btn small"
+            className="btn"
             disabled={connectors.isFetching}
             onClick={() => void connectors.refetch()}
-          >
+         >
             {connectors.isFetching ? <Spinner /> : 'Verversen'}
           </button>
         }
-      >
-        {connectors.isPending ? (
-          <div className="empty">
-            <Spinner />
-          </div>
-        ) : (
-          <div className="tile-grid">
-            {tiles.map((connector) => (
-              <ConnectorTile
-                key={connector.id}
-                connector={connector}
-                result={results[connector.id]}
-                busyTest={test.isPending && test.variables === connector.id}
-                busyAuthorize={authorize.isPending && authorize.variables === connector.id}
-                onAuthorize={() => authorize.mutate(connector.id)}
-                onTest={() => test.mutate(connector.id)}
-                onEnterKey={() => setKeyFor(keyFor === connector.id ? null : connector.id)}
-                keyFormOpen={keyFor === connector.id}
-              />
-            ))}
-          </div>
-        )}
-      </Card>
+      />
+      <Tabs
+        label="Onderdelen van koppelingen"
+        tabs={tabs}
+        activeId={active?.id ?? 'integraties'}
+        onSelect={(tab) => props.navigate(tab.path)}
+      />
 
-      {keyFor !== null && (
-        <ApiKeyForm
-          connector={tiles.find((entry) => entry.id === keyFor) as Connector}
-          busy={saveCredential.isPending}
-          onCancel={() => setKeyFor(null)}
-          onSave={(value, description) =>
-            saveCredential.mutate({
-              name: (tiles.find((entry) => entry.id === keyFor)?.credentialName ?? keyFor) as string,
-              value,
-              description,
-            })
-          }
-        />
+      {active?.id === 'integraties' && (
+        <>
+          {connectors.isPending ? (
+            <div className="tile-grid">
+              {[0, 1, 2, 3].map((index) => (
+                <div className="tile" key={index}>
+                  <span className="skeleton title" />
+                  <span className="skeleton line" />
+                  <span className="skeleton short" />
+                </div>
+              ))}
+            </div>
+          ) : connectors.isError ? (
+            <Section padded={false}>
+              <ErrorState
+                title="De koppelingen konden niet worden opgehaald"
+                onRetry={() => void connectors.refetch()}
+                busy={connectors.isFetching}
+              >
+                Het Control Plane antwoordde niet. Uw koppelingen zijn niet gewijzigd — dit scherm weet alleen even
+                niet welke er zijn.
+              </ErrorState>
+            </Section>
+          ) : (
+            <div className="tile-grid">
+              {tiles.map((connector) => (
+                <ConnectorTile
+                  key={connector.id}
+                  connector={connector}
+                  result={results[connector.id]}
+                  busyTest={test.isPending && test.variables === connector.id}
+                  busyAuthorize={authorize.isPending && authorize.variables === connector.id}
+                  onAuthorize={() => authorize.mutate(connector.id)}
+                  onTest={() => test.mutate(connector.id)}
+                  onEnterKey={() => setKeyFor(keyFor === connector.id ? null : connector.id)}
+                  keyFormOpen={keyFor === connector.id}
+                />
+              ))}
+            </div>
+          )}
+
+          {keyFor !== null && (
+            <ApiKeyForm
+              connector={tiles.find((entry) => entry.id === keyFor) as Connector}
+              busy={saveCredential.isPending}
+              onCancel={() => setKeyFor(null)}
+              onSave={(value, description) =>
+                saveCredential.mutate({
+                  name: (tiles.find((entry) => entry.id === keyFor)?.credentialName ?? keyFor) as string,
+                  value,
+                  description,
+                })
+              }
+            />
+          )}
+
+          {oauthConnections.length > 0 && (
+            <Section
+              title="Gekoppelde administraties"
+              subtitle="Per koppeling het token en wanneer het verloopt"
+              padded={false}
+            >
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Koppeling</th>
+                      <th>Administratie</th>
+                      <th>Status</th>
+                      <th>Verloopt</th>
+                      <th>Laatst ververst</th>
+                      <th className="right">Actie</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {oauthConnections.map(({ connector, connection }) => (
+                      <tr key={connection.id}>
+                        <td>
+                          <strong>{connector.label}</strong>
+                        </td>
+                        <td>
+                          <div>{connection.label}</div>
+                          {connection.externalAccountId !== null && (
+                            <div className="small mono">{connection.externalAccountId}</div>
+                          )}
+                        </td>
+                        <td>
+                          <StatusBadge status={connection.status} />
+                          {connection.lastError !== null && <div className="small muted">{connection.lastError}</div>}
+                        </td>
+                        <td className="mono">{formatDateTime(connection.expiresAt)}</td>
+                        <td className="mono">{formatDateTime(connection.lastRefreshedAt)}</td>
+                        <td className="right">
+                          <div className="row end">
+                            <button
+                              type="button"
+                              className="btn small"
+                              disabled={refreshConnection.isPending}
+                              onClick={() => refreshConnection.mutate(connection.id)}
+                           >
+                              Verversen
+                            </button>
+                            <button
+                              type="button"
+                              className="btn small danger"
+                              disabled={disconnect.isPending}
+                              onClick={() => disconnect.mutate(connection.id)}
+                           >
+                              Ontkoppelen
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Section>
+          )}
+        </>
       )}
 
-      {oauthConnections.length > 0 && (
-        <Card title="Gekoppelde administraties" subtitle="Per koppeling het token en wanneer het verloopt" padded={false}>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Koppeling</th>
-                  <th>Administratie</th>
-                  <th>Status</th>
-                  <th>Verloopt</th>
-                  <th>Laatst ververst</th>
-                  <th className="right">Actie</th>
-                </tr>
-              </thead>
-              <tbody>
-                {oauthConnections.map(({ connector, connection }) => (
-                  <tr key={connection.id}>
-                    <td>{connector.label}</td>
-                    <td>
-                      <div>{connection.label}</div>
-                      {connection.externalAccountId !== null && (
-                        <div className="small mono">{connection.externalAccountId}</div>
-                      )}
-                    </td>
-                    <td>
-                      <StatusBadge status={connection.status} />
-                      {connection.lastError !== null && (
-                        <div className="small muted" style={{ marginTop: 4 }}>
-                          {connection.lastError}
-                        </div>
-                      )}
-                    </td>
-                    <td className="mono">{formatDateTime(connection.expiresAt)}</td>
-                    <td className="mono">{formatDateTime(connection.lastRefreshedAt)}</td>
-                    <td className="right">
-                      <div className="row" style={{ justifyContent: 'flex-end' }}>
-                        <button
-                          type="button"
-                          className="btn small"
-                          disabled={refreshConnection.isPending}
-                          onClick={() => refreshConnection.mutate(connection.id)}
-                        >
-                          Verversen
-                        </button>
-                        <button
-                          type="button"
-                          className="btn small danger"
-                          disabled={disconnect.isPending}
-                          onClick={() => disconnect.mutate(connection.id)}
-                        >
-                          Ontkoppelen
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      <Card
-        title="Opgeslagen geheimen"
-        subtitle="Versleuteld met AES-256-GCM en nooit meer op te vragen — ook niet door Stroomlijn"
-        padded={false}
-      >
-        {(credentials.data?.length ?? 0) === 0 ? (
-          <Empty title="Nog geen geheimen opgeslagen">
-            Sleutels die u bij een koppeling invoert, verschijnen hier als naam en datum.
-          </Empty>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Naam</th>
-                  <th>Omschrijving</th>
-                  <th>Bijgewerkt</th>
-                  <th className="right">Actie</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(credentials.data ?? []).map((credential) => (
-                  <tr key={credential.id}>
-                    <td className="mono">{credential.name}</td>
-                    <td className="small muted">{credential.description || '—'}</td>
-                    <td className="mono">{formatDateTime(credential.updatedAt)}</td>
-                    <td className="right">
-                      <button
-                        type="button"
-                        className="btn small danger"
-                        disabled={removeCredential.isPending}
-                        onClick={() => removeCredential.mutate(credential.name)}
-                      >
-                        Verwijderen
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {endpoints.isSuccess && (
-        <Card
-          title="Webhook-adressen"
-          subtitle="Deze adressen geeft u aan uw leverancier; wij controleren de handtekening"
+      {active?.id === 'geheimen' && (
+        <Section
+          title="Opgeslagen geheimen"
+          subtitle="Versleuteld met AES-256-GCM en nooit meer op te vragen — ook niet door Stroomlijn"
           padded={false}
-        >
-          {(endpoints.data ?? []).length === 0 ? (
-            <Empty title="Nog geen webhook-adressen">
-              Stroomlijn richt deze in zodra een koppeling inkomende meldingen nodig heeft.
+       >
+          {(credentials.data?.length ?? 0) === 0 ? (
+            <Empty title="Nog geen geheimen opgeslagen" mark={<IconShield />}>
+              Sleutels die u bij een koppeling invoert, verschijnen hier als naam en datum. De waarde zelf verlaat de
+              browser één keer en komt er nooit meer uit.
             </Empty>
           ) : (
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Bron</th>
-                    <th>Adres</th>
-                    <th>Handtekening</th>
+                    <th>Naam</th>
+                    <th>Waarde</th>
+                    <th>Omschrijving</th>
+                    <th>Bijgewerkt</th>
+                    <th className="right">Actie</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(endpoints.data ?? []).map((endpoint) => (
-                    <tr key={endpoint.id}>
-                      <td>{endpoint.source}</td>
-                      <td className="mono" style={{ wordBreak: 'break-all' }}>
-                        {endpoint.url}
+                  {(credentials.data ?? []).map((credential) => (
+                    <tr key={credential.id}>
+                      <td className="mono">{credential.name}</td>
+                      {/*
+                        Hier hoort volgens de gangbare vorm een [Toon]-knop te
+                        staan. Die komt er niet, en dat is geen omissie: het
+                        Control Plane geeft de waarde niet terug — aan niemand,
+                        ook niet aan een beheerder, ook niet aan ons. Een knop
+                        die dat suggereert zou liegen over de enige eigenschap
+                        die dit scherm te verkopen heeft. Wat u wél kunt, is hem
+                        vervangen via de koppeling waar hij bij hoort.
+                      */}
+                      <td className="mono nowrap">
+                        <span aria-hidden="true">••••••••••••</span>
+                        <span className="sr-only">Versleuteld en niet in te zien</span>
                       </td>
-                      <td>
-                        <StatusBadge
-                          status={
-                            endpoint.requireSignature
-                              ? endpoint.hasSigningSecret
-                                ? 'valid'
-                                : 'absent'
-                              : 'not_required'
-                          }
-                        />
+                      <td className="small muted">{credential.description || '—'}</td>
+                      <td className="mono">{formatDateTime(credential.updatedAt)}</td>
+                      <td className="right">
+                        <button
+                          type="button"
+                          className="btn small danger"
+                          disabled={removeCredential.isPending}
+                          onClick={() => removeCredential.mutate(credential.name)}
+                       >
+                          Verwijderen
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -376,43 +408,97 @@ export function Connections(): JSX.Element {
               </table>
             </div>
           )}
-        </Card>
+        </Section>
       )}
 
-      {events.isSuccess && (events.data ?? []).length > 0 && (
-        <Card title="Laatst ontvangen webhooks" padded={false}>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Bron</th>
-                  <th>Handtekening</th>
-                  <th>Doorgezet</th>
-                  <th>Ontvangen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(events.data ?? []).map((event) => (
-                  <tr key={event.id}>
-                    <td>{event.source}</td>
-                    <td>
-                      <StatusBadge status={event.signatureStatus} />
-                      {event.signatureReason !== null && (
-                        <div className="small muted" style={{ marginTop: 4 }}>
-                          {event.signatureReason}
-                        </div>
-                      )}
-                    </td>
-                    <td className="mono">
-                      {event.forwardStatus === null ? (event.forwardError ?? '—') : `HTTP ${event.forwardStatus}`}
-                    </td>
-                    <td className="mono">{formatDateTime(event.receivedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+      {active?.id === 'webhooks' && (
+        <>
+          <Section
+            title="Webhook-adressen"
+            subtitle="Deze adressen geeft u aan uw leverancier; wij controleren de handtekening"
+            padded={false}
+         >
+            {(endpoints.data ?? []).length === 0 ? (
+              <Empty title="Nog geen webhook-adressen">
+                Stroomlijn richt deze in zodra een koppeling inkomende meldingen nodig heeft.
+              </Empty>
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Bron</th>
+                      <th>Adres</th>
+                      <th>Handtekening</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(endpoints.data ?? []).map((endpoint) => (
+                      <tr key={endpoint.id}>
+                        <td>
+                          <strong>{endpoint.source}</strong>
+                        </td>
+                        <td className="mono break">{endpoint.url}</td>
+                        <td>
+                          <StatusBadge
+                            status={
+                              endpoint.requireSignature
+                                ? endpoint.hasSigningSecret
+                                  ? 'valid'
+                                  : 'absent'
+                                : 'not_required'
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Section>
+
+          <Section title="Laatst ontvangen webhooks" subtitle="De laatste 25, nieuwste eerst" padded={false}>
+            {!events.isSuccess || (events.data ?? []).length === 0 ? (
+              <Empty title="Nog niets binnengekomen">
+                Zodra een leverancier een melding stuurt, staat hier of de handtekening klopte en of Stroomlijn hem
+                heeft doorgezet.
+              </Empty>
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Bron</th>
+                      <th>Handtekening</th>
+                      <th>Doorgezet</th>
+                      <th>Ontvangen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(events.data ?? []).map((event) => (
+                      <tr key={event.id}>
+                        <td>
+                          <strong>{event.source}</strong>
+                        </td>
+                        <td>
+                          <StatusBadge status={event.signatureStatus} />
+                          {event.signatureReason !== null && (
+                            <div className="small muted">{event.signatureReason}</div>
+                          )}
+                        </td>
+                        <td className="mono">
+                          {event.forwardStatus === null ? (event.forwardError ?? '—') : `HTTP ${event.forwardStatus}`}
+                        </td>
+                        <td className="mono">{formatDateTime(event.receivedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Section>
+        </>
       )}
     </>
   );
@@ -446,13 +532,13 @@ function ConnectorTile(props: {
       <p className="tile-note">{connector.description}</p>
 
       {connector.kind === 'platform' && (
-        <p className="tile-note small muted" style={{ flex: 'none' }}>
+        <p className="tile-note small muted tight">
           Inbegrepen bij Stroomlijn — u hoeft hier niets in te stellen.
         </p>
       )}
 
       {connector.kind === 'oauth2' && connector.connections.length > 0 && (
-        <p className="tile-note small muted" style={{ flex: 'none' }}>
+        <p className="tile-note small muted tight">
           {connector.connections.length === 1
             ? `Gekoppeld aan ${connector.connections[0]?.label}`
             : `${connector.connections.length} administraties gekoppeld`}
@@ -460,13 +546,13 @@ function ConnectorTile(props: {
       )}
 
       {connector.kind === 'api_key' && connector.hasCredential && (
-        <p className="tile-note small muted" style={{ flex: 'none' }}>
+        <p className="tile-note small muted tight">
           Sleutel opgeslagen op {formatDateTime(connector.credentialUpdatedAt)}
         </p>
       )}
 
       {!connector.available && (
-        <p className="tile-note small" style={{ flex: 'none', color: 'var(--warn)' }}>
+        <p className="tile-note small tone-warn tight">
           Stroomlijn moet deze koppeling eerst inrichten.
         </p>
       )}
@@ -486,7 +572,7 @@ function ConnectorTile(props: {
             className="btn small primary"
             disabled={!connector.available || props.busyAuthorize}
             onClick={props.onAuthorize}
-          >
+         >
             {props.busyAuthorize ? (
               <Spinner />
             ) : connector.connections.length === 0 ? (
@@ -503,7 +589,7 @@ function ConnectorTile(props: {
             className="btn small primary"
             disabled={!connector.available}
             onClick={props.onEnterKey}
-          >
+         >
             {props.keyFormOpen
               ? 'Sluiten'
               : connector.hasCredential
@@ -531,10 +617,10 @@ function ApiKeyForm(props: {
   const form = secretForm(props.connector.id);
 
   return (
-    <Card
+    <Section
       title={`${form.short} voor ${props.connector.label}`}
       subtitle="Eén keer invoeren; daarna is de waarde ook voor ons niet meer leesbaar"
-    >
+   >
       <div className="field">
         <label htmlFor="secret-value">{form.label}</label>
         <input
@@ -556,7 +642,7 @@ function ApiKeyForm(props: {
           onChange={(event) => setDescription(event.target.value)}
         />
       </div>
-      <p className="small muted" style={{ marginTop: 0 }}>
+      <p className="small muted">
         Wordt opgeslagen onder de naam <span className="mono">{props.connector.credentialName}</span>. Direct na het
         opslaan controleren we of {props.connector.label} de sleutel accepteert.
       </p>
@@ -566,13 +652,13 @@ function ApiKeyForm(props: {
           className="btn primary"
           disabled={value.trim() === '' || props.busy}
           onClick={() => props.onSave(value.trim(), description.trim())}
-        >
+       >
           {props.busy ? <Spinner /> : 'Versleuteld opslaan'}
         </button>
         <button type="button" className="btn" onClick={props.onCancel}>
           Annuleren
         </button>
       </div>
-    </Card>
+    </Section>
   );
 }

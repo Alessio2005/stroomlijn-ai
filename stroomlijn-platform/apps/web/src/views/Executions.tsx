@@ -3,15 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Execution, type RoiSummary, type Workflow } from '../api.js';
 import { useToast } from '../components/toast.js';
 import {
-  Card,
   Empty,
+  ErrorState,
+  Metric,
+  Section,
+  SkeletonRows,
   Spinner,
-  Stat,
   StatusBadge,
   formatDateTime,
   formatDuration,
-  formatEuro,
-  formatMinutes,
 } from '../components/ui.js';
 
 const STATUS_FILTERS = [
@@ -107,48 +107,68 @@ export function Executions(): JSX.Element {
   const successRate =
     totals === undefined || totals.runs === 0 ? null : Math.round((totals.successes / totals.runs) * 100);
   const averageDuration = averageOf(rows);
+  const filtered = status !== '' || workflowId !== '';
 
   return (
     <>
-      <div className="stat-grid">
-        <Stat
-          label="Bespaard (30 dagen)"
-          value={formatEuro(totals?.euroSaved ?? 0)}
-          hint={`${formatMinutes(totals?.minutesSaved ?? 0)} handwerk uitgespaard`}
+      {/*
+        Vier operationele cijfers, en bewust geen bespaard bedrag meer.
+        Dat stond hier én op het overzicht — twee schermen die hetzelfde getal
+        tonen zijn twee plekken waar iemand het kan lezen en één plek waar het
+        verouderd raakt. Dit scherm gaat over wat er nú draait; het bedrag hoort
+        bij de terugblik.
+      */}
+      <div className="metric-row">
+        <Metric
+          label="Getoond"
+          value={String(rows.length)}
+          hint={filtered ? 'binnen het huidige filter' : 'de laatste 100 verwerkingen'}
         />
-        <Stat
+        <Metric
           label="Nu bezig"
           value={String(busyCount)}
           hint={busyCount === 0 ? 'de motor staat stil' : 'wordt live bijgewerkt'}
         />
-        <Stat
+        <Metric
           label="Geslaagd"
           value={successRate === null ? '—' : `${successRate}%`}
-          hint={`${totals?.successes ?? 0} van ${totals?.runs ?? 0} runs`}
+          hint={`${totals?.successes ?? 0} van ${totals?.runs ?? 0} runs, 30 dagen`}
         />
-        <Stat
+        <Metric
           label="Gemiddelde looptijd"
           value={averageDuration === null ? '—' : formatDuration(averageDuration)}
-          hint="over de getoonde executies"
+          hint="over de getoonde verwerkingen"
         />
       </div>
 
-      <Card
-        title="Executies"
-        subtitle="Elke run van een workflow, met status en doorlooptijd in milliseconden"
+      <Section
+        title="Alle verwerkingen"
+        subtitle="Elke run van een workflow, met status en doorlooptijd"
         padded={false}
         actions={
-          <div className="row wrap">
-            <label className="switch-inline" htmlFor="auto-sync">
-              <input
-                id="auto-sync"
-                type="checkbox"
-                checked={autoSync}
-                onChange={(event) => setAutoSync(event.target.checked)}
-              />
-              <span className="small muted">auto-sync</span>
-            </label>
-            <select value={workflowId} onChange={(event) => setWorkflowId(event.target.value)} style={{ width: 190 }}>
+          <button
+            type="button"
+            className="btn small"
+            disabled={sync.isPending}
+            onClick={() => sync.mutate('handmatig')}
+         >
+            {sync.isPending ? <Spinner /> : 'Nu synchroniseren'}
+          </button>
+        }
+     >
+        {/*
+          De filters staan in de kaart en niet in de kop ernaast. Ze horen bij de
+          tabel eronder, en een rij bediening naast een titel leest als
+          gereedschap van de pagina in plaats van van de lijst.
+        */}
+        <div className="toolbar">
+          <div className="field">
+            <label htmlFor="filter-workflow">Workflow</label>
+            <select
+              id="filter-workflow"
+              value={workflowId}
+              onChange={(event) => setWorkflowId(event.target.value)}
+            >
               <option value="">Alle workflows</option>
               {(workflows.data ?? []).map((workflow) => (
                 <option key={workflow.id} value={workflow.id}>
@@ -156,42 +176,71 @@ export function Executions(): JSX.Element {
                 </option>
               ))}
             </select>
-            <select value={status} onChange={(event) => setStatus(event.target.value)} style={{ width: 140 }}>
+          </div>
+          <div className="field">
+            <label htmlFor="filter-status">Status</label>
+            <select id="filter-status" value={status} onChange={(event) => setStatus(event.target.value)}>
               {STATUS_FILTERS.map((filter) => (
                 <option key={filter.value} value={filter.value}>
                   {filter.label}
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn small"
-              disabled={sync.isPending}
-              onClick={() => sync.mutate('handmatig')}
-            >
-              {sync.isPending ? <Spinner /> : 'Nu synchroniseren'}
-            </button>
           </div>
-        }
-      >
+          <div className="spacer" />
+          <label className="switch-inline" htmlFor="auto-sync">
+            <input
+              id="auto-sync"
+              type="checkbox"
+              checked={autoSync}
+              onChange={(event) => setAutoSync(event.target.checked)}
+            />
+            <span className="small muted">auto-sync</span>
+          </label>
+        </div>
+
         {lastSync !== null && (
           <div className="sync-line small muted">
             Laatst gesynchroniseerd met de motor om{' '}
             {lastSync.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-            {autoSync && busyCount > 0 && ' · auto-sync loopt zolang er executies bezig zijn'}
+            {autoSync && busyCount > 0 && ' · auto-sync loopt zolang er verwerkingen bezig zijn'}
           </div>
         )}
 
         {executions.isPending ? (
-          <div className="empty">
-            <Spinner />
-          </div>
+          <SkeletonRows rows={6} label="De verwerkingen worden opgehaald" />
+        ) : executions.isError ? (
+          <ErrorState
+            title="De verwerkingen konden niet worden opgehaald"
+            onRetry={() => void executions.refetch()}
+            busy={executions.isFetching}
+          >
+            Het Control Plane antwoordde niet. Wat er draait, draait door — dit scherm weet alleen even niet wat.
+          </ErrorState>
         ) : rows.length === 0 ? (
-          <Empty title="Geen executies gevonden">
-            Pas het filter aan, of wacht tot een workflow opnieuw wordt aangeroepen.
+          <Empty
+            title={filtered ? 'Geen verwerkingen binnen dit filter' : 'Nog geen verwerkingen'}
+            action={
+              filtered ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setStatus('');
+                    setWorkflowId('');
+                  }}
+                >
+                  Filter wissen
+                </button>
+              ) : undefined
+            }
+          >
+            {filtered
+              ? 'Er is niets dat aan deze combinatie van workflow en status voldoet.'
+              : 'Zodra een workflow wordt aangeroepen, verschijnt elke run hier met zijn status en doorlooptijd.'}
           </Empty>
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll sticky">
             <table>
               <thead>
                 <tr>
@@ -200,14 +249,15 @@ export function Executions(): JSX.Element {
                   <th>Aanleiding</th>
                   <th>Gestart</th>
                   <th className="right">Duur</th>
-                  <th className="right">ms</th>
                   <th>Melding</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((execution) => (
                   <tr key={execution.id}>
-                    <td>{execution.workflowName ?? '—'}</td>
+                    <td>
+                      <strong>{execution.workflowName ?? '—'}</strong>
+                    </td>
                     <td>
                       <StatusBadge status={execution.status} />
                     </td>
@@ -215,8 +265,13 @@ export function Executions(): JSX.Element {
                       {execution.mode} · {execution.source}
                     </td>
                     <td className="mono">{formatDateTime(execution.startedAt)}</td>
+                    {/*
+                      Eén kolom voor de duur, niet twee. Hier stonden "Duur" en
+                      "ms" naast elkaar met hetzelfde getal in twee notaties;
+                      onder de seconde toont `formatDuration` de milliseconden
+                      toch al, dus de tweede kolom voegde alleen breedte toe.
+                    */}
                     <td className="right mono">{formatDuration(execution.durationMs)}</td>
-                    <td className="right mono">{execution.durationMs === null ? '—' : execution.durationMs}</td>
                     <td className="small muted">{execution.errorMessage ?? '—'}</td>
                   </tr>
                 ))}
@@ -224,48 +279,7 @@ export function Executions(): JSX.Element {
             </table>
           </div>
         )}
-      </Card>
-
-      <Card
-        title="Opbrengst per workflow"
-        subtitle="Geslaagde runs × bespaarde tijd × uurtarief, over de laatste 30 dagen"
-        padded={false}
-      >
-        {(roi.data?.workflows.length ?? 0) === 0 ? (
-          <Empty title="Nog niets te berekenen">
-            Zodra er geslaagde runs zijn, staat hier wat die aan handwerk hebben uitgespaard.
-          </Empty>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Workflow</th>
-                  <th className="right">Runs</th>
-                  <th className="right">Geslaagd</th>
-                  <th className="right">Mislukt</th>
-                  <th className="right">Gem. duur</th>
-                  <th className="right">Tijd bespaard</th>
-                  <th className="right">Waarde</th>
-                </tr>
-              </thead>
-              <tbody>
-                {roi.data?.workflows.map((row) => (
-                  <tr key={row.workflowId ?? row.workflowName ?? 'onbekend'}>
-                    <td>{row.workflowName ?? 'Zonder naam'}</td>
-                    <td className="right mono">{row.runs}</td>
-                    <td className="right mono">{row.successes}</td>
-                    <td className="right mono">{row.failures}</td>
-                    <td className="right mono">{formatDuration(row.averageDurationMs)}</td>
-                    <td className="right mono">{formatMinutes(row.minutesSaved)}</td>
-                    <td className="right mono">{formatEuro(row.euroSaved)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      </Section>
     </>
   );
 }

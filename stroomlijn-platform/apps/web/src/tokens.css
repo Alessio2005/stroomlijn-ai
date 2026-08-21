@@ -1,0 +1,286 @@
+/* ============================================================
+   Stroomlijn Dashboard — tokens
+
+   Eén plek waar een waarde vandaan komt. Buiten dit bestand hoort
+   geen enkele kleur, lettergrootte of afstand als los getal voor
+   te komen; `scripts/style-guard.mjs` bewaakt dat.
+
+   ------------------------------------------------------------
+   Fase 10 — van grafiet naar papier
+
+   Hiervoor was dit vlak `#101113`: letterlijk de inkt van
+   stroomlijn.ai. Dat was een goede keuze voor het doel dat toen
+   voorop stond (site en dashboard zijn één bedrijf), en een
+   slechte voor het doel dat nu voorop staat: dit is een werkbank
+   waar iemand elke ochtend een uur in zit, met tabellen, bedragen
+   en beslissingen.
+
+   Donker vraagt op zo'n scherm om zware vlakken om hiërarchie te
+   maken, en die vlakken vullen precies de ruimte die het lezen
+   makkelijk maakt. Licht doet dat met wit en lucht.
+
+   De verdeling die overblijft:
+
+     Apple bepaalt waar iets staat, hoe het zich groepeert en wat
+     er gebeurt als je scrollt. De HIG levert de structuur.
+
+     Stroomlijn bepaalt waar het van gemaakt is: de twee
+     lettertypen van de site, de bewegingscurve, en de regel dat
+     kleur alleen betekenis draagt en nooit decoratie is.
+
+   Wat site en dashboard nog wél delen, en wat bewust uiteenloopt,
+   staat in docs/03_product/design_system.md en wordt gemeten door
+   `npm run design:drift`.
+
+   ------------------------------------------------------------
+   Contrast
+
+   Elke tekstkleur hieronder is gemeten tegen de vlakken waar hij
+   daadwerkelijk op staat, met de WCAG-formule. Waar de
+   systeemkleur van Apple onder 4,5:1 uitkwam — en dat doet hij
+   voor álle vier de statuskleuren én voor het blauw — staat er
+   een donkerder variant voor tekst naast, en blijft de originele
+   kleur voor het vlak, de stip en de rand. Dat is geen
+   afwijking van de vormtaal maar de reden dat Apple zelf ook
+   twee sets heeft.
+   ============================================================ */
+
+:root {
+  /* ---------------------------------------------------------- vlakken
+
+     Vier niveaus, geen vijfde.
+
+       0  het canvas waar de pagina op ligt
+       1  wit: een kaart, een paneel, een tabel
+       2  ingeklonken: een groepsrij, een hover, een spoor
+       3  dieper ingeklonken: een baan, een scheiding, een actief vlak
+
+     Wit is hier een niveau en geen achtergrond. Op een grijs
+     canvas betekent wit "dit is een ding"; op een wit canvas
+     betekent het niets meer, en dan moet je randen gaan zetten om
+     hetzelfde te zeggen. */
+  --surface-0: #f5f5f7;
+  --surface-1: #ffffff;
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+
+  /* Het raamwerk — zijbalk en kop — is doorschijnend wit met blur:
+     inhoud die eronder wegschuift blijft voelbaar zonder leesbaar
+     te blijven. Dit is de enige plek waar glas gebruikt wordt. */
+  --chrome: rgba(255, 255, 255, 0.72);
+  --chrome-solid: #fbfbfd;
+
+  /* ---------------------------------------------------------- lijnen
+
+     Zwart op lage dekking, niet grijs: een grijze lijn heeft een
+     eigen kleur en gaat vloeken zodra hij op een gekleurd vlak
+     ligt. Twee gewichten: binnen een groep, en om een groep of
+     een bedieningselement heen. */
+  --line: rgba(0, 0, 0, 0.06);
+  --line-strong: rgba(0, 0, 0, 0.12);
+
+  /* ---------------------------------------------------------- tekst
+
+     Drie stappen, en alle drie halen AA op alle vier de vlakken.
+
+       --text-1  16,8:1 op wit — koppen, bedragen, namen
+       --text-2  10,0:1 op wit — lopende tekst, uitleg
+       --text-3   5,1:1 op wit — metadata, kolomkoppen, hints
+
+     De opdracht noemde #86868B als gedempte tekst. Gemeten haalt
+     die 3,6:1 op wit: onder AA, en dit token draagt tijdstempels
+     en kolomkoppen in een financieel scherm. #6E6E73 is Apple's
+     eigen `secondaryLabel` en de zachtste tint die het nog haalt.
+
+     --text-disabled staat er los van. Uitgeschakelde bediening is
+     in WCAG uitgezonderd van de contrasteis, en dat is precies de
+     bedoeling: hij moet er onbereikbaar uitzien. */
+  --text-1: #1d1d1f;
+  --text-2: #424245;
+  --text-3: #6e6e73;
+  --text-disabled: #a1a1a6;
+  --text-on-accent: #ffffff;
+
+  /* ---------------------------------------------------------- accent
+
+     Vier blauwen, elk met één taak, omdat één blauw ze niet alle
+     vier kan doen:
+
+       --accent        #007AFF, de identiteit. Stippen, actieve
+                       markering, voortgang, focusring. Nooit tekst:
+                       4,0:1 op wit.
+       --accent-strong  het vlak dat witte tekst draagt (5,0:1).
+       --accent-hover   diezelfde knop onder de muis.
+       --accent-text    blauw als tekst op wit of canvas (6,9:1).
+
+     Blauw is hier zeldzaam. Eén primaire actie per scherm, de
+     actieve regel in het menu, en verder niets. */
+  --accent: #007aff;
+  --accent-strong: #0a6be0;
+  --accent-hover: #0857b8;
+  --accent-text: #0057b8;
+  --accent-soft: #eaf3ff;
+  --accent-line: #d3e4fb;
+
+  /* ---------------------------------------------------------- status
+
+     Per toon drie tokens, en ze doen echt drie verschillende
+     dingen: `text` op wit of op de eigen vulling, `fill` als
+     achtergrond van een chip of melding, `line` als rand, `dot`
+     als stip.
+
+     De stip is de systeemkleur van Apple (#34C759, #FF9500,
+     #FF3B30). Die haalt als tekst geen AA — vandaar de donkere
+     tekstvariant ernaast. De stip mag zo licht zijn omdat hij
+     nooit alleen staat: er hoort altijd een Nederlands woord bij,
+     en in de statuschip ook nog een teken. Kleur draagt hier geen
+     betekenis in zijn eentje; dit staat op de schermen waar
+     iemand een boeking goedkeurt, en dat wordt soms nagelezen op
+     een afdruk in grijstinten. */
+  --ok-text: #0e7a3d;
+  --ok-fill: #e9f7ee;
+  --ok-line: #cfebd9;
+  --ok-dot: #34c759;
+
+  --warn-text: #8a5300;
+  --warn-fill: #fff3e3;
+  --warn-line: #f6e2c4;
+  --warn-dot: #ff9500;
+
+  --danger-text: #b3261e;
+  --danger-fill: #fdecea;
+  --danger-line: #f5d3cf;
+  --danger-dot: #ff3b30;
+
+  --neutral-text: #5d5d63;
+  --neutral-fill: #f2f2f7;
+  --neutral-line: #e1e1e6;
+  --neutral-dot: #8e8e93;
+
+  /* Het waas onder een sheet of het uitgeklapte menu. Op licht mag
+     het lichter dan op donker; 32% houdt de pagina herkenbaar. */
+  --scrim: rgba(0, 0, 0, 0.32);
+  --selection: #d3e4fb;
+
+  /* De focusring is het blauw plus een zachte halo eromheen. Die
+     halo is er voor de gevallen waarin de ring op een blauw vlak
+     terechtkomt — op de primaire knop bijvoorbeeld — waar een
+     enkele lijn zou verdwijnen. */
+  --focus: #007aff;
+  --focus-halo: rgba(0, 122, 255, 0.22);
+
+  /* ---------------------------------------------------------- letters
+
+     Manrope draagt de bediening, labels, koppen en cijfers; DM Sans
+     de lopende tekst. Dezelfde twee bestanden als de site, zelf
+     gehost.
+
+     De opdracht vroeg om de systeemstack van Apple. Die is hier
+     bewust niet overgenomen als eerste keus, om twee redenen: het
+     is het enige merkkenmerk dat site en dashboard nog delen, en
+     -apple-system geeft op Windows — waar deze klanten zitten —
+     gewoon Segoe UI, dus je ruilt een eigen letter in voor de
+     letter van iemand anders. De stack staat er wél áchter, zodat
+     een Mac bij een trage verbinding op SF terugvalt en niet op
+     Arial.
+
+     Geen webfont voor `mono`: dat is een technische eis (uitlijnen
+     van sleutels en expressies), geen merkeis. */
+  --font-ui: 'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
+  --font-prose: 'DM Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  /* Elf maten met vaste regelafstand. `font:` is een verkorte
+     notatie: hij zet ook de familie én zet font-variant-numeric
+     terug op normaal. Wie tabelcijfers wil, zet `.tabular` erná.
+
+     De negatieve letterafstand op de grote maten is wat een kop
+     van 28px laat lezen als een kop en niet als opgeblazen tekst. */
+  --type-title: 700 28px/34px var(--font-ui);
+  --type-heading: 600 19px/25px var(--font-ui);
+  --type-subheading: 600 15px/20px var(--font-ui);
+  --type-body: 400 14px/21px var(--font-prose);
+  --type-body-lg: 400 15px/23px var(--font-prose);
+  --type-ui: 500 13px/18px var(--font-ui);
+  --type-ui-strong: 600 13px/18px var(--font-ui);
+  --type-small: 400 13px/19px var(--font-prose);
+  --type-micro: 600 11px/14px var(--font-ui);
+  --type-metric: 700 32px/36px var(--font-ui);
+  --type-metric-sm: 700 22px/26px var(--font-ui);
+
+  --tracking-tight: -0.021em;
+  --tracking-metric: -0.03em;
+  --tracking-micro: 0.06em;
+
+  /* ---------------------------------------------------------- ruimte
+
+     De schaal uit de opdracht, één op één: 4, 8, 12, 16, 20, 24,
+     32, 40, 48, 64. Tien stappen klinkt als veel; het punt is dat
+     er niets tússen mag zitten. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* Hoogtes van bediening en de rijhoogte van een tabel. 48px is
+     ruimer dan de 40px die er stond: een tabel met bedragen leest
+     op lucht, niet op dichtheid. 44px blijft de minimale
+     raakvlakmaat op aanraakschermen. */
+  --control-s: 28px;
+  --control-m: 34px;
+  --control-l: 40px;
+  --row-h: 48px;
+  --target-min: 44px;
+
+  /* ---------------------------------------------------------- randen
+
+     Kaarten 16, bediening 10, kleine markeringen 6, en een pil
+     voor de statuschip. Meer straal dan de site (die er precies
+     één kent, van 4px) omdat een licht vlak zonder ronding als
+     een tabelcel leest en niet als een kaart.
+
+     `--radius-pill` is er voor chips en voortgangsbalken. Niet
+     voor knoppen: als álles een pil is, zegt de pil niets meer. */
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-mark: 6px;
+  --radius-pill: 9999px;
+
+  /* Diepte is hier zacht en dubbel: een korte schaduw die de rand
+     aanzet, en een lange die de kaart van het canvas tilt. Eén
+     enkele schaduw wordt óf te hard óf te wazig.
+
+     --shadow-float is voor wat écht boven de pagina hangt: menu,
+     popover, sheet, melding. */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 12px rgba(0, 0, 0, 0.03);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --shadow-float: 0 8px 16px rgba(0, 0, 0, 0.08), 0 24px 48px rgba(0, 0, 0, 0.12);
+  --shadow-pop: 0 1px 3px rgba(0, 0, 0, 0.08);
+
+  /* ---------------------------------------------------------- beweging
+
+     De curve van de site, ongewijzigd. Drie duren, en de langste
+     is 220ms: alles daarboven voelt als wachten op een animatie
+     in plaats van als een reactie. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-instant: 120ms;
+  --dur-quick: 180ms;
+  --dur-move: 220ms;
+  --transition-control: background-color var(--dur-instant) var(--ease-out),
+    border-color var(--dur-instant) var(--ease-out), color var(--dur-instant) var(--ease-out),
+    box-shadow var(--dur-instant) var(--ease-out), transform var(--dur-instant) var(--ease-out);
+
+  /* ---------------------------------------------------------- maten */
+  --rail-w: 248px;
+  --rail-collapsed-w: 64px;
+  --content-max: 1180px;
+  --content-max-wide: 1640px;
+  --topbar-h: 56px;
+  --list-w: 380px;
+}

@@ -1,8 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api } from '../api.js';
+import { api, type ReconciliationSetupStatus } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner, Toggle } from '../components/ui.js';
+import {
+  Checklist,
+  Empty,
+  ErrorState,
+  PageHeader,
+  Section,
+  SkeletonBlock,
+  Toggle,
+} from '../components/ui.js';
+import type { ScreenMeta } from './screen.js';
 
 /**
  * Onboarding van de reconciliatie.
@@ -24,18 +33,9 @@ import { Card, Empty, Spinner, Toggle } from '../components/ui.js';
  * het moment van invullen te staan, niet in de documentatie.
  */
 
-interface SetupStatus {
-  readonly mollie: { ready: boolean; detail: string };
-  readonly exact: { ready: boolean; detail: string; missing: readonly string[] };
-  readonly settings: {
-    readonly exactDivision: number | null;
-    readonly exactBankJournalCode: string | null;
-    readonly exactSuspenseGlAccount: string | null;
-    readonly syncEnabled: boolean;
-    readonly syncIntervalMinutes: number;
-  };
-  readonly nextSteps: readonly { step: string; done: boolean; detail: string }[];
-}
+/* De vorm staat in api.ts: het overzicht toont dezelfde stand, en twee kopieën
+   van hetzelfde antwoord lopen uiteen zodra de server een veld toevoegt. */
+type SetupStatus = ReconciliationSetupStatus;
 
 interface Division {
   readonly code: number;
@@ -53,7 +53,7 @@ interface GlAccount {
   readonly description: string;
 }
 
-export function ReconciliationSetup(): JSX.Element {
+export function ReconciliationSetup(props: { destination: ScreenMeta }): JSX.Element {
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -148,8 +148,36 @@ export function ReconciliationSetup(): JSX.Element {
     onError: (caught) => toast.fromError(caught, 'De test kon niet uitgevoerd worden.'),
   });
 
-  if (status.isLoading) return <Spinner />;
-  if (status.data === undefined) return <Empty title="Kon de instellingen niet laden" />;
+  const header = <PageHeader title={props.destination.title} description={props.destination.description} />;
+
+  if (status.isLoading) {
+    return (
+      <>
+        {header}
+        <Section padded={false}>
+          <SkeletonBlock lines={5} label="De inrichting wordt opgehaald" />
+        </Section>
+      </>
+    );
+  }
+
+  if (status.data === undefined) {
+    return (
+      <>
+        {header}
+        <Section padded={false}>
+          <ErrorState
+            title="De inrichting kon niet worden opgehaald"
+            onRetry={() => void status.refetch()}
+            busy={status.isFetching}
+          >
+            Het Control Plane antwoordde niet op de vraag hoe uw reconciliatie is ingesteld. Er is niets gewijzigd;
+            dit scherm weet alleen even niet wat er al klaarstaat.
+          </ErrorState>
+        </Section>
+      </>
+    );
+  }
 
   const settings = status.data.settings;
   const currentJournal = journal !== '' ? journal : (settings.exactBankJournalCode ?? '');
@@ -157,21 +185,13 @@ export function ReconciliationSetup(): JSX.Element {
   const complete = chosenDivision !== null && currentJournal !== '' && currentGl !== '';
 
   return (
-    <div className="stack">
-      <Card title="Wat er nog moet gebeuren" subtitle="Stroomlijn kan pas boeken als deze stappen klaar zijn.">
-        <ol className="checklist">
-          {status.data.nextSteps.map((step) => (
-            <li key={step.step} className={step.done ? 'is-done' : undefined}>
-              <strong>
-                {step.done ? '✓' : '○'} {step.step}
-              </strong>
-              <div className="muted small">{step.detail}</div>
-            </li>
-          ))}
-        </ol>
-      </Card>
+    <>
+      {header}
+      <Section title="Wat er nog moet gebeuren" subtitle="Stroomlijn kan pas boeken als deze stappen klaar zijn.">
+        <Checklist steps={status.data.nextSteps} />
+      </Section>
 
-      <Card title="Mollie" subtitle={status.data.mollie.detail}>
+      <Section title="Mollie" subtitle={status.data.mollie.detail}>
         <div className="stack">
           <label className="field">
             <span>API-sleutel</span>
@@ -190,17 +210,17 @@ export function ReconciliationSetup(): JSX.Element {
           <div>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn primary"
               disabled={mollieKey.trim() === '' || saveKey.isPending}
               onClick={() => saveKey.mutate(mollieKey.trim())}
-            >
+           >
               Sleutel opslaan
             </button>
           </div>
         </div>
-      </Card>
+      </Section>
 
-      <Card title="Exact Online" subtitle={status.data.exact.detail}>
+      <Section title="Exact Online" subtitle={status.data.exact.detail}>
         {!connected ? (
           <Empty title="Nog niet gekoppeld">
             Koppel Exact Online eerst via Koppelingen. Daarna kunt u hier de administratie kiezen.
@@ -218,7 +238,7 @@ export function ReconciliationSetup(): JSX.Element {
                   setJournal('');
                   setGlAccount('');
                 }}
-              >
+             >
                 <option value="">— kies een administratie —</option>
                 {(divisions.data ?? []).map((item) => (
                   <option key={item.code} value={item.code}>
@@ -237,7 +257,7 @@ export function ReconciliationSetup(): JSX.Element {
                 value={currentJournal}
                 disabled={chosenDivision === null}
                 onChange={(event) => setJournal(event.target.value)}
-              >
+             >
                 <option value="">— kies een dagboek —</option>
                 {(journals.data ?? []).map((item) => (
                   <option key={item.code} value={item.code}>
@@ -263,7 +283,7 @@ export function ReconciliationSetup(): JSX.Element {
                 value={currentGl}
                 disabled={chosenDivision === null}
                 onChange={(event) => setGlAccount(event.target.value)}
-              >
+             >
                 <option value="">— kies een grootboekrekening —</option>
                 {(glAccounts.data ?? []).map((item) => (
                   <option key={item.code} value={item.code}>
@@ -280,7 +300,7 @@ export function ReconciliationSetup(): JSX.Element {
             <div className="row gap">
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn primary"
                 disabled={!complete || save.isPending}
                 onClick={() =>
                   save.mutate({
@@ -289,7 +309,7 @@ export function ReconciliationSetup(): JSX.Element {
                     exactSuspenseGlAccount: currentGl,
                   })
                 }
-              >
+             >
                 Opslaan
               </button>
               <button type="button" className="btn" disabled={test.isPending} onClick={() => test.mutate()}>
@@ -298,9 +318,9 @@ export function ReconciliationSetup(): JSX.Element {
             </div>
           </div>
         )}
-      </Card>
+      </Section>
 
-      <Card title="Automatisch synchroniseren" subtitle="Hoe vaak Stroomlijn nieuwe uitbetalingen ophaalt.">
+      <Section title="Automatisch synchroniseren" subtitle="Hoe vaak Stroomlijn nieuwe uitbetalingen ophaalt.">
         <div className="stack">
           <Toggle
             label="Synchronisatie aan"
@@ -321,7 +341,7 @@ export function ReconciliationSetup(): JSX.Element {
             worden altijd eerst aan u voorgelegd — er wordt niets automatisch geboekt.
           </p>
         </div>
-      </Card>
-    </div>
+      </Section>
+    </>
   );
 }

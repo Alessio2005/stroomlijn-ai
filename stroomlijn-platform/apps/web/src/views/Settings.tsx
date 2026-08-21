@@ -2,17 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, renameTenant, type MeResponse } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Spinner } from '../components/ui.js';
+import { Section, SkeletonBlock, Spinner } from '../components/ui.js';
 
 /**
- * Instellingen van de omgeving.
+ * Instellingen → Algemeen.
  *
- * Bewust klein. Alles wat al ergens anders een eigen scherm heeft — teamleden,
- * tweefactorauthenticatie, koppelingen, abonnement — staat hier niet nóg een
- * keer, maar wordt aangewezen. Twee plekken waar hetzelfde te wijzigen is,
- * betekent één plek waar je vergeet te kijken.
+ * Bewust klein. Alles wat een eigen onderwerp heeft — team, beveiliging,
+ * abonnement, activiteit, systeemstatus — staat links in de subnavigatie en
+ * niet nóg een keer op dit scherm.
+ *
+ * Hier stond daarvoor een lijst "Waar staat de rest?" met zes doorverwijzingen.
+ * Die lijst was het bewijs dat de navigatie niet klopte: een scherm waarvan de
+ * halve inhoud bestaat uit links naar buurschermen, bestaat omdat de buren
+ * onvindbaar zijn. Nu ze naast elkaar staan, is de lijst overbodig.
  */
-
 export function Settings(props: { onNavigate: (path: string) => void }): JSX.Element {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -38,15 +41,15 @@ export function Settings(props: { onNavigate: (path: string) => void }): JSX.Ele
 
   if (me.isPending) {
     return (
-      <Card title="Instellingen">
-        <Spinner />
-      </Card>
+      <Section padded={false}>
+        <SkeletonBlock lines={3} label="De instellingen worden opgehaald" />
+      </Section>
     );
   }
 
   return (
     <>
-      <Card title="Deze omgeving" subtitle="De naam die u en uw team overal in het dashboard terugzien">
+      <Section title="Deze omgeving" subtitle="De naam die u en uw team overal in het dashboard terugzien">
         <div className="field">
           <label htmlFor="tenant-name">Naam van de organisatie</label>
           <input
@@ -73,56 +76,28 @@ export function Settings(props: { onNavigate: (path: string) => void }): JSX.Ele
             className="btn primary"
             disabled={save.isPending || name.trim() === '' || name.trim() === tenant?.name}
             onClick={() => save.mutate()}
-          >
+         >
             {save.isPending ? <Spinner /> : 'Naam opslaan'}
           </button>
         ) : (
-          <p className="small muted" style={{ marginBottom: 0 }}>
-            Alleen een eigenaar of beheerder kan dit wijzigen.
-          </p>
+          <p className="small muted">Alleen een eigenaar of beheerder kan dit wijzigen.</p>
         )}
-      </Card>
+      </Section>
 
-      <Card title="Waar staat de rest?" subtitle="Alles wat u kunt instellen, op de plek waar het thuishoort">
-        <ul className="settings-links">
-          <li>
-            <button type="button" className="link" onClick={() => props.onNavigate('/team')}>
-              Team en uitnodigingen
-            </button>
-            <span>Wie er meekijkt, wie er mag wijzigen, en wie er nog moet accepteren.</span>
-          </li>
-          <li>
-            <button type="button" className="link" onClick={() => props.onNavigate('/beveiliging')}>
-              Beveiliging
-            </button>
-            <span>Uw wachtwoord, tweefactorauthenticatie en herstelcodes.</span>
-          </li>
-          <li>
-            <button type="button" className="link" onClick={() => props.onNavigate('/koppelingen')}>
-              Koppelingen en geheimen
-            </button>
-            <span>Boekhouding, betalingen en de webhook-adressen van uw leveranciers.</span>
-          </li>
-          <li>
-            <button type="button" className="link" onClick={() => props.onNavigate('/facturatie')}>
-              Abonnement en verbruik
-            </button>
-            <span>Uw pakket, wat u deze periode heeft verbruikt en uw facturen.</span>
-          </li>
-          <li>
-            <button type="button" className="link" onClick={() => props.onNavigate('/activiteit')}>
-              Activiteit
-            </button>
-            <span>Wie wat wanneer heeft gewijzigd in dit account.</span>
-          </li>
-          <li>
-            <button type="button" className="link" onClick={() => props.onNavigate('/systeem')}>
-              Systeemstatus
-            </button>
-            <span>Of het platform, de database en de motor het doen.</span>
-          </li>
-        </ul>
-      </Card>
+      {/*
+        De enige doorverwijzing die overblijft. Koppelingen staat onder
+        Automatisering en niet onder Beheer — het is geen instelling maar de
+        motor zelf — en dat is precies waarom iemand hem hier zoekt.
+      */}
+      <Section title="Koppelingen staan elders" subtitle="Onder Automatisering, want ze doen het werk">
+        <p className="small muted spaced">
+          Uw boekhouding, betaalprovider en de webhook-adressen van uw leveranciers vindt u bij Koppelingen. Daar
+          staan ook de opgeslagen geheimen.
+        </p>
+        <button type="button" className="btn" onClick={() => props.onNavigate('/koppelingen')}>
+          Naar Koppelingen
+        </button>
+      </Section>
     </>
   );
 }

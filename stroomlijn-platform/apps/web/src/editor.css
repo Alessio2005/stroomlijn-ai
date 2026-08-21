@@ -1,0 +1,154 @@
+/* ============================================================
+   Editor — opnieuw ingekleurd voor het lichte systeem. De
+   structuur, het knooppuntmodel en React Flow blijven zoals ze
+   waren.
+
+   Eigen bestand, en dat is geen ordening maar een besparing: dit
+   blok geldt voor één scherm, en dat scherm wordt toch al lui
+   geladen. Vite hangt deze stijl daarmee aan de editor-chunk in
+   plaats van aan de CSS die iederéén bij het inloggen ophaalt.
+   ============================================================ */
+
+.editor {
+  display: grid; grid-template-columns: 228px minmax(0, 1fr) 352px; gap: var(--space-4);
+  min-height: 560px;
+}
+.editor-toolbar { display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap; }
+/* De velden staan naast elkaar en niet onder elkaar; de ruimte tussen twee
+   formulierregels hoort hier dus niet. */
+.editor-toolbar .field { margin-bottom: 0; }
+.editor-toolbar .field.grow { flex: 1; min-width: 220px; }
+
+.editor-palette, .editor-inspector {
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+  overflow-y: auto; max-height: 720px;
+}
+.editor-palette h3 {
+  font: var(--type-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase;
+  color: var(--text-3); margin-bottom: var(--space-3);
+}
+.palette-item {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  width: 100%; text-align: left;
+  padding: var(--space-3); margin-bottom: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--surface-1); border: 1px solid var(--line);
+  color: inherit; font: inherit;
+  transition: var(--transition-control);
+}
+.palette-item:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.palette-item strong { display: block; font: var(--type-ui-strong); color: var(--text-1); }
+.palette-item em { display: block; font: var(--type-small); font-style: normal; color: var(--text-3); margin-top: 2px; }
+.palette-kind { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; background: var(--neutral-dot); }
+.palette-kind.kind-trigger { background: var(--ok-dot); }
+.palette-kind.kind-control { background: var(--warn-dot); }
+
+/* Het doek is het canvas van de pagina en niet wit: de knooppunten zijn de
+   witte vlakken, en die moeten ergens op liggen. */
+.editor-canvas {
+  min-height: 560px; height: 100%;
+  background: var(--surface-0); border: 1px solid var(--line);
+  border-radius: var(--radius-card); overflow: hidden;
+}
+/* React Flow tekent zijn eigen kleuren; deze variabelen trekken ze naar het
+   palet van het dashboard toe in plaats van er een tweede stijl naast te zetten. */
+.editor-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--line-strong);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-handle-background-color: var(--surface-1);
+  --xy-handle-border-color: var(--text-disabled);
+  --xy-controls-button-background-color: var(--surface-1);
+  --xy-controls-button-color: var(--text-2);
+  --xy-controls-button-border-color: var(--line);
+}
+.editor-canvas .react-flow__edge-text { fill: var(--text-3); font-size: 10px; }
+.editor-canvas .react-flow__edge-textbg { fill: var(--surface-0); }
+
+.flow-node {
+  position: relative; min-width: 184px; max-width: 232px;
+  padding: var(--space-3); border-radius: var(--radius-control);
+  background: var(--surface-1); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-card);
+  color: var(--text-2); font: var(--type-ui);
+}
+.flow-node.kind-trigger { border-left: 3px solid var(--ok-dot); }
+.flow-node.kind-control { border-left: 3px solid var(--warn-dot); }
+.flow-node.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-halo); }
+.flow-node.has-error { border-color: var(--danger-line); }
+.flow-node.run-done { background: var(--ok-fill); }
+.flow-node.run-error { background: var(--danger-fill); }
+.flow-node.run-skipped { opacity: 0.55; }
+.flow-node.run-stopped, .flow-node.run-suspended { background: var(--warn-fill); }
+.flow-node-head { display: flex; align-items: center; gap: var(--space-1); }
+.flow-node-kind {
+  flex: 1; font: var(--type-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase;
+  color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.flow-node-mark {
+  flex: none; width: 16px; height: 16px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 10px; font-weight: 700;
+}
+.flow-node-mark.danger { background: var(--danger-fill); color: var(--danger-text); }
+.flow-node-mark.warn { background: var(--warn-fill); color: var(--warn-text); }
+.flow-node-name { display: block; margin-top: 2px; font: var(--type-ui-strong); color: var(--text-1); }
+.flow-node-run { display: block; margin-top: var(--space-1); font: var(--type-small); color: var(--text-3); }
+.flow-node-run em { display: block; font-style: normal; color: var(--text-3); }
+.flow-branch-label { position: absolute; left: 12px; top: -7px; font: var(--type-small); color: var(--text-3); pointer-events: none; }
+
+.inspector-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-3); }
+.inspector-head strong { display: block; font: var(--type-subheading); }
+.inspector-head .mono { display: block; font-size: 11px; color: var(--text-3); }
+.inspector-empty { padding: var(--space-6) var(--space-3); text-align: center; }
+.inspector-empty strong { display: block; font: var(--type-ui-strong); color: var(--text-1); margin-bottom: var(--space-1); }
+.inspector-empty p { font: var(--type-small); color: var(--text-3); }
+.inspector-issues {
+  margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-7);
+  border-radius: var(--radius-control); font: var(--type-small);
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.inspector-issues li.error { color: var(--danger-text); }
+.inspector-issues li.warning { color: var(--warn-text); }
+.inspector-issues li + li { margin-top: var(--space-1); }
+.inspector-advanced summary { font: var(--type-ui); color: var(--text-2); margin-bottom: var(--space-3); }
+
+.expr-row { display: flex; gap: var(--space-1); align-items: flex-start; }
+.expr-row > input, .expr-row > textarea { flex: 1; min-width: 0; }
+.expr { position: relative; flex: none; }
+.expr > .btn { font-family: var(--font-mono); padding: 0 var(--space-3); }
+.expr-menu {
+  position: absolute; right: 0; top: calc(100% + 5px); z-index: 20;
+  width: 304px; max-height: 320px; overflow-y: auto; padding: var(--space-2);
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+}
+.expr-group + .expr-group { margin-top: var(--space-3); }
+.expr-group-title {
+  font: var(--type-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase;
+  color: var(--text-3); padding: 3px var(--space-2);
+}
+.expr-item {
+  display: block; width: 100%; text-align: left; padding: var(--space-2); border-radius: var(--radius-mark);
+  background: none; border: none; color: var(--text-2); font: inherit;
+}
+.expr-item:hover { background: var(--surface-2); }
+.expr-item-label { display: block; font: var(--type-small); }
+.expr-item code { display: block; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); }
+
+.kv { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
+.kv-row { display: flex; gap: var(--space-1); width: 100%; align-items: flex-start; }
+.kv-row > input:first-child { flex: 0 0 34%; }
+.kv-row > .expr-row { flex: 1; min-width: 0; }
+
+.conditions { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
+.condition-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: var(--space-1); width: 100%; align-items: center; }
+
+@media (max-width: 1180px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .editor-canvas { min-height: 420px; }
+  .condition-row { grid-template-columns: minmax(0, 1fr); }
+}

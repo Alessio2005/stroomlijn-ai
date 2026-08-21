@@ -40,14 +40,15 @@ export function PortalFooter(): JSX.Element {
     <div className="portal-foot">
       <p className="portal-foot-lead">Nog geen klant bij Stroomlijn?</p>
       <p className="portal-foot-body">
-        Bekijk wat we voor het mkb automatiseren — van facturatie tot debiteurenbewaking — op{' '}
-        <a href={SITE.cases} {...EXTERNAL_LINK}>
-          onze praktijkvoorbeelden
+        Stroomlijn lettert uw uitbetalingen af tegen uw boekhouding en legt alleen de uitzonderingen bij u
+        neer. Wat dat precies is, staat op{' '}
+        <a href={SITE.uitzonderingen} {...EXTERNAL_LINK}>
+          uitzonderingen
           <NewTabHint />
         </a>{' '}
         en{' '}
-        <a href={SITE.diensten} {...EXTERNAL_LINK}>
-          diensten
+        <a href={SITE.hoeHetWerkt} {...EXTERNAL_LINK}>
+          hoe het werkt
           <NewTabHint />
         </a>
         .

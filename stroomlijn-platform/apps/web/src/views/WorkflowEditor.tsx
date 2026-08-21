@@ -28,9 +28,13 @@ import {
   type Workflow,
 } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Spinner, formatDateTime, formatDuration } from '../components/ui.js';
+import { PageHeader, Section, SkeletonBlock, Spinner, formatDateTime, formatDuration } from '../components/ui.js';
 import { BRANCH_LABEL, FlowNode, STEP_LABEL, type EditorFlowNode } from '../editor/FlowNode.js';
 import { NodeInspector } from '../editor/NodeInspector.js';
+
+/* De opmaak van de editor hangt aan dit scherm en niet aan het raamwerk: het
+   scherm wordt lui geladen, dus de stijl reist mee in dezelfde chunk. */
+import '../editor.css';
 import {
   addNode,
   blockingIssues,
@@ -343,25 +347,29 @@ export function WorkflowEditor(props: {
 
   if (catalogue.isPending || (workflowId !== null && stored.isPending)) {
     return (
-      <Card title="Workflow bewerken">
-        <Spinner />
-      </Card>
+      <>
+        <PageHeader title="Workflow bewerken" />
+        <Section padded={false}>
+          <SkeletonBlock lines={4} label="De workflow wordt opgehaald" />
+        </Section>
+      </>
     );
   }
 
   if (workflowId !== null && stored.isError) {
     return (
-      <Card title="Workflow bewerken">
+      <>
+        <PageHeader title="Workflow bewerken" />
         <div className="alert" role="alert">
           Deze workflow is hier niet te bewerken. Workflows die Stroomlijn op de afgeschermde motor heeft ingericht,
           hebben geen graaf in dit scherm.
         </div>
-        <div className="row" style={{ marginTop: 14 }}>
+        <div className="row">
           <button type="button" className="btn" onClick={props.onBack}>
             Terug naar workflows
           </button>
         </div>
-      </Card>
+      </>
     );
   }
 
@@ -382,33 +390,40 @@ export function WorkflowEditor(props: {
 
   return (
     <>
-      <Card
+      {/*
+        De editor draagt zijn eigen paginakop, net als elk ander scherm. Hij
+        hangt onder /workflows/<id> en heeft dus geen regel in de
+        bestemmingentabel; de titel en de stand van het opslaan komen hier
+        vandaan. Zonder deze kop had dit als enige scherm geen <h1>.
+      */}
+      <PageHeader
         title={workflowId === null ? 'Nieuwe workflow' : 'Workflow bewerken'}
-        subtitle={
+        description={
           errors.length > 0
-            ? `${errors.length} punt(en) moeten nog kloppen voordat u kunt opslaan`
+            ? `${errors.length} punt(en) moeten nog kloppen voordat u kunt opslaan.`
             : dirty
-              ? 'Er zijn wijzigingen die nog niet bewaard zijn'
-              : 'Alles is bewaard'
+              ? 'Er zijn wijzigingen die nog niet bewaard zijn.'
+              : 'Alles is bewaard.'
         }
         actions={
-          <div className="row wrap">
-            <button type="button" className="btn small" onClick={props.onBack}>
+          <>
+            <button type="button" className="btn" onClick={props.onBack}>
               Terug
             </button>
             <button
               type="button"
-              className="btn primary small"
+              className="btn primary"
               disabled={save.isPending || errors.length > 0 || (!dirty && workflowId !== null)}
               onClick={() => save.mutate()}
-            >
+           >
               {save.isPending ? <Spinner /> : 'Opslaan'}
             </button>
-          </div>
+          </>
         }
-      >
+      />
+      <Section>
         <div className="editor-toolbar">
-          <div className="field grow" style={{ marginBottom: 0 }}>
+          <div className="field grow">
             <label htmlFor="wf-title">Naam van de workflow</label>
             <input
               id="wf-title"
@@ -420,7 +435,7 @@ export function WorkflowEditor(props: {
             />
           </div>
           {workflowId !== null && (
-            <div className="field" style={{ marginBottom: 0, minWidth: 260 }}>
+            <div className="field">
               <label htmlFor="wf-run">Een eerdere run erover leggen</label>
               <select id="wf-run" value={runId} onChange={(event) => setRunId(event.target.value)}>
                 <option value="">Geen run gekozen</option>
@@ -435,7 +450,7 @@ export function WorkflowEditor(props: {
         </div>
 
         {errors.length > 0 && (
-          <div className="alert" role="alert" style={{ marginTop: 14 }}>
+          <div className="alert" role="alert">
             <strong>Nog niet compleet.</strong>
             <ul className="issue-list">
               {errors.map((issue) => (
@@ -446,7 +461,7 @@ export function WorkflowEditor(props: {
         )}
 
         {errors.length === 0 && serverIssues.some((issue) => issue.severity === 'warning') && (
-          <div className="alert info" role="status" style={{ marginTop: 14 }}>
+          <div className="alert info" role="status">
             <strong>Opgeslagen, met kanttekeningen.</strong>
             <ul className="issue-list">
               {serverIssues
@@ -457,7 +472,7 @@ export function WorkflowEditor(props: {
             </ul>
           </div>
         )}
-      </Card>
+      </Section>
 
       <div className="editor">
         <aside className="editor-palette">
@@ -469,7 +484,7 @@ export function WorkflowEditor(props: {
               className="palette-item"
               title={entry.description}
               onClick={() => addFromPalette(entry)}
-            >
+           >
               <span className={`palette-kind kind-${entry.kind}`} aria-hidden="true" />
               <span>
                 <strong>{entry.label}</strong>
@@ -495,7 +510,7 @@ export function WorkflowEditor(props: {
             onConnect={onConnect}
             onNodeClick={(_event, node) => setSelected(node.id)}
             onPaneClick={() => setSelected(null)}
-          >
+         >
             <Background />
             <Controls showInteractive={false} />
           </ReactFlow>
@@ -533,7 +548,7 @@ export function WorkflowEditor(props: {
       </div>
 
       {runId !== '' && (
-        <Card title="Wat er in deze run gebeurde" subtitle="Per stap, in de volgorde waarin de motor ze afwerkte" padded={false}>
+        <Section title="Wat er in deze run gebeurde" subtitle="Per stap, in de volgorde waarin de motor ze afwerkte" padded={false}>
           <div className="table-scroll">
             <table>
               <thead>
@@ -565,7 +580,7 @@ export function WorkflowEditor(props: {
               </tbody>
             </table>
           </div>
-        </Card>
+        </Section>
       )}
 
       {hasWebhookTrigger && workflowId !== null && <WebhookPanel workflowId={workflowId} />}
@@ -615,14 +630,14 @@ function WebhookPanel(props: { workflowId: string }): JSX.Element {
   const mine = (endpoints.data ?? []).filter((endpoint) => endpoint.workflowId === props.workflowId);
 
   return (
-    <Card
+    <Section
       title="Startadres"
       subtitle="Deze workflow begint met een webhook, dus er moet een adres zijn waar die op binnenkomt"
-    >
+   >
       {mine.length > 0 ? (
         <div className="stack">
           {mine.map((endpoint) => (
-            <div className="field" key={endpoint.id} style={{ marginBottom: 0 }}>
+            <div className="field" key={endpoint.id}>
               <label htmlFor={`endpoint-${endpoint.id}`}>
                 Webhook-adres {endpoint.requireSignature ? '(handtekening vereist)' : '(zonder handtekening)'}
               </label>
@@ -637,7 +652,7 @@ function WebhookPanel(props: { workflowId: string }): JSX.Element {
         </div>
       ) : (
         <>
-          <p style={{ marginTop: 0 }}>
+          <p>
             Er is nog geen adres voor deze workflow. Vult u een geheim in, dan controleren wij bij elke melding de
             handtekening — laat u het leeg, dan kan iedereen die het adres kent deze workflow starten.
           </p>
@@ -657,6 +672,6 @@ function WebhookPanel(props: { workflowId: string }): JSX.Element {
           </button>
         </>
       )}
-    </Card>
+    </Section>
   );
 }

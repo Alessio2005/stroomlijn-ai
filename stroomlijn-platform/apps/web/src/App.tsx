@@ -7,43 +7,55 @@ import {
   logout,
   restoreSession,
   setUnauthenticatedHandler,
+  type Approval,
   type MeResponse,
 } from './api.js';
 import { useRoute } from './router.js';
+import { ErrorBoundary } from './components/errorBoundary.js';
 import { IconExternal, NewTabHint } from './components/portalFooter.js';
+import {
+  IconChevronUpDown,
+  IconGear,
+  IconGrid,
+  IconLink,
+  IconFlow,
+  IconLogout,
+  IconMenu,
+  IconScale,
+  IconShield,
+  IconTray,
+} from './components/icons.js';
 import { EXTERNAL_LINK, SITE } from './site.js';
 import { AcceptInvitation, ForgotPassword, ResetPassword, VerifyEmail } from './views/AccountFlows.js';
+import { Home } from './views/Home.js';
 import { Login } from './views/Login.js';
 import { Register } from './views/Register.js';
 import { Overview } from './views/Overview.js';
-import { Workflows } from './views/Workflows.js';
-import { Approvals } from './views/Approvals.js';
-import { Spinner } from './components/ui.js';
+import { PageHeader, SkeletonBlock, Spinner } from './components/ui.js';
 
 /**
  * Schermen die pas geladen worden wanneer iemand ze opent.
  *
- * Zonder dit zat álles in één bundel van 528 kB (162 kB gzipped), inclusief de
- * workflow-editor van 662 regels die de meeste gebruikers nooit openen. Iedereen
- * betaalde bij elke eerste pagina voor code die hij niet gebruikt.
+ * Zonder dit zat álles in één bundel, inclusief de workflow-editor die de
+ * meeste gebruikers nooit openen. Iedereen betaalde bij elke eerste pagina voor
+ * code die hij niet gebruikt.
  *
- * De keuze is niet "splits alles". Het overzicht, inloggen en de workflowlijst
- * blijven in de eerste chunk: dat is waar een sessie begint, en die achteraf
- * laden ruilt bundelgrootte in voor een lege pagina op het moment dat het het
- * meest opvalt. Wat hier staat is wat groot is én zelden als eerste geopend
- * wordt.
+ * De keuze is niet "splits alles". Het overzicht en inloggen blijven in de
+ * eerste chunk: dat is waar een sessie begint, en die achteraf laden ruilt
+ * bundelgrootte in voor een lege pagina op het moment dat het het meest
+ * opvalt. Wat hier staat is wat groot is én zelden als eerste geopend wordt.
+ *
+ * Sinds de tabbladen zijn dit de knooppunten en niet meer de losse schermen:
+ * `Work` sleept Verwerkingen, Uitzonderingen en Goedkeuringen mee, en dat is
+ * precies goed — wie op één van die drie komt, springt bijna altijd naar de
+ * andere twee.
  */
 const WorkflowEditor = lazy(async () => ({ default: (await import('./views/WorkflowEditor.js')).WorkflowEditor }));
-const Executions = lazy(async () => ({ default: (await import('./views/Executions.js')).Executions }));
-const Templates = lazy(async () => ({ default: (await import('./views/Templates.js')).Templates }));
+const Work = lazy(async () => ({ default: (await import('./views/Work.js')).Work }));
+const Automation = lazy(async () => ({ default: (await import('./views/Automation.js')).Automation }));
 const Connections = lazy(async () => ({ default: (await import('./views/Connections.js')).Connections }));
-const Security = lazy(async () => ({ default: (await import('./views/Security.js')).Security }));
 const ReconciliationSetup = lazy(async () => ({ default: (await import('./views/ReconciliationSetup.js')).ReconciliationSetup }));
-const Exceptions = lazy(async () => ({ default: (await import('./views/Exceptions.js')).Exceptions }));
-const Billing = lazy(async () => ({ default: (await import('./views/Billing.js')).Billing }));
-const Activity = lazy(async () => ({ default: (await import('./views/Activity.js')).Activity }));
-const Settings = lazy(async () => ({ default: (await import('./views/Settings.js')).Settings }));
-const Team = lazy(async () => ({ default: (await import('./views/Team.js')).Team }));
+const SettingsHub = lazy(async () => ({ default: (await import('./views/SettingsHub.js')).SettingsHub }));
 const SystemStatus = lazy(async () => ({ default: (await import('./views/SystemStatus.js')).SystemStatus }));
 
 /**
@@ -53,35 +65,59 @@ const SystemStatus = lazy(async () => ({ default: (await import('./views/SystemS
  * afgeschermd op het interne netwerk; alles wat hier staat komt via het
  * Stroomlijn Control Plane binnen.
  *
- * Elk scherm heeft een eigen adres. Dat is niet alleen netjes: het maakt
- * `/register` deelbaar, laat de terugknop werken, en zorgt dat een herlaadbeurt
- * op "Executies" ook op "Executies" uitkomt.
+ * Elk scherm én elk tabblad heeft een eigen adres. Dat is niet alleen netjes:
+ * het maakt `/uitzonderingen` deelbaar, laat de terugknop werken, en zorgt dat
+ * een herlaadbeurt op "Goedkeuringen" ook op "Goedkeuringen" uitkomt.
  */
 
-export type ViewId =
-  | 'overzicht'
-  | 'workflows'
-  | 'executies'
-  | 'uitzonderingen'
-  | 'reconciliatie-setup'
-  | 'goedkeuringen'
-  | 'koppelingen'
-  | 'templates'
-  | 'team'
-  | 'facturatie'
-  | 'activiteit'
-  | 'instellingen'
-  | 'beveiliging'
-  | 'systeem';
+export type ViewId = 'overzicht' | 'werk' | 'koppelingen' | 'workflows' | 'reconciliatie' | 'instellingen';
 
-interface ViewDefinition {
+/**
+ * Vier groepen, zes bestemmingen.
+ *
+ * Hiervoor stonden er veertien bestemmingen in het menu, allemaal even zwaar
+ * aangezet. Dat is een gereedschapskist voor wie hem gebouwd heeft en geen
+ * product voor wie hem koopt: het dagelijkse werk — de uitzonderingenwachtrij —
+ * stond tussen systeemstatus en templates in.
+ *
+ * Wat eruit is, is niet weg. Uitzonderingen, goedkeuringen, verwerkingen,
+ * templates, team, abonnement, activiteit, beveiliging en systeemstatus zitten
+ * één niveau dieper, op de pagina waar ze thuishoren, achter een tabstrook of
+ * een subnavigatie. Hun adressen zijn ongewijzigd gebleven — `/uitzonderingen`
+ * werkt nog steeds als bladwijzer en komt uit op het juiste tabblad.
+ *
+ * Zie DEC-019 in docs/00_meta/decisions.md voor de afweging.
+ */
+type NavGroup = 'werk' | 'automatisering' | 'financieel' | 'beheer';
+
+const GROUP_LABEL: Readonly<Record<NavGroup, string>> = {
+  werk: 'Dagelijks werk',
+  automatisering: 'Automatisering',
+  financieel: 'Financieel',
+  beheer: 'Beheer',
+};
+
+const GROUP_ORDER: readonly NavGroup[] = ['werk', 'automatisering', 'financieel', 'beheer'];
+
+interface Destination {
   readonly id: ViewId;
   readonly path: string;
   readonly label: string;
   readonly title: string;
+  /** De zin onder de titel. Staat er altijd; hij verjaart niet en kost geen klik. */
+  readonly description: string;
   readonly icon: JSX.Element;
-  /** Zonder dit recht is het menu-item er niet. */
+  readonly group: NavGroup;
+  /**
+   * De adressen die óók op deze bestemming uitkomen: de tabbladen en
+   * subpagina's. Ze staan hier zodat het menu weet wat het moet markeren
+   * wanneer iemand rechtstreeks op `/facturatie` binnenkomt.
+   */
+  readonly owns?: readonly string[];
+  /** Zonder dit recht is de bestemming er niet. */
   readonly scope?: string;
+  /** Of één van deze rechten volstaat — voor een pagina die twee dingen bundelt. */
+  readonly anyScope?: readonly string[];
   /** Alleen zichtbaar voor deze rollen; leeg betekent iedereen. */
   readonly roles?: readonly string[];
 }
@@ -95,88 +131,91 @@ interface ViewDefinition {
  */
 const PUBLIC_PATHS = ['/wachtwoord-vergeten', '/wachtwoord-herstellen', '/e-mail-bevestigen', '/uitnodiging'] as const;
 
-const VIEWS: readonly ViewDefinition[] = [
-  { id: 'overzicht', path: '/', label: 'Overzicht', title: 'Overzicht', icon: <IconGrid /> },
-  { id: 'workflows', path: '/workflows', label: 'Workflows', title: 'Workflows', icon: <IconFlow />, scope: 'workflows:read' },
+const DESTINATIONS: readonly Destination[] = [
+  /* --- Dagelijks werk ----------------------------------------------------- */
   {
-    id: 'templates',
-    path: '/templates',
-    label: 'Templates',
-    title: 'Kant-en-klare automatiseringen',
-    icon: <IconSpark />,
-    scope: 'workflows:read',
-  },
-  { id: 'executies', path: '/executies', label: 'Executies', title: 'Executies', icon: <IconPulse />, scope: 'executions:read' },
-  {
-    // Staat bewust vóór 'Goedkeuringen': volgens DEC-015 is dit het product en
-    // niet een bijlage bij de reconciliatie.
-    id: 'uitzonderingen',
-    path: '/uitzonderingen',
-    label: 'Uitzonderingen',
-    title: 'Uitzonderingen',
-    icon: <IconCheck />,
-    scope: 'approvals:read',
+    id: 'overzicht',
+    path: '/',
+    label: 'Overzicht',
+    title: 'Overzicht',
+    description: 'Wat de automatisering opleverde, wat er op u wacht, en of alles het doet.',
+    icon: <IconGrid />,
+    group: 'werk',
   },
   {
-    id: 'reconciliatie-setup',
-    path: '/reconciliatie',
-    label: 'Reconciliatie instellen',
-    title: 'Reconciliatie instellen',
-    icon: <IconLink />,
-    scope: 'credentials:read',
+    /*
+     * Drie schermen die één ding waren.
+     *
+     * "Verwerkingen", "Uitzonderingen" en "Goedkeuringen" stonden als drie
+     * gelijkwaardige bestemmingen naast elkaar, terwijl ze samen één vraag
+     * beantwoorden: wat heeft het platform gedaan, en wat wil het van mij? Dat
+     * is één werkplek met drie filters, geen drie werkplekken.
+     */
+    id: 'werk',
+    path: '/executies',
+    label: 'Verwerkingen & taken',
+    title: 'Verwerkingen & taken',
+    description: 'Alles wat Stroomlijn uitvoert, controleert of aan u vraagt.',
+    icon: <IconTray />,
+    group: 'werk',
+    owns: ['/uitzonderingen', '/goedkeuringen'],
+    anyScope: ['executions:read', 'approvals:read'],
   },
-  {
-    id: 'goedkeuringen',
-    path: '/goedkeuringen',
-    label: 'Goedkeuringen',
-    title: 'Goedkeuringen',
-    icon: <IconCheck />,
-    scope: 'approvals:read',
-  },
+
+  /* --- Automatisering ----------------------------------------------------- */
   {
     id: 'koppelingen',
     path: '/koppelingen',
     label: 'Koppelingen',
-    title: 'Koppelingen en geheimen',
+    title: 'Koppelingen',
+    description: 'Verbind Stroomlijn met uw boekhouding, betalingen en bedrijfsgegevens.',
     icon: <IconLink />,
+    group: 'automatisering',
+    owns: ['/koppelingen/geheimen', '/koppelingen/webhooks'],
     scope: 'credentials:read',
   },
   {
-    id: 'team',
-    path: '/team',
-    label: 'Team',
-    title: 'Team en uitnodigingen',
-    icon: <IconTeam />,
-    roles: ['owner', 'admin'],
+    id: 'workflows',
+    path: '/workflows',
+    label: 'Workflows',
+    title: 'Workflows',
+    description: 'De automatiseringen die voor u draaien, en de kant-en-klare varianten om mee te beginnen.',
+    icon: <IconFlow />,
+    group: 'automatisering',
+    owns: ['/templates'],
+    scope: 'workflows:read',
   },
+
+  /* --- Financieel --------------------------------------------------------- */
   {
-    id: 'facturatie',
-    path: '/facturatie',
-    label: 'Abonnement',
-    title: 'Abonnement en verbruik',
-    icon: <IconCard />,
-    // Wie mag betalen, mag het ook zien. Stripe's checkout- en portaalroutes
-    // vragen aan de serverkant zelf om de admin-rol.
-    roles: ['owner', 'admin'],
+    id: 'reconciliatie',
+    path: '/reconciliatie',
+    label: 'Reconciliatie',
+    title: 'Reconciliatie',
+    description: 'Uw betalingen tegen uw boekhouding, en wat er nodig is voordat Stroomlijn mag boeken.',
+    icon: <IconScale />,
+    group: 'financieel',
+    scope: 'credentials:read',
   },
-  {
-    id: 'activiteit',
-    path: '/activiteit',
-    label: 'Activiteit',
-    title: 'Wie deed wat',
-    icon: <IconList />,
-    scope: 'audit:read',
-  },
-  { id: 'beveiliging', path: '/beveiliging', label: 'Beveiliging', title: 'Beveiliging van uw account', icon: <IconShield /> },
+
+  /* --- Beheer ------------------------------------------------------------- */
   {
     id: 'instellingen',
     path: '/instellingen',
     label: 'Instellingen',
-    title: 'Instellingen van uw omgeving',
+    title: 'Instellingen',
+    description: 'Uw omgeving, uw team, uw abonnement en de beveiliging van dit account.',
     icon: <IconGear />,
+    group: 'beheer',
+    owns: ['/team', '/facturatie', '/beveiliging', '/activiteit', '/systeem'],
   },
-  { id: 'systeem', path: '/systeem', label: 'Systeemstatus', title: 'Systeemstatus', icon: <IconHeart /> },
 ];
+
+/** Vindt de bestemming die bij een adres hoort, inclusief zijn tabbladen. */
+function destinationFor(path: string, available: readonly Destination[]): Destination | undefined {
+  if (path.startsWith('/workflows/')) return available.find((entry) => entry.id === 'workflows');
+  return available.find((entry) => entry.path === path || (entry.owns ?? []).includes(path));
+}
 
 /**
  * `offline` is bewust geen `anonymous`. De sessie ís er nog — alleen de server
@@ -191,6 +230,13 @@ export function App(): JSX.Element {
   const [phase, setPhase] = useState<Phase>(hasStoredSession() ? 'restoring' : 'anonymous');
   const [session, setSession] = useState<MeResponse | null>(null);
   const [showStatusWhileOffline, setShowStatusWhileOffline] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const railRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   /** Waar iemand naartoe wilde voordat hij moest inloggen. */
   const intended = useRef<string>('/');
 
@@ -227,10 +273,8 @@ export function App(): JSX.Element {
 
   /**
    * Wie de gebruiker is bepaalt welke menu-items er zijn, dus dat moet hier
-   * staan en niet in één scherm. Vroeger kwam dit alleen uit het overzicht;
-   * wie rechtstreeks op `/workflows/<id>` binnenkwam, hield daardoor een half
-   * menu over tot hij het overzicht opende. Dezelfde `queryKey` als het
-   * overzicht gebruikt, dus dit kost geen tweede verzoek.
+   * staan en niet in één scherm. Dezelfde `queryKey` als de rest van het
+   * dashboard gebruikt, dus dit kost geen tweede verzoek.
    */
   const me = useQuery({
     queryKey: ['me'],
@@ -241,9 +285,37 @@ export function App(): JSX.Element {
     if (me.data !== undefined) setSession(me.data);
   }, [me.data]);
 
-  // Onthoud waar de gebruiker heen wilde, zodat inloggen daar uitkomt.
+  /**
+   * Het getal naast "Verwerkingen & taken".
+   *
+   * Alleen goedkeuringen worden geteld, en alleen de openstaande. Dat is de
+   * enige lijst waar iemand persoonlijk aan de beurt is; uitzonderingen zijn
+   * werk, maar ze staan niet stil te wachten op één persoon. Een telling die
+   * álles optelt staat binnen een week op 47 en wordt dan genegeerd — en dan is
+   * hij erger dan geen telling.
+   *
+   * Dezelfde sleutel als het goedkeuringenscherm zelf, dus geen extra verzoek
+   * zodra iemand daar is geweest.
+   */
+  const pendingApprovals = useQuery({
+    queryKey: ['approvals', false],
+    queryFn: () => api<Approval[]>('/api/approvals?limit=100&status=pending'),
+    enabled: phase === 'authenticated' && (session?.scopes ?? []).includes('approvals:read'),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const waitingCount = (pendingApprovals.data ?? []).filter((entry) => entry.status === 'pending').length;
+
+  /**
+   * Onthoud waar de gebruiker heen wilde, zodat inloggen daar uitkomt.
+   *
+   * `/` staat er bewust bij de uitzonderingen sinds DEC-024. Het is geen
+   * bestemming meer maar het beginscherm, en het is toch al de standaardwaarde
+   * hieronder — als intentie opslaan zou alleen betekenen dat een oude intentie
+   * gewist wordt zodra iemand langs het beginscherm loopt.
+   */
   useEffect(() => {
-    if (phase === 'anonymous' && path !== '/login' && path !== '/register') {
+    if (phase === 'anonymous' && path !== '/' && path !== '/login' && path !== '/register') {
       intended.current = path;
     }
   }, [phase, path]);
@@ -255,12 +327,119 @@ export function App(): JSX.Element {
     navigate(target, { replace: true });
   }, [navigate]);
 
-  const visibleViews = useMemo(() => {
+  /**
+   * De scroll-rand, en de titel die inklapt.
+   *
+   * Eén luisteraar, passief, die twee schakelaars op het raamwerk zet. De
+   * hoogte van de titel wordt onthouden in plaats van bij elke scrollstap
+   * opgemeten: een layout-uitlezing per gebeurtenis is precies waar een pagina
+   * van gaat haperen.
+   *
+   * De <h1> wordt opgezocht in plaats van doorgegeven. Sinds elk scherm zijn
+   * eigen paginakop tekent — met een eigen omschrijving en eigen acties — is er
+   * geen enkele plek meer waar het raamwerk die kop zou kunnen vasthouden. Eén
+   * querySelector per navigatie is daar een lage prijs voor.
+   *
+   * Het effect draait opnieuw bij elke navigatie, en zet de kolom dan meteen
+   * bovenaan. Zonder dat begon een nieuw scherm halverwege, op de hoogte waar
+   * je het vorige achterliet.
+   */
+  useEffect(() => {
+    const content = contentRef.current;
+    const main = mainRef.current;
+    if (content === null || main === null) return;
+
+    let titleHeight = 40;
+    const measure = (): void => {
+      titleHeight = content.querySelector('h1')?.offsetHeight ?? 40;
+    };
+    const onScroll = (): void => {
+      const top = content.scrollTop;
+      main.setAttribute('data-scrolled', top > 4 ? 'true' : 'false');
+      main.setAttribute('data-collapsed', top > titleHeight ? 'true' : 'false');
+    };
+
+    content.scrollTop = 0;
+    measure();
+    onScroll();
+    content.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', measure);
+    /* Het scherm komt lui binnen; de kop bestaat pas na de eerste tekenbeurt. */
+    const settle = window.setTimeout(measure, 250);
+    return () => {
+      window.clearTimeout(settle);
+      content.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', measure);
+    };
+  }, [path, phase]);
+
+  /**
+   * Het menu buiten beeld, onder 768px.
+   *
+   * Escape sluit het, navigeren sluit het, een klik ernaast sluit het, en de
+   * focus blijft binnen het paneel zolang het openstaat. Dezelfde afspraken als
+   * het menu van de website — dat gedrag is daar al goed. Nagebouwd en niet
+   * geïmporteerd: site en platform delen bewust geen code.
+   */
+  useEffect(() => {
+    setRailOpen(false);
+    setAccountOpen(false);
+  }, [path]);
+
+  useEffect(() => {
+    if (!railOpen) return;
+    const panel = railRef.current;
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setRailOpen(false);
+        toggleRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab' || panel === null) return;
+      const focusable = panel.querySelectorAll<HTMLElement>('button, a[href]');
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (first === undefined || last === undefined) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKey);
+    panel?.querySelector<HTMLElement>('button')?.focus();
+    return () => document.removeEventListener('keydown', onKey);
+  }, [railOpen]);
+
+  /* Het accountmenu sluit op Escape en op een klik ernaast — de twee dingen die
+     iemand probeert wanneer hij het per ongeluk opende. */
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setAccountOpen(false);
+    };
+    const onClick = (event: MouseEvent): void => {
+      if (accountRef.current?.contains(event.target as Node) !== true) setAccountOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClick);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClick);
+    };
+  }, [accountOpen]);
+
+  const visible = useMemo(() => {
     const scopes = session?.scopes ?? [];
     const role = session?.role ?? '';
-    return VIEWS.filter(
+    return DESTINATIONS.filter(
       (entry) =>
         (entry.scope === undefined || scopes.includes(entry.scope)) &&
+        (entry.anyScope === undefined || entry.anyScope.some((scope) => scopes.includes(scope))) &&
         (entry.roles === undefined || entry.roles.includes(role)),
     );
   }, [session]);
@@ -282,7 +461,6 @@ export function App(): JSX.Element {
   if (phase === 'restoring') {
     return (
       <div className="login-page">
-        <Orbs />
         <Spinner />
       </div>
     );
@@ -290,13 +468,14 @@ export function App(): JSX.Element {
 
   if (phase === 'offline') {
     return (
-      <div className={showStatusWhileOffline ? 'offline-page wide' : 'login-page'}>
-        <Orbs />
+      <div className={showStatusWhileOffline ? 'offline-page' : 'login-page'}>
         {showStatusWhileOffline ? (
           // De gezondheidscontrole draait ongeauthenticeerd, dus die werkt hier
           // wél — juist als er verder niets werkt.
           <div className="content-inner offline-status">
-            <SystemStatus />
+            <Suspense fallback={<Spinner />}>
+              <SystemStatus />
+            </Suspense>
             <div className="row">
               <button type="button" className="btn primary" onClick={() => setPhase('restoring')}>
                 Opnieuw verbinden
@@ -315,10 +494,9 @@ export function App(): JSX.Element {
             </p>
             <button
               type="button"
-              className="btn primary"
-              style={{ width: '100%', justifyContent: 'center' }}
+              className="btn primary block large"
               onClick={() => setPhase('restoring')}
-            >
+           >
               Opnieuw proberen
             </button>
             <p className="switch">
@@ -333,14 +511,33 @@ export function App(): JSX.Element {
     );
   }
 
+  /**
+   * Zonder sessie: drie gevallen in plaats van twee.
+   *
+   * Hiervoor kwam élk adres dat niet `/register` was uit op het inlogscherm,
+   * inclusief `/` — dus zag een vreemde een wachtwoordveld voordat er iets
+   * gezegd was. Sinds DEC-024:
+   *
+   *   `/`         → het beginscherm: één zin, drie deuren, de status
+   *   `/login`    → het inlogformulier, ongewijzigd
+   *   `/register` → het aanmeldformulier, ongewijzigd
+   *   al het rest → het inlogformulier, mét de mededeling dat dít adres een
+   *                 sessie vraagt; `intended` onthoudt waar hij heen wilde
+   *
+   * De vier `PUBLIC_PATHS` gaan hier al langs, want die worden hierboven
+   * afgehandeld — vóór elke sessiecontrole, en dat blijft zo.
+   */
   if (phase === 'anonymous') {
-    return path === '/register' ? (
-      <Register onAuthenticated={onAuthenticated} onSwitchToLogin={() => navigate('/login')} />
-    ) : (
+    if (path === '/') return <Home onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />;
+    if (path === '/register') {
+      return <Register onAuthenticated={onAuthenticated} onSwitchToLogin={() => navigate('/login')} />;
+    }
+    return (
       <Login
         onAuthenticated={onAuthenticated}
         onSwitchToRegister={() => navigate('/register')}
         onForgotPassword={() => navigate('/wachtwoord-vergeten')}
+        {...(path === '/login' ? {} : { requestedPath: path })}
       />
     );
   }
@@ -352,105 +549,200 @@ export function App(): JSX.Element {
    * dashboard, alleen een niveau dieper.
    */
   const editorPath = path.startsWith('/workflows/') ? path.slice('/workflows/'.length) : null;
-  const active =
-    editorPath === null
-      ? (visibleViews.find((entry) => entry.path === path) ?? visibleViews[0])
-      : visibleViews.find((entry) => entry.id === 'workflows');
+  const active = destinationFor(path, visible) ?? visible[0];
+  const title = editorPath !== null ? 'Workflow tekenen' : (active?.title ?? 'Overzicht');
+  const email = session?.user?.email ?? '—';
 
   return (
     <div className="app">
-      <Orbs />
-      <nav className="rail">
+      <a className="skip-link" href="#hoofd">
+        Naar de inhoud
+      </a>
+      {railOpen && <div className="rail-scrim" onClick={() => setRailOpen(false)} />}
+      <nav className="rail" id="hoofdmenu" ref={railRef} data-open={railOpen ? 'true' : 'false'} aria-label="Hoofdmenu">
         <div className="brand">
-          <div className="brand-name">Stroomlijn</div>
-          <div className="brand-sub">{session?.tenant?.name ?? 'Dashboard'}</div>
+          <span className="brand-mark" aria-hidden="true">
+            S
+          </span>
+          <span className="brand-text">
+            <span className="brand-name">Stroomlijn</span>
+            <span className="brand-sub">{session?.tenant?.name ?? 'Dashboard'}</span>
+          </span>
         </div>
         <div className="nav">
-          {visibleViews.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              className="nav-item"
-              {...(entry.id === active?.id ? { 'aria-current': 'page' as const } : {})}
-              onClick={() => navigate(entry.path)}
-            >
-              {entry.icon}
-              <span>{entry.label}</span>
-            </button>
-          ))}
+          {GROUP_ORDER.map((group) => {
+            const entries = visible.filter((entry) => entry.group === group);
+            // Een viewer ziet geen enkel item onder 'Automatisering'. Een kopje
+            // boven niets is erger dan geen kopje.
+            if (entries.length === 0) return null;
+            return (
+              <div className="nav-group" key={group} role="group" aria-label={GROUP_LABEL[group]}>
+                <div className="nav-group-label" aria-hidden="true">
+                  {GROUP_LABEL[group]}
+                </div>
+                {entries.map((entry) => {
+                  const count = entry.id === 'werk' ? waitingCount : 0;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="nav-item"
+                      title={entry.label}
+                      {...(entry.id === active?.id ? { 'aria-current': 'page' as const } : {})}
+                      onClick={() => navigate(entry.path)}
+                   >
+                      {entry.icon}
+                      {/*
+                        Het label blijft altijd staan. Op een smal scherm klapt de
+                        balk in tot iconen, maar dan wordt dit uit beeld geknipt en
+                        niet met `display:none` weggehaald: dat laatste haalde alle
+                        bestemmingen ook uit de toegankelijkheidsboom, en dan is het
+                        menu een rij naamloze knoppen.
+                      */}
+                      <span className="nav-label">{entry.label}</span>
+                      {count > 0 && (
+                        <>
+                          <span className="nav-count" aria-hidden="true">
+                            {count}
+                          </span>
+                          <span className="sr-only">
+                            {count === 1 ? '1 taak wacht op u' : `${count} taken wachten op u`}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
-        <div className="rail-foot">
-          <strong>{session?.user?.email ?? '—'}</strong>
-          {session?.role}
+
+        {/*
+          Het account onderaan, met een streep erboven.
+
+          Hier stonden "Website" en "Uitloggen" als twee losse knoppen in de
+          bovenbalk — twee van de drie dingen die je daar zag, terwijl je ze
+          allebei bijna nooit gebruikt. Ze staan nu waar je ze zoekt: onder je
+          eigen naam.
+        */}
+        <div className="rail-foot" ref={accountRef}>
+          <button
+            type="button"
+            className="account"
+            aria-expanded={accountOpen}
+            aria-haspopup="menu"
+            onClick={() => setAccountOpen((open) => !open)}
+         >
+            <span className="avatar" aria-hidden="true">
+              {email.slice(0, 1)}
+            </span>
+            <span className="account-text">
+              <strong>{email}</strong>
+              <span>{session?.role ?? ''}</span>
+            </span>
+            <IconChevronUpDown />
+          </button>
+          {accountOpen && (
+            <div className="menu" role="menu">
+              <button
+                type="button"
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setAccountOpen(false);
+                  navigate('/beveiliging');
+                }}
+             >
+                <IconShield />
+                Beveiliging van uw account
+              </button>
+              {/* De weg naar buiten zonder de sessie op te geven. Zonder deze
+                  link was uitloggen de enige zichtbare manier om bij de website
+                  te komen — een hoge prijs voor het opzoeken van een
+                  telefoonnummer. */}
+              <a className="menu-item" role="menuitem" href={SITE.home} {...EXTERNAL_LINK}>
+                <IconExternal />
+                Naar stroomlijn.ai
+                <NewTabHint />
+              </a>
+              <div className="menu-sep" />
+              <button type="button" className="menu-item" role="menuitem" onClick={() => void signOut()}>
+                <IconLogout />
+                Uitloggen
+              </button>
+            </div>
+          )}
         </div>
       </nav>
 
-      <main className="main">
+      <main className="main" ref={mainRef}>
         <header className="topbar">
-          <h1>{editorPath !== null ? 'Workflow tekenen' : (active?.title ?? 'Overzicht')}</h1>
-          <div className="spacer" />
-          {/* De weg naar buiten zonder de sessie op te geven. Zonder deze link
-              was uitloggen de enige zichtbare manier om bij de website te komen —
-              en dat is een hoge prijs voor het opzoeken van een telefoonnummer. */}
-          <a className="btn small" href={SITE.home} {...EXTERNAL_LINK}>
-            Website
-            <IconExternal />
-            <NewTabHint />
-          </a>
-          <button type="button" className="btn small" onClick={() => void signOut()}>
-            Uitloggen
+          <button
+            type="button"
+            className="rail-toggle"
+            ref={toggleRef}
+            aria-expanded={railOpen}
+            aria-controls="hoofdmenu"
+            onClick={() => setRailOpen((open) => !open)}
+         >
+            <IconMenu />
+            <span className="sr-only">Menu</span>
           </button>
+          {/* De kop van het scherm staat als <h1> in de inhoud. Dit is zijn
+              kopie voor als die weggescrold is; voor een schermlezer bestaat
+              alleen de <h1>, anders staat de titel er twee keer. */}
+          <span className="topbar-title" aria-hidden="true">
+            {title}
+          </span>
+          <div className="spacer" />
         </header>
-        <div className="content">
+        <div className="content" id="hoofd" ref={contentRef} tabIndex={-1}>
           <div className={editorPath === null ? 'content-inner' : 'content-inner wide'}>
             {/*
-              Eén grens om alle luie schermen heen. De fallback is dezelfde
-              spinner die de rest van het dashboard gebruikt, zodat een scherm
-              dat nog binnenkomt er niet anders uitziet dan een scherm dat nog
-              gegevens ophaalt -- voor de gebruiker is dat hetzelfde wachten.
+              Eén grens om alle luie schermen heen, binnen het raamwerk en niet
+              eromheen. Breekt één scherm af, dan blijven het menu, de kop en het
+              accountmenu staan — iemand die vastloopt op Uitzonderingen kan nog
+              steeds naar het overzicht. Een grens om de hele applicatie zou
+              precies dat wegnemen op het moment dat het nodig is.
+
+              De `key` op het pad zorgt dat de grens zichzelf herstelt zodra je
+              ergens anders heen navigeert; zonder die key blijft de foutmelding
+              staan tot je herlaadt.
             */}
-            <Suspense fallback={<Spinner />}>
-            {editorPath !== null ? (
-              <WorkflowEditor
-                key={editorPath}
-                workflowId={editorPath === 'nieuw' ? null : editorPath}
-                onBack={() => navigate('/workflows')}
-                onCreated={(id) => navigate(`/workflows/${id}`, { replace: true })}
-              />
-            ) : (
-              <>
-                {active?.id === 'overzicht' && (
-                  <Overview
-                    onSessionLoaded={setSession}
-                    onNavigate={(view) => {
-                      const target = VIEWS.find((entry) => entry.id === view);
-                      if (target !== undefined) navigate(target.path);
-                    }}
+            <ErrorBoundary key={path} what={active?.title ?? 'Dit scherm'}>
+              <Suspense fallback={<ScreenLoading title={title} />}>
+                {editorPath !== null ? (
+                  <WorkflowEditor
+                    key={editorPath}
+                    workflowId={editorPath === 'nieuw' ? null : editorPath}
+                    onBack={() => navigate('/workflows')}
+                    onCreated={(id) => navigate(`/workflows/${id}`, { replace: true })}
                   />
+                ) : (
+                  <>
+                    {active?.id === 'overzicht' && (
+                      <Overview
+                        destination={active}
+                        onSessionLoaded={setSession}
+                        onNavigate={(to) => navigate(to)}
+                      />
+                    )}
+                    {active?.id === 'werk' && <Work destination={active} path={path} navigate={navigate} />}
+                    {active?.id === 'koppelingen' && (
+                      <Connections destination={active} path={path} navigate={navigate} />
+                    )}
+                    {active?.id === 'workflows' && (
+                      <Automation destination={active} path={path} navigate={navigate} />
+                    )}
+                    {active?.id === 'reconciliatie' && <ReconciliationSetup destination={active} />}
+                    {active?.id === 'instellingen' && (
+                      <SettingsHub destination={active} path={path} navigate={navigate} />
+                    )}
+                  </>
                 )}
-                {active?.id === 'workflows' && (
-                  <Workflows onOpenEditor={(id) => navigate(`/workflows/${id ?? 'nieuw'}`)} />
-                )}
-                {active?.id === 'executies' && <Executions />}
-                {active?.id === 'uitzonderingen' && <Exceptions />}
-                {active?.id === 'reconciliatie-setup' && <ReconciliationSetup />}
-                {active?.id === 'goedkeuringen' && <Approvals />}
-                {active?.id === 'koppelingen' && <Connections />}
-                {active?.id === 'templates' && (
-                  <Templates
-                    onOpenConnections={() => navigate('/koppelingen')}
-                    onOpenWorkflows={() => navigate('/workflows')}
-                  />
-                )}
-                {active?.id === 'team' && <Team />}
-                {active?.id === 'facturatie' && <Billing />}
-                {active?.id === 'activiteit' && <Activity />}
-                {active?.id === 'instellingen' && <Settings onNavigate={(path) => navigate(path)} />}
-                {active?.id === 'beveiliging' && <Security />}
-                {active?.id === 'systeem' && <SystemStatus />}
-              </>
-            )}
-            </Suspense>
+              </Suspense>
+            </ErrorBoundary>
           </div>
         </div>
       </main>
@@ -458,158 +750,20 @@ export function App(): JSX.Element {
   );
 }
 
-function Orbs(): JSX.Element {
-  // Decoratieve achtergrond in een eigen laag; buiten de scroll-container,
-  // anders duwen ze de inhoud weg.
+/**
+ * Wat er staat terwijl een scherm nog binnenkomt.
+ *
+ * De titel is al bekend — die komt uit het menu — dus die verschijnt meteen.
+ * Alleen de inhoud eronder is nog een skelet. Zo verspringt de pagina niet
+ * zodra het scherm er is: de kop staat dan al op zijn plek.
+ */
+function ScreenLoading(props: { title: string }): JSX.Element {
   return (
-    <div className="app-orbs" aria-hidden="true">
-      <div className="orb orb-1" />
-      <div className="orb orb-2" />
-    </div>
-  );
-}
-
-/* ---------------------------------- iconen --------------------------------- */
-
-function IconGrid(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.4" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.4" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.4" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="9" y="9" width="5.5" height="5.5" rx="1.4" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
-  );
-}
-
-function IconFlow(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="1.5" y="2" width="5" height="4" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="9.5" y="10" width="5" height="4" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M4 6v4a2 2 0 0 0 2 2h3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconPulse(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M1.5 8h3l2-4.5L9 12l1.8-4H14.5"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconCheck(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.3" stroke="currentColor" strokeWidth="1.3" />
-      <path d="m5.4 8.2 1.9 1.9 3.4-3.9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IconLink(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.9.9"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M9.4 6.6a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.9-.9"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconSpark(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 1.6 9.4 5.9 13.7 7.3 9.4 8.7 8 13l-1.4-4.3L2.3 7.3 6.6 5.9 8 1.6Z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconTeam(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="6" cy="5.4" r="2.4" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M1.9 13.2c0-2.3 1.8-3.8 4.1-3.8s4.1 1.5 4.1 3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      <path d="M11 3.4a2.2 2.2 0 0 1 0 4M12.2 9.7c1.3.4 2.2 1.5 2.2 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconList(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M5.5 4h9M5.5 8h9M5.5 12h9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      <circle cx="2.4" cy="4" r="1" fill="currentColor" />
-      <circle cx="2.4" cy="8" r="1" fill="currentColor" />
-      <circle cx="2.4" cy="12" r="1" fill="currentColor" />
-    </svg>
-  );
-}
-
-function IconGear(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="2.3" stroke="currentColor" strokeWidth="1.3" />
-      <path
-        d="M8 1.7v1.6M8 12.7v1.6M14.3 8h-1.6M3.3 8H1.7M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1M12.5 12.5l-1.1-1.1M4.6 4.6 3.5 3.5"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconCard(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="1.5" y="3.2" width="13" height="9.6" rx="1.8" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M1.5 6.5h13" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M4 10h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconShield(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M8 1.8 13 3.6v4.1c0 3.1-2.1 5.5-5 6.5-2.9-1-5-3.4-5-6.5V3.6L8 1.8Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-      <path d="m5.9 8.1 1.5 1.5 2.8-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IconHeart(): JSX.Element {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 13.2S2.3 9.9 2.3 6.2A3 3 0 0 1 8 4.9a3 3 0 0 1 5.7 1.3c0 3.7-5.7 7-5.7 7Z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <>
+      <PageHeader title={props.title} />
+      <div className="section">
+        <SkeletonBlock lines={4} label="Het scherm wordt geladen" />
+      </div>
+    </>
   );
 }

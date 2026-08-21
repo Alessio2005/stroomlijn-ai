@@ -15,6 +15,16 @@ export function Login(props: {
   onAuthenticated: () => void;
   onSwitchToRegister: () => void;
   onForgotPassword: () => void;
+  /**
+   * Het adres waar iemand naartoe wilde, als dat niet `/login` zelf was.
+   *
+   * Sinds DEC-024 komt een vreemde op `/` op het beginscherm uit; wie een diep
+   * adres opent zonder sessie, komt hier. Zonder deze regel lijkt dat op een
+   * uitlogbeurt: hij typte `/uitzonderingen` en kreeg zonder uitleg een
+   * wachtwoordveld. Eén zin verandert dat in een verwachting — en `App.tsx`
+   * onthoudt het adres, dus die zin liegt niet.
+   */
+  requestedPath?: string;
 }): JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -68,18 +78,26 @@ export function Login(props: {
 
   return (
     <div className="login-page">
-      <div className="app-orbs" aria-hidden="true">
-        <div className="orb orb-1" />
-        <div className="orb orb-2" />
-      </div>
-
+      {/*
+        Hier stond een `.app-orbs` met twee `.orb`-elementen: twee vervaagde
+        gekleurde cirkels uit het donkere thema van fase 9. Fase 9 haalde ze uit
+        de CSS en niet uit de opmaak, dus stonden er sindsdien drie klassenamen
+        in het scherm dat elke klant als eerste ziet, die nergens gedefinieerd
+        waren. `npm run style:check` faalt nu op elke klassenaam die gebruikt
+        wordt en niet bestaat — die regel is het punt van deze verwijdering, niet
+        de verwijdering zelf.
+      */}
       <div className="portal-stack">
         <BackToSite />
 
         {challenge === null ? (
           <form className="login-card" onSubmit={(event) => void submitPassword(event)}>
             <h1>Stroomlijn</h1>
-            <p className="sub">Log in op uw automatiseringsomgeving.</p>
+            <p className="sub">
+              {props.requestedPath === undefined
+                ? 'Log in op uw automatiseringsomgeving.'
+                : 'Dit adres hoort bij een omgeving. Log in en u komt er meteen uit.'}
+            </p>
 
             <div className="field">
               <label htmlFor="email">E-mailadres</label>
@@ -107,17 +125,16 @@ export function Login(props: {
             </div>
 
             {error !== null && (
-              <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+              <div className="alert" role="alert">
                 {error}
               </div>
             )}
 
             <button
               type="submit"
-              className="btn primary"
+              className="btn primary block"
               disabled={busy}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
+           >
               {busy ? <Spinner /> : 'Inloggen'}
             </button>
 
@@ -151,22 +168,21 @@ export function Login(props: {
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
                 placeholder="123456"
-                style={{ letterSpacing: '0.3em', fontSize: 18 }}
+                className="code-input"
               />
             </div>
 
             {error !== null && (
-              <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+              <div className="alert" role="alert">
                 {error}
               </div>
             )}
 
             <button
               type="submit"
-              className="btn primary"
+              className="btn primary block"
               disabled={busy}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
+           >
               {busy ? <Spinner /> : 'Bevestigen'}
             </button>
 
@@ -182,7 +198,7 @@ export function Login(props: {
                   setCode('');
                   setError(null);
                 }}
-              >
+             >
                 Terug naar inloggen
               </button>
             </p>

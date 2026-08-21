@@ -3,15 +3,42 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#f5f5f7" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Stroomlijn — Dashboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <!--
+      Hier stonden drie regels naar de servers van Google: een preconnect-paar en
+      een stylesheet met Inter en JetBrains Mono. Elke keer dat iemand dit
+      ingelogde financiële dashboard opende, ging er een verzoek naar een derde
+      partij met zijn IP-adres erin.
+
+      De lettertypen komen nu uit public/fonts/, net als op de website. Zie
+      base.css voor de @font-face-regels en de reden dat de bestanden bewust
+      gekopieerd zijn in plaats van gedeeld.
+    -->
+    <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+
+    <!--
+      Het merk en de installatie. Zie DEC-023.
+
+      Alle paden zijn wortelrelatief en verwijzen naar bestanden in public/, dus
+      de CI-stap "Het dashboard belt niemand" blijft groen: er staat nog steeds
+      geen enkele externe host in deze pagina.
+
+      De iconen zijn afgeleid uit de favicon van de site met
+      `node scripts/build-icons.mjs`; `npm run design:drift` vergelijkt de bron
+      byte voor byte tussen de twee projecten. Eén bedrijf, één merk.
+
+      `apple-touch-icon` staat er expliciet bij: iOS leest het manifest niet voor
+      zijn beginschermicoon en pakt zonder deze regel een schermafdruk van de
+      pagina.
+    -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <div id="root"></div>

@@ -2,7 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, type Workflow } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner, Toggle, formatDateTime, formatEuro, formatMinutes } from '../components/ui.js';
+import {
+  Empty,
+  Section,
+  SkeletonRows,
+  Spinner,
+  Toggle,
+  formatDateTime,
+  formatEuro,
+  formatMinutes,
+} from '../components/ui.js';
 
 /**
  * Workflowbeheer voor de klant: aan- en uitzetten, en vastleggen wat één run
@@ -72,11 +81,9 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
 
   if (workflows.isPending) {
     return (
-      <Card>
-        <div className="empty">
-          <Spinner />
-        </div>
-      </Card>
+      <Section padded={false}>
+        <SkeletonRows rows={4} label="De workflows worden opgehaald" />
+      </Section>
     );
   }
 
@@ -85,7 +92,7 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
 
   return (
     <>
-      <Card
+      <Section
         title="Uw workflows"
         subtitle={
           rows.length === 0
@@ -98,7 +105,7 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
             Nieuwe workflow
           </button>
         }
-      >
+     >
         {rows.length === 0 ? (
           <Empty title="Nog geen workflows">
             Begin met "Nieuwe workflow" om er zelf een te tekenen, of kies een kant-en-klare automatisering onder
@@ -124,7 +131,7 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
                     <td>
                       <div>{workflow.name}</div>
                       {workflow.description !== '' && (
-                        <div className="small muted" style={{ marginTop: 3 }}>
+                        <div className="small muted">
                           {workflow.description}
                         </div>
                       )}
@@ -145,7 +152,7 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
                     </td>
                     <td className="mono">{formatDateTime(workflow.updatedAt)}</td>
                     <td className="right">
-                      <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
+                      <div className="row wrap end">
                         {workflow.editable && (
                           <button type="button" className="btn small" onClick={() => props.onOpenEditor(workflow.id)}>
                             Bewerken
@@ -155,7 +162,7 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
                           type="button"
                           className="btn small"
                           onClick={() => setEditing(editing === workflow.id ? null : workflow.id)}
-                        >
+                       >
                           {editing === workflow.id ? 'Sluiten' : 'Opbrengst'}
                         </button>
                       </div>
@@ -166,7 +173,7 @@ export function Workflows(props: { onOpenEditor: (id: string | null) => void }):
             </table>
           </div>
         )}
-      </Card>
+      </Section>
 
       {editing !== null && (
         <RoiForm
@@ -195,10 +202,10 @@ function RoiForm(props: {
     Number.isFinite(parsedMinutes) && parsedMinutes >= 0 && Number.isFinite(parsedRate) && parsedRate >= 0;
 
   return (
-    <Card
+    <Section
       title={`Opbrengst van "${props.workflow.name}"`}
       subtitle="Deze twee getallen bepalen wat er op het overzicht als besparing verschijnt"
-    >
+   >
       <div className="field-row">
         <div className="field">
           <label htmlFor="minutes">Bespaarde minuten per geslaagde run</label>
@@ -215,24 +222,24 @@ function RoiForm(props: {
         </div>
       </div>
 
-      <p className="small muted" style={{ marginTop: 0 }}>
+      <p className="small muted">
         Reken zelf mee: 100 geslaagde runs × {valid ? parsedMinutes : 0} minuten ={' '}
         {valid ? formatEuro((100 * parsedMinutes * parsedRate) / 60) : '—'} per 100 runs.
       </p>
 
-      <div className="row" style={{ marginTop: 8 }}>
+      <div className="row">
         <button
           type="button"
           className="btn primary"
           disabled={!valid || props.busy}
           onClick={() => props.onSave({ minutesSavedPerRun: parsedMinutes, hourlyRateEur: parsedRate })}
-        >
+       >
           {props.busy ? <Spinner /> : 'Opslaan'}
         </button>
         <button type="button" className="btn" onClick={props.onCancel}>
           Annuleren
         </button>
       </div>
-    </Card>
+    </Section>
   );
 }

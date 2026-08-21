@@ -1,0 +1,188 @@
+/* ============================================================
+   Basis — letters, reset, tekstniveaus, toegankelijkheid.
+   ============================================================ */
+
+/* ------------------------------------------------------------------ */
+/* Lettertypen — zelf gehost, geen verbinding met een derde            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Hier stond een <link> naar de servers van Google, in een ingelogd
+ * financieel dashboard. Elke keer dat iemand het openklapte ging er een
+ * verzoek naar buiten met zijn IP en de pagina waar hij vandaan kwam.
+ *
+ * De site loste dat op door de twee bestanden zelf te serveren. Dit zijn
+ * dezelfde twee bestanden, bewust gekopieerd en niet gedeeld: site en
+ * platform delen geen build (zie de beschrijving in beide package.json's).
+ * De licentie reist mee in public/fonts/.
+ *
+ * De unicode-range is letterlijk die van de site: latin plus de tekens die
+ * in Nederlandse bedragen en interpunctie voorkomen.
+ */
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/dm-sans-latin.woff2') format('woff2');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reset                                                               */
+/* ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  background: var(--surface-0);
+  color: var(--text-1);
+  font: var(--type-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img, svg { display: block; max-width: 100%; }
+
+/*
+ * Koppen dragen hun eigen maat en niet die van de browser. `h1` is de
+ * paginatitel en staat één keer per scherm; `h2` is een sectiekop; `h3` een
+ * kop binnen een sectie. Zwaarder dan dit hoeft niet — hiërarchie komt hier
+ * uit maat en ruimte, niet uit vet.
+ */
+h1, h2, h3, h4 { margin: 0; color: var(--text-1); }
+h1 { font: var(--type-title); letter-spacing: var(--tracking-tight); }
+h2 { font: var(--type-heading); letter-spacing: var(--tracking-tight); }
+h3 { font: var(--type-subheading); }
+h4 { font: var(--type-ui-strong); }
+p { margin: 0; }
+
+a { color: inherit; }
+button, a { cursor: pointer; }
+button { font: inherit; }
+
+::selection { background: var(--selection); color: var(--text-1); }
+
+/* Een dunne, onzichtbare scrollbalk die pas bij aanraking kleur krijgt. Op
+   een licht canvas is de grijze systeembalk het luidste element op het
+   scherm; dit is dezelfde balk, alleen niet meer het eerste dat je ziet. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--radius-pill);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-disabled); background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ------------------------------------------------------------------ */
+/* Toegankelijkheid                                                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * `:focus-visible` en niet `:focus`: een muisklik hoort geen ring achter te
+ * laten, een tabsprong wel. Dit is de enige plek waar de ring gedefinieerd
+ * wordt.
+ *
+ * De ring is blauw met een zachte halo eromheen. De halo doet het werk op de
+ * plekken waar de ring zelf verdwijnt — op de primaire knop, die dezelfde
+ * kleurfamilie heeft.
+ */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-halo);
+  border-radius: var(--radius-mark);
+}
+
+/* Wel voor schermlezers, niet in beeld. De clip-truc, niet `display:none`:
+   die twee halen de tekst juist uit de toegankelijkheidsboom, wat hier het
+   omgekeerde van de bedoeling is. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* De sprong over het menu heen, zoals op de site. Wie met het toetsenbord
+   werkt hoeft niet elke keer langs alle bestemmingen naar de inhoud. */
+.skip-link {
+  position: fixed; top: -70px; left: var(--space-4); z-index: 999;
+  background: var(--text-1); color: var(--surface-1);
+  padding: var(--space-3) var(--space-5);
+  font: var(--type-ui-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+  transition: top var(--dur-quick) var(--ease-out);
+}
+.skip-link:focus { top: var(--space-4); }
+
+/* ------------------------------------------------------------------ */
+/* Tekstniveaus en kleine hulpklassen                                  */
+/* ------------------------------------------------------------------ */
+
+.muted { color: var(--text-2); }
+.subtle { color: var(--text-3); }
+.small { font: var(--type-small); }
+.micro {
+  font: var(--type-micro);
+  letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--text-3);
+}
+/* Monospace is voorbehouden aan wat technisch precies moet zijn: sleutels,
+   tijdstempels, doorlooptijden, identificatienummers. Niet aan bedragen —
+   die krijgen `.tabular`, want dat lijnt de cijfers uit zonder de tekst uit
+   de rest van het scherm te trekken. */
+.mono { font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.tabular { font-variant-numeric: tabular-nums; }
+.right { text-align: right; }
+.nowrap { white-space: nowrap; }
+
+.row { display: flex; align-items: center; gap: var(--space-3); }
+.row.wrap { flex-wrap: wrap; }
+.row.gap { gap: var(--space-2); }
+.row.spread { justify-content: space-between; }
+.row.end { justify-content: flex-end; }
+.row.top { align-items: flex-start; }
+.grow, .spacer { flex: 1; }
+.stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.stack.tight { gap: var(--space-2); }
+.stack.loose { gap: var(--space-6); }
+
+.prose { margin: 0; padding-left: var(--space-5); color: var(--text-2); font: var(--type-body); }
+.prose li + li { margin-top: var(--space-2); }
+.prose strong { color: var(--text-1); font-weight: 600; }
+
+/* ------------------------------------------------------------------ */
+/* Verminderde beweging                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Een eigen code-pad en geen bijgeplakte media query: met deze voorkeur aan
+ * blijft élke toestand bereikbaar, alleen zonder tussenweg. De sheet
+ * verschijnt dan meteen in plaats van te schuiven; hij verdwijnt niet.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

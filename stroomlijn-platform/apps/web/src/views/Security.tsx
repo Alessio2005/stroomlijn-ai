@@ -11,7 +11,7 @@ import {
   type SecurityStatus,
 } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Spinner, formatDateTime } from '../components/ui.js';
+import { Section, Spinner, formatDateTime } from '../components/ui.js';
 
 /**
  * Beveiliging van het eigen account: e-mailverificatie en tweefactor.
@@ -30,19 +30,19 @@ export function Security(): JSX.Element {
 
   if (status.isLoading) {
     return (
-      <Card title="Beveiliging">
+      <Section title="Beveiliging">
         <Spinner />
-      </Card>
+      </Section>
     );
   }
 
   if (status.data === undefined) {
     return (
-      <Card title="Beveiliging">
+      <Section title="Beveiliging">
         <div className="alert" role="alert">
           De beveiligingsinstellingen konden niet worden opgehaald.
         </div>
-      </Card>
+      </Section>
     );
   }
 
@@ -53,7 +53,7 @@ export function Security(): JSX.Element {
   return (
     <>
       {!status.data.mailConfigured && (
-        <div className="alert" role="alert" style={{ marginBottom: 16 }}>
+        <div className="alert" role="alert">
           Er is geen e-mailkanaal ingericht op dit platform. Wachtwoordherstel en uitnodigingen komen daardoor niet aan.
           Stel <code>STROOMLIJN_POSTMARK_TOKEN</code> en <code>STROOMLIJN_MAIL_FROM</code> in.
         </div>
@@ -89,14 +89,14 @@ function EmailVerification(props: { status: SecurityStatus; onChanged: () => voi
   });
 
   return (
-    <Card title="E-mailadres" subtitle={props.status.email}>
+    <Section title="E-mailadres" subtitle={props.status.email}>
       {props.status.emailVerified ? (
-        <p className="muted" style={{ margin: 0 }}>
+        <p className="muted">
           Bevestigd op {formatDateTime(props.status.emailVerifiedAt)}.
         </p>
       ) : (
         <>
-          <p style={{ marginTop: 0 }}>
+          <p>
             Dit adres is nog niet bevestigd. Zonder bevestiging werkt wachtwoordherstel niet en kunnen we u niet
             bereiken als een automatisering stilvalt.
           </p>
@@ -105,7 +105,7 @@ function EmailVerification(props: { status: SecurityStatus; onChanged: () => voi
           </button>
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -142,13 +142,13 @@ function TwoFactor(props: { status: SecurityStatus; onChanged: () => void; toast
   }
 
   return (
-    <Card
+    <Section
       title="Tweefactorauthenticatie"
       subtitle="Een extra code bij het inloggen, naast uw wachtwoord."
-    >
+   >
       {setup === null ? (
         <>
-          <p style={{ marginTop: 0 }}>
+          <p>
             Staat dit aan, dan vraagt Stroomlijn bij het inloggen om een code van zes cijfers uit uw
             authenticator-app. Voor een omgeving die aan uw boekhouding hangt, is dat geen overbodige luxe: een gelekt
             wachtwoord alleen is dan niet genoeg.
@@ -163,8 +163,8 @@ function TwoFactor(props: { status: SecurityStatus; onChanged: () => void; toast
             event.preventDefault();
             activate.mutate(code.trim());
           }}
-        >
-          <p style={{ marginTop: 0 }}>
+       >
+          <p>
             Voeg Stroomlijn toe aan uw authenticator-app. Kan uw app een QR-code scannen, gebruik dan de koppellink;
             anders typt u de sleutel over.
           </p>
@@ -177,11 +177,11 @@ function TwoFactor(props: { status: SecurityStatus; onChanged: () => void; toast
               readOnly
               value={setup.secret}
               onFocus={(event) => event.currentTarget.select()}
-              style={{ fontFamily: 'ui-monospace, monospace', letterSpacing: '0.08em' }}
+              className="mono"
             />
           </div>
 
-          <p style={{ margin: '0 0 14px' }}>
+          <p className="spaced">
             <a href={setup.otpauthUri} className="link">
               Openen in uw authenticator-app
             </a>
@@ -198,7 +198,7 @@ function TwoFactor(props: { status: SecurityStatus; onChanged: () => void; toast
               value={code}
               onChange={(event) => setCode(event.target.value)}
               placeholder="123456"
-              style={{ letterSpacing: '0.3em' }}
+              className="code-input"
             />
           </div>
 
@@ -212,7 +212,7 @@ function TwoFactor(props: { status: SecurityStatus; onChanged: () => void; toast
           </div>
         </form>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -255,12 +255,12 @@ function TwoFactorEnabled(props: {
   });
 
   return (
-    <Card
+    <Section
       title="Tweefactorauthenticatie"
       subtitle="Staat aan"
       actions={<span className="badge ok"><span className="dot" />Actief</span>}
-    >
-      <p style={{ marginTop: 0 }}>
+   >
+      <p>
         U heeft nog <strong>{props.status.recoveryCodesLeft}</strong> ongebruikte herstelcodes.
         {props.status.recoveryCodesLeft <= 2 && ' Maak er nieuwe aan zolang u nog toegang heeft.'}
       </p>
@@ -282,7 +282,7 @@ function TwoFactorEnabled(props: {
             event.preventDefault();
             regenerate.mutate();
           }}
-        >
+       >
           <p>Uw huidige herstelcodes vervallen zodra u nieuwe aanmaakt.</p>
           <div className="field">
             <label htmlFor="regen-password">Wachtwoord</label>
@@ -313,8 +313,8 @@ function TwoFactorEnabled(props: {
             event.preventDefault();
             turnOff.mutate();
           }}
-        >
-          <div className="alert" role="alert" style={{ marginBottom: 14 }}>
+       >
+          <div className="alert" role="alert">
             Zonder tweede factor is een gelekt wachtwoord genoeg om bij uw boekhoudkoppelingen te komen.
           </div>
           <div className="field">
@@ -350,7 +350,7 @@ function TwoFactorEnabled(props: {
           </div>
         </form>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -361,27 +361,17 @@ function RecoveryCodes(props: { codes: readonly string[]; onDone: () => void; to
   const asText = props.codes.join('\n');
 
   return (
-    <Card title="Uw herstelcodes" subtitle="U ziet deze codes hierna niet meer.">
-      <p style={{ marginTop: 0 }}>
+    <Section title="Uw herstelcodes" subtitle="U ziet deze codes hierna niet meer.">
+      <p>
         Bewaar ze buiten uw telefoon — op papier of in een wachtwoordmanager. Elke code werkt één keer en vervangt de
         code uit uw app als u die niet bij de hand heeft.
       </p>
 
-      <pre
-        style={{
-          background: 'rgba(255,255,255,0.04)',
-          border: '1px solid var(--line-strong)',
-          borderRadius: 8,
-          padding: 14,
-          fontFamily: 'ui-monospace, monospace',
-          lineHeight: 1.8,
-          margin: '0 0 14px',
-        }}
-      >
+      <pre className="code-block">
         {asText}
       </pre>
 
-      <div className="row wrap" style={{ marginBottom: 14 }}>
+      <div className="row wrap">
         <button
           type="button"
           className="btn"
@@ -393,19 +383,19 @@ function RecoveryCodes(props: { codes: readonly string[]; onDone: () => void; to
               // dan is overtypen de terugvaloptie, en dat moet je wél weten.
               .catch(() => props.toast.error('Kopiëren lukte niet. Selecteer de codes en kopieer ze zelf.'));
           }}
-        >
+       >
           Kopiëren
         </button>
         <a
           className="btn"
           download="stroomlijn-herstelcodes.txt"
           href={`data:text/plain;charset=utf-8,${encodeURIComponent(asText)}`}
-        >
+       >
           Downloaden
         </a>
       </div>
 
-      <label className="switch-inline" style={{ marginBottom: 14 }}>
+      <label className="switch-inline">
         <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
         Ik heb de codes op een veilige plek bewaard
       </label>
@@ -415,6 +405,6 @@ function RecoveryCodes(props: { codes: readonly string[]; onDone: () => void; to
           Klaar
         </button>
       </div>
-    </Card>
+    </Section>
   );
 }

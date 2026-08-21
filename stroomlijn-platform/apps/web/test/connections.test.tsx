@@ -5,6 +5,18 @@ import { Connections } from '../src/views/Connections.js';
 import { renderWithProviders, stubFetch, type RouteMap } from './harness.js';
 
 /**
+ * Wat het raamwerk normaal meegeeft: de titel en de omschrijving uit de
+ * bestemmingentabel, plus het adres waaraan het scherm ziet welk tabblad open
+ * moet. `/koppelingen` is het eerste tabblad — de integraties — en dat is wat
+ * deze tests onderzoeken.
+ */
+const HUB = {
+  destination: { title: 'Koppelingen', description: 'Verbind Stroomlijn met uw systemen.' },
+  path: '/koppelingen',
+  navigate: (): void => {},
+} as const;
+
+/**
  * De koppelingenpagina, met de nadruk op de twee nieuwe.
  *
  * e-Boekhouden en SnelStart hebben geen "Verbinden"-knop — er valt niets te
@@ -65,7 +77,7 @@ describe('koppelingen', () => {
       }),
     );
 
-    renderWithProviders(<Connections />);
+    renderWithProviders(<Connections {...HUB} />);
 
     await user.click(await screen.findByRole('button', { name: 'Token invoeren' }));
 
@@ -92,7 +104,7 @@ describe('koppelingen', () => {
     const user = userEvent.setup();
     stubFetch(routes());
 
-    renderWithProviders(<Connections />);
+    renderWithProviders(<Connections {...HUB} />);
 
     await user.click(await screen.findByRole('button', { name: 'Koppelsleutel invoeren' }));
 
@@ -108,7 +120,7 @@ describe('koppelingen', () => {
       }),
     );
 
-    renderWithProviders(<Connections />);
+    renderWithProviders(<Connections {...HUB} />);
 
     expect(await screen.findByRole('button', { name: 'Koppelsleutel invoeren' })).toBeDisabled();
     expect(screen.getByText('Stroomlijn moet deze koppeling eerst inrichten.')).toBeInTheDocument();

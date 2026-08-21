@@ -15,15 +15,39 @@
  * database-URL's rechtstreeks in de client. Vandaar deze aparte naamruimte.
  */
 
-const BASE = (import.meta.env['VITE_STROOMLIJN_SITE_URL'] ?? 'https://stroomlijn.ai').replace(/\/+$/, '');
+/**
+ * In ontwikkeling wijst dit naar de site op localhost, niet naar productie.
+ *
+ * Zonder dat onderscheid stuurde elke "terug naar de site"-link de ontwikkelaar
+ * vanaf zijn draaiende dashboard naar de gepubliceerde stroomlijn.ai. Dat is
+ * geen defect dat opvalt — de link werkt, hij komt alleen op de verkeerde site
+ * uit — en het maakt de wisselwerking tussen de twee projecten lokaal
+ * ontoetsbaar. `import.meta.env.DEV` is waar bij `vite` en `vite build --mode
+ * development`, en onwaar in de productiebuild; de standaardwaarde daar blijft
+ * dus precies wat hij was.
+ */
+const DEV_SITE_URL = 'http://localhost:3000';
 
-/** Losse pagina's van de hoofdsite; de bestandsnamen komen uit de site zelf. */
+const BASE = (
+  import.meta.env['VITE_STROOMLIJN_SITE_URL'] ??
+  (import.meta.env.DEV ? DEV_SITE_URL : 'https://stroomlijn.ai')
+).replace(/\/+$/, '');
+
+/**
+ * Losse pagina's van de hoofdsite.
+ *
+ * De paden komen uit `stroomlijn-website/client/src/routes.ts` en niet uit het
+ * geheugen. Hier stonden nog `cases.html` en `diensten.html`: adressen van de
+ * vórige site. Ze werkten nog — de samengevoegde site zet er een 301 op — maar
+ * dan verwijst het dashboard bezoekers via een omleiding naar een pagina die
+ * intussen anders heet. Eén van de twee labels ("Cases") klopte ook niet meer.
+ */
 export const SITE = {
   home: BASE,
-  cases: `${BASE}/cases.html`,
-  diensten: `${BASE}/diensten.html`,
-  hoeHetWerkt: `${BASE}/hoe-het-werkt.html`,
-  contact: `${BASE}/contact.html`,
+  hoeHetWerkt: `${BASE}/hoe-het-werkt`,
+  uitzonderingen: `${BASE}/uitzonderingen`,
+  prijzen: `${BASE}/prijzen`,
+  contact: `${BASE}/contact`,
   /** Zonder protocol: leest prettiger in een zin dan een volledige URL. */
   label: BASE.replace(/^https?:\/\//, ''),
 } as const;

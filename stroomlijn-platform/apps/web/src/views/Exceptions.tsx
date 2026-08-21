@@ -1,8 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { api } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner, StatusBadge, formatDateTime } from '../components/ui.js';
+import {
+  Empty,
+  ErrorState,
+  Section,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
+  formatDateTime,
+  formatWaiting,
+  useMediaQuery,
+} from '../components/ui.js';
 
 /**
  * Uitzonderingen — volgens DEC-015 het eigenlijke product.
@@ -99,6 +109,25 @@ const RESOLUTION_LABEL: Readonly<Record<string, string>> = {
   await_data: 'Wachten op gegevens',
 };
 
+export interface ExceptionList {
+  readonly items: ExceptionSummary[];
+  readonly nextCursor: string | null;
+  readonly setup: { complete: boolean; reason: string | null };
+  readonly lastWeek: { count: number; amount: number; currency: string } | null;
+}
+
+/*
+ * De sleutel en het ophalen staan hier los, omdat het knooppunt eromheen het
+ * getal op het tabblad nodig heeft vóórdat dit scherm geladen is. Dezelfde
+ * sleutel betekent dat het één verzoek blijft: react-query deelt het antwoord
+ * tussen de teller en de lijst.
+ */
+export const exceptionsKey = (resolved: boolean): readonly unknown[] => ['reconciliation-exceptions', resolved];
+
+export function fetchExceptions(resolved: boolean): Promise<ExceptionList> {
+  return api<ExceptionList>(`/api/reconciliation/exceptions?limit=100&status=${resolved ? 'resolved' : 'open'}`);
+}
+
 export function Exceptions(): JSX.Element {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -107,16 +136,8 @@ export function Exceptions(): JSX.Element {
   const [busy, setBusy] = useState<string | null>(null);
 
   const list = useQuery({
-    queryKey: ['reconciliation-exceptions', showResolved],
-    queryFn: () =>
-      api<{
-        items: ExceptionSummary[];
-        nextCursor: string | null;
-        setup: { complete: boolean; reason: string | null };
-        lastWeek: { count: number; amount: number; currency: string } | null;
-      }>(
-        `/api/reconciliation/exceptions?limit=100&status=${showResolved ? 'resolved' : 'open'}`,
-      ),
+    queryKey: exceptionsKey(showResolved),
+    queryFn: () => fetchExceptions(showResolved),
     refetchInterval: 30_000,
   });
 
@@ -154,25 +175,70 @@ export function Exceptions(): JSX.Element {
     onSettled: () => setBusy(null),
   });
 
-  if (list.isLoading) return <Spinner />;
+  /*
+   * Onder 1024px past lijst plus detail niet naast elkaar zonder dat één van
+   * de twee onleesbaar wordt. Daar wordt het detail een sheet: dezelfde
+   * inhoud, dezelfde beslisknoppen, maar over de lijst heen en met een
+   * sluitknop.
+   */
+  const narrow = useMediaQuery('(max-width: 1023px)');
+
+  /* Een skelet in de vorm van de wachtrij die eraan komt, en niet een spinner
+     die straks van plaats verwisselt met veertig rijen. */
+  if (list.isLoading) {
+    return (
+      <Section padded={false}>
+        <SkeletonRows rows={6} label="De uitzonderingen worden opgehaald" />
+      </Section>
+    );
+  }
+
+  if (list.isError) {
+    return (
+      <Section padded={false}>
+        <ErrorState
+          title="De uitzonderingen konden niet worden opgehaald"
+          onRetry={() => void list.refetch()}
+          busy={list.isFetching}
+        >
+          Het Control Plane antwoordde niet op de vraag welke betalingen nog openstaan. Er is niets misgegaan met uw
+          gegevens — dit scherm weet alleen even niet wat het moet tonen.
+        </ErrorState>
+      </Section>
+    );
+  }
 
   const items = list.data?.items ?? [];
 
+  /*
+   * Pijltjes lopen door de lijst. De belofte van dit scherm is "de wachtrij is
+   * om 09:15 leeg"; dan mag je er niet twintig keer met de muis heen en weer
+   * voor. De selectie verplaatst ook de focus, anders loopt een schermlezer
+   * achter de zichtbare rij aan.
+   */
+  const onListKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const index = items.findIndex((entry) => entry.id === selected);
+    const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+    const target = items[next < 0 ? 0 : next >= items.length ? items.length - 1 : next];
+    if (target === undefined) return;
+    setSelected(target.id);
+    document.getElementById(`uitzondering-${target.id}`)?.focus();
+  };
+
   return (
     <div className="stack">
-      <Card
-        title="Uitzonderingen"
-        subtitle={
-          showResolved
+      <div className="row wrap">
+        <p className="small muted grow">
+          {showResolved
             ? 'Afgehandelde uitzonderingen.'
-            : 'Betalingen en uitbetalingen die niet vanzelf klopten. Dit is het werk dat anders met de hand gebeurt.'
-        }
-        actions={
-          <button type="button" className="btn btn-ghost" onClick={() => setShowResolved((value) => !value)}>
-            {showResolved ? 'Toon openstaande' : 'Toon afgehandelde'}
-          </button>
-        }
-      >
+            : 'Betalingen en uitbetalingen die niet vanzelf klopten. Dit is het werk dat anders met de hand gebeurt.'}
+        </p>
+        <button type="button" className="btn quiet" onClick={() => setShowResolved((value) => !value)}>
+          {showResolved ? 'Toon openstaande' : 'Toon afgehandelde'}
+        </button>
+      </div>
         {/*
           De stille stand, hardop.
 
@@ -183,7 +249,7 @@ export function Exceptions(): JSX.Element {
           weet waarom.
         */}
         {list.data?.setup.complete === false && (
-          <div className="alert warn" style={{ marginBottom: 14 }}>
+          <div className="alert warn">
             <strong>Er worden geen voorstellen gemaakt.</strong>
             <p>
               {list.data.setup.reason ??
@@ -194,7 +260,8 @@ export function Exceptions(): JSX.Element {
           </div>
         )}
 
-        {items.length === 0 ? (
+      {items.length === 0 ? (
+        <Section padded={false}>
           <Empty title={showResolved ? 'Nog niets afgehandeld' : 'Alles is afgeletterd'}>
             {showResolved ? (
               'Zodra u een uitzondering afhandelt, komt hij hier te staan.'
@@ -211,70 +278,87 @@ export function Exceptions(): JSX.Element {
                   erger dan geen getal.
                 */}
                 {list.data?.lastWeek != null && (
-                  <div style={{ marginTop: 10 }}>
+                  <div>
                     De afgelopen zeven dagen zijn <strong>{list.data.lastWeek.count}</strong> boekingen
-                    verwerkt, samen{' '}
-                    <strong>{formatAmount(list.data.lastWeek)}</strong>.
+                    verwerkt, samen <strong>{formatAmount(list.data.lastWeek)}</strong>.
                   </div>
                 )}
               </>
             )}
           </Empty>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Ernst</th>
-                <th>Wat er speelt</th>
-                <th>Bedrag</th>
-                <th>Sinds</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} className={selected === item.id ? 'is-selected' : undefined}>
-                  <td>
-                    <StatusBadge status={SEVERITY_LABEL[item.severity] ?? item.severity} />
-                  </td>
-                  <td>
-                    {/*
-                      In de lijst het probleem en de actie, niet de algemene
-                      uitleg. Iemand die twintig regels doorloopt wil per regel
-                      weten wat er speelt en wat hij moet doen -- de rest staat
-                      in het detail.
-                    */}
-                    <strong>{item.probleem ?? item.title}</strong>
-                    {item.actie !== null && <div className="muted small">{item.actie}</div>}
-                  </td>
-                  <td className="numeric">{formatAmount(item.impact)}</td>
-                  <td className="muted small">{formatDateTime(item.detectedAt)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() => setSelected(selected === item.id ? null : item.id)}
-                    >
-                      {selected === item.id ? 'Sluiten' : 'Bekijken'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+        </Section>
+      ) : (
+        <div className="workbench">
+          <div className="workbench-list" onKeyDown={onListKey}>
+            {items.map((item) => (
+              <button
+                key={item.id}
+                id={`uitzondering-${item.id}`}
+                type="button"
+                className="workbench-row"
+                aria-current={selected === item.id}
+                onClick={() => setSelected(item.id)}
+             >
+                <span className="workbench-row-text">
+                  {/*
+                    In de lijst het probleem en de actie, niet de algemene
+                    uitleg. Iemand die twintig regels doorloopt wil per regel
+                    weten wat er speelt en hoe lang het al ligt -- de rest
+                    staat in het detail ernaast.
+                  */}
+                  <strong>{item.probleem ?? item.title}</strong>
+                  <span>
+                    {item.actie === null
+                      ? formatWaiting(item.detectedAt)
+                      : `${item.actie} · ${formatWaiting(item.detectedAt)}`}
+                  </span>
+                </span>
+                <span className="workbench-row-side">
+                  <span className="workbench-row-amount">{formatAmount(item.impact)}</span>
+                  <StatusBadge status={SEVERITY_LABEL[item.severity] ?? item.severity} />
+                </span>
+              </button>
+            ))}
+          </div>
 
-      {selected !== null && detail.data !== undefined && (
-        <ExceptionDetailPanel
-          detail={detail.data}
-          busy={busy === detail.data.proposedAction?.approvalId}
-          onDecide={(verdict) => {
-            const approvalId = detail.data?.proposedAction?.approvalId;
-            if (approvalId === undefined) return;
-            decide.mutate({ approvalId, verdict });
-          }}
-        />
+          {/* Op een breed scherm staat het detail ernaast en blijft de lijst
+              staan; is die ruimte er niet, dan komt het detail als sheet over
+              de lijst heen (onderaan deze component). */}
+          {!narrow &&
+            (selected !== null && detail.data !== undefined ? (
+              <ExceptionDetailPanel
+                detail={detail.data}
+                busy={busy === detail.data.proposedAction?.approvalId}
+                onDecide={(verdict) => {
+                  const approvalId = detail.data?.proposedAction?.approvalId;
+                  if (approvalId === undefined) return;
+                  decide.mutate({ approvalId, verdict });
+                }}
+              />
+            ) : (
+              <div className="workbench-detail">
+                <Empty title="Kies een uitzondering">
+                  Links staat wat er niet vanzelf klopte. Klik een regel aan — of loop er met de
+                  pijltjestoetsen doorheen — en hier komt te staan wat er gebeurde, wat wij voorstellen
+                  en wat er verandert als u akkoord gaat.
+                </Empty>
+              </div>
+            ))}
+        </div>
+      )}
+
+      {narrow && selected !== null && detail.data !== undefined && (
+        <Sheet title={detail.data.probleem ?? detail.data.title} onClose={() => setSelected(null)}>
+          <ExceptionDetailPanel
+            detail={detail.data}
+            busy={busy === detail.data.proposedAction?.approvalId}
+            onDecide={(verdict) => {
+              const approvalId = detail.data?.proposedAction?.approvalId;
+              if (approvalId === undefined) return;
+              decide.mutate({ approvalId, verdict });
+            }}
+          />
+        </Sheet>
       )}
     </div>
   );
@@ -293,22 +377,47 @@ function ExceptionDetailPanel(props: {
   const { detail, busy, onDecide } = props;
   const evidence = Array.isArray(detail.evidence) ? detail.evidence : [];
 
+  const decisions =
+    detail.proposedAction !== null && detail.proposedAction.status === 'pending' ? (
+      <div className="workbench-foot">
+        <button type="button" className="btn primary" disabled={busy} onClick={() => onDecide('approve')}>
+          Akkoord
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={() => onDecide('reject')}>
+          Niet akkoord
+        </button>
+        {/*
+          Uitstellen is een echte knop en geen bijzin. Zonder die derde optie
+          kiest een goedkeurder tussen fout goedkeuren en fout afwijzen wanneer
+          hij het nog niet weet -- en dan wint "goedkeuren", want dat voelt
+          productief.
+        */}
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => onDecide('defer')}>
+          Later beslissen
+        </button>
+      </div>
+    ) : null;
+
   return (
-    <Card title={detail.probleem ?? detail.title} subtitle={`Vastgesteld op ${formatDateTime(detail.detectedAt)}`}>
-      <div className="stack">
+    <div className="workbench-detail">
+      <div>
+        <h2>{detail.probleem ?? detail.title}</h2>
+        <p className="small muted">Vastgesteld op {formatDateTime(detail.detectedAt)}</p>
+      </div>
+      <div className="detail-blocks">
         {/*
           Probleem staat in de kop, dus hier begint het bij de oorzaak. De
           volgorde is bewust die van iemand die beslist: waarom gebeurde dit,
           wat moet ik doen, en wat kost het me als ik het laat liggen.
         */}
-        <section>
-          <h4>Waarom dit gebeurde</h4>
+        <section className="detail-block">
+          <h3>Waarom dit gebeurde</h3>
           <p>{detail.oorzaak ?? detail.whatHappened ?? 'Geen nadere omschrijving beschikbaar.'}</p>
         </section>
 
         {detail.actie !== null && (
-          <section>
-            <h4>Wat u nu moet doen</h4>
+          <section className="detail-block">
+            <h3>Wat u nu moet doen</h3>
             <p>
               <strong>{detail.actie}</strong>
             </p>
@@ -316,20 +425,20 @@ function ExceptionDetailPanel(props: {
         )}
 
         {detail.gevolg !== null && (
-          <section>
+          <section className="detail-block">
             {/*
               Het veld dat er meestal niet is. Zonder "wat gebeurt er als ik
               niets doe" is elke regel in de wachtrij even dringend, en dan
               blijft de hele lijst staan.
             */}
-            <h4>Als u niets doet</h4>
+            <h3>Als u niets doet</h3>
             <p className="muted">{detail.gevolg}</p>
           </section>
         )}
 
         {evidence.length > 0 && (
-          <section>
-            <h4>Waar we dit op baseren</h4>
+          <section className="detail-block">
+            <h3>Waar we dit op baseren</h3>
             <dl className="definitions">
               {evidence.map((entry, index) => (
                 <div key={`${entry.label}-${index}`}>
@@ -342,8 +451,8 @@ function ExceptionDetailPanel(props: {
         )}
 
         {detail.proposedAction === null ? (
-          <section>
-            <h4>Wat u kunt doen</h4>
+          <section className="detail-block">
+            <h3>Wat u kunt doen</h3>
             {detail.allowedResolutions.length === 0 ? (
               <p className="muted">
                 Voor deze uitzondering is geen automatisch voorstel. Hij vraagt om een handmatige beoordeling.
@@ -357,14 +466,14 @@ function ExceptionDetailPanel(props: {
             )}
           </section>
         ) : (
-          <section>
-            <h4>Ons voorstel</h4>
+          <section className="detail-block">
+            <h3>Ons voorstel</h3>
             <p>
               <strong>{detail.proposedAction.title}</strong>
             </p>
             <p className="muted">{detail.proposedAction.why}</p>
 
-            <h4>Wat er verandert als u akkoord gaat</h4>
+            <h3>Wat er verandert als u akkoord gaat</h3>
             <p>
               Stroomlijn maakt de boeking klaar en controleert vlak vóór het boeken opnieuw of de situatie
               in uw boekhouding nog hetzelfde is. Is er inmiddels iets anders geboekt, dan gaat het voorstel
@@ -394,29 +503,15 @@ function ExceptionDetailPanel(props: {
               </p>
             </div>
 
-            {detail.proposedAction.status === 'pending' ? (
-              <div className="row gap">
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onDecide('approve')}>
-                  Akkoord
-                </button>
-                <button type="button" className="btn" disabled={busy} onClick={() => onDecide('reject')}>
-                  Niet akkoord
-                </button>
-                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onDecide('defer')}>
-                  Later beslissen
-                </button>
-              </div>
-            ) : (
-              <p className="muted">
-                Er is al over beslist ({detail.proposedAction.status}).
-              </p>
+            {detail.proposedAction.status !== 'pending' && (
+              <p className="muted">Er is al over beslist ({detail.proposedAction.status}).</p>
             )}
           </section>
         )}
 
         {detail.auditHistory.length > 0 && (
-          <section>
-            <h4>Wat er eerder gebeurde</h4>
+          <section className="detail-block">
+            <h3>Wat er eerder gebeurde</h3>
             <ul className="timeline">
               {detail.auditHistory.map((entry, index) => (
                 <li key={`${entry.action}-${index}`}>
@@ -427,6 +522,7 @@ function ExceptionDetailPanel(props: {
           </section>
         )}
       </div>
-    </Card>
+      {decisions}
+    </div>
   );
 }

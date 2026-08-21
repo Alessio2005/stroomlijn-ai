@@ -10,7 +10,8 @@ import {
   type BillingUsage,
 } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner, Stat, StatusBadge, formatDateTime, formatEuro, formatMinutes } from '../components/ui.js';
+import { Section, Empty, Spinner, Metric, StatusBadge, formatDateTime, formatEuro, formatMinutes } from '../components/ui.js';
+import { EXTERNAL_LINK, SITE } from '../site.js';
 
 /**
  * Pakket, verbruik en facturen.
@@ -69,9 +70,9 @@ export function Billing(): JSX.Element {
 
   if (plans.isPending || current.isPending) {
     return (
-      <Card title="Abonnement">
+      <Section title="Abonnement">
         <Spinner />
-      </Card>
+      </Section>
     );
   }
 
@@ -85,25 +86,29 @@ export function Billing(): JSX.Element {
       {!billingEnabled && (
         <div className="alert info" role="status">
           <strong>Facturatie loopt op dit platform nog niet via Stripe.</strong>
-          <p style={{ margin: '6px 0 0' }}>
-            U ziet hieronder wel de pakketten en uw verbruik, maar zelf een pakket afsluiten kan pas als Stroomlijn de
-            betaalkoppeling heeft ingericht. Neem contact op en wij zetten het voor u klaar.
+          <p>
+            U ziet hieronder wel uw verbruik en wat elk pakket omvat, maar zelf een pakket afsluiten kan pas als
+            Stroomlijn de betaalkoppeling heeft ingericht. De geldende bedragen staan op{' '}
+            <a href={SITE.prijzen} {...EXTERNAL_LINK}>
+              de prijzenpagina
+            </a>
+            ; neem contact op en wij zetten het voor u klaar.
           </p>
         </div>
       )}
 
       {subscription === null ? (
-        <Card title="Nog geen pakket gekozen" subtitle="Kies hieronder wat bij uw gebruik past">
-          <p style={{ marginTop: 0 }}>
+        <Section title="Nog geen pakket gekozen" subtitle="Kies hieronder wat bij uw gebruik past">
+          <p>
             U kunt het platform nu al gebruiken. Zodra u een pakket kiest, gaat het verbruik van deze maand mee in de
             eerste factuur.
           </p>
-        </Card>
+        </Section>
       ) : (
         <CurrentPlan subscription={subscription} usage={period} />
       )}
 
-      <Card
+      <Section
         title="Pakketten"
         subtitle="Alle bedragen per maand, exclusief btw"
         actions={
@@ -113,26 +118,35 @@ export function Billing(): JSX.Element {
             </button>
           ) : undefined
         }
-      >
-        <div className="tile-grid">
-          {rows.map((plan) => (
+     >
+        {/*
+          Eén uitgelicht pakket, en niet drie concurrerende blauwe knoppen.
+          Drie even zware oproepen naast elkaar is geen keuze aanbieden maar de
+          keuze teruggeven; het middelste pakket is wat de meeste klanten
+          nemen, en dat mag het scherm zeggen. Heeft iemand al een pakket, dan
+          is er niets meer uit te lichten en verdwijnt de nadruk.
+        */}
+        <div className="tile-grid tile-grid--plans">
+          {rows.map((plan, index) => (
             <PlanTile
               key={plan.code}
               plan={plan}
               current={subscription?.planCode === plan.code}
-              disabled={!billingEnabled || checkout.isPending}
+              featured={subscription === null && rows.length > 2 && index === 1}
+              checkoutAvailable={billingEnabled}
+              disabled={checkout.isPending}
               busy={checkout.isPending && checkout.variables === plan.code}
               onChoose={() => checkout.mutate(plan.code)}
             />
           ))}
         </div>
-      </Card>
+      </Section>
 
-      <Card
+      <Section
         title="Verbruik per dag"
         subtitle="Wat er is uitgevoerd; een bevroren dag telt definitief mee op de factuur"
         padded={false}
-      >
+     >
         {(usage.data ?? []).length === 0 ? (
           <Empty title="Nog geen verbruik vastgelegd">
             Zodra uw workflows draaien, staat hier per dag hoeveel er is uitgevoerd.
@@ -167,7 +181,7 @@ export function Billing(): JSX.Element {
             </table>
           </div>
         )}
-      </Card>
+      </Section>
     </>
   );
 }
@@ -181,18 +195,18 @@ function CurrentPlan(props: { subscription: BillingSubscription; usage: BillingU
 
   return (
     <>
-      <div className="stat-grid">
-        <Stat
+      <div className="metric-row">
+        <Metric
           label="Uw pakket"
           value={subscription.planName}
           hint={`${formatEuro(subscription.monthlyPriceEur)} per maand`}
         />
-        <Stat
+        <Metric
           label="Uitgevoerd deze periode"
           value={String(used)}
           hint={`${subscription.includedExecutions} inbegrepen · ${share}% gebruikt`}
         />
-        <Stat
+        <Metric
           label="Meerverbruik"
           value={formatEuro(usage?.estimatedOverageEur ?? 0)}
           hint={
@@ -201,46 +215,87 @@ function CurrentPlan(props: { subscription: BillingSubscription; usage: BillingU
               : `${usage?.overageExecutions} executies boven het pakket`
           }
         />
-        <Stat
+        <Metric
           label="Schatting deze periode"
           value={formatEuro(usage?.estimatedTotalEur ?? subscription.monthlyPriceEur)}
           hint="abonnement plus meerverbruik tot nu toe"
         />
       </div>
 
-      <Card title="Abonnement" subtitle={STATUS_HINT[subscription.status] ?? subscription.status}>
-        <div className="row wrap" style={{ gap: 24 }}>
+      {/*
+        Het verbruik als balk, en niet alleen als getal.
+        "2.450 van 10.000" laat zich lezen; het laat zich niet zíen. De balk
+        beantwoordt de vraag waar iemand het scherm voor opent — haal ik het
+        deze maand — in één blik, en kleurt pas mee zodra het antwoord nee
+        dreigt te worden.
+      */}
+      <Section
+        title="Verbruik deze periode"
+        subtitle={
+          subscription.currentPeriodEnd === null
+            ? 'Uitvoeringen binnen uw pakket'
+            : `Deze periode loopt tot ${formatDateTime(subscription.currentPeriodEnd)}`
+        }
+      >
+        <div className="row spread spaced">
+          <strong className="tabular">
+            {used.toLocaleString('nl-NL')} / {subscription.includedExecutions.toLocaleString('nl-NL')} uitvoeringen
+          </strong>
+          <span className="small subtle tabular">{share}% gebruikt</span>
+        </div>
+        <div
+          className={`usage-bar${share >= 100 ? ' danger' : share >= 80 ? ' warn' : ''}`}
+          role="progressbar"
+          aria-valuenow={Math.min(share, 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`${share} procent van de inbegrepen uitvoeringen gebruikt`}
+        >
+          {/* De breedte is een uitgerekend percentage en kan daarom per
+              definitie niet in een stylesheet staan; de stijlbewaker kent deze
+              uitzondering, net als voor de voortgangsbalk van "Aan de slag". */}
+          <span style={{ width: `${Math.min(share, 100)}%` }} />
+        </div>
+        <p className="field-hint">
+          {share >= 100
+            ? `U zit ${(used - subscription.includedExecutions).toLocaleString('nl-NL')} uitvoeringen boven het pakket. Dat wordt als meerverbruik gefactureerd.`
+            : `Er zijn nog ${(subscription.includedExecutions - used).toLocaleString('nl-NL')} uitvoeringen over binnen uw pakket.`}
+        </p>
+      </Section>
+
+      <Section title="Abonnement" subtitle={STATUS_HINT[subscription.status] ?? subscription.status}>
+        <div className="row wrap">
           <div>
-            <div className="stat-label">Status</div>
+            <div className="metric-label">Status</div>
             <StatusBadge status={subscription.status === 'active' ? 'active' : subscription.status} />
           </div>
           <div>
-            <div className="stat-label">Periode</div>
+            <div className="metric-label">Periode</div>
             <div className="mono small">
               {formatDateTime(subscription.currentPeriodStart)} — {formatDateTime(subscription.currentPeriodEnd)}
             </div>
           </div>
           <div>
-            <div className="stat-label">Workflows</div>
+            <div className="metric-label">Workflows</div>
             <div className="mono small">{subscription.maxWorkflows ?? 'onbeperkt'}</div>
           </div>
           <div>
-            <div className="stat-label">Gebruikers</div>
+            <div className="metric-label">Gebruikers</div>
             <div className="mono small">{subscription.maxUsers ?? 'onbeperkt'}</div>
           </div>
         </div>
 
         {subscription.trialEndsAt !== null && (
-          <p className="small muted" style={{ marginBottom: 0 }}>
+          <p className="small muted">
             De proefperiode loopt tot {formatDateTime(subscription.trialEndsAt)}.
           </p>
         )}
         {subscription.cancelAtPeriodEnd && (
-          <p className="small" style={{ color: 'var(--warn)', marginBottom: 0 }}>
+          <p className="small tone-warn">
             Dit abonnement stopt aan het einde van de lopende periode.
           </p>
         )}
-      </Card>
+      </Section>
     </>
   );
 }
@@ -248,6 +303,9 @@ function CurrentPlan(props: { subscription: BillingSubscription; usage: BillingU
 function PlanTile(props: {
   plan: BillingPlan;
   current: boolean;
+  featured?: boolean;
+  /** Staat de betaalkoppeling klaar? Zo nee, dan wijst de knop naar de site. */
+  checkoutAvailable: boolean;
   disabled: boolean;
   busy: boolean;
   onChoose: () => void;
@@ -255,7 +313,8 @@ function PlanTile(props: {
   const { plan } = props;
 
   return (
-    <article className="tile">
+    <article className={`tile${props.featured === true ? ' featured' : ''}`}>
+      {props.featured === true && <span className="tile-flag">Meest gekozen</span>}
       <div className="tile-head">
         <div className="tile-title">
           <strong>{plan.name}</strong>
@@ -277,14 +336,38 @@ function PlanTile(props: {
       </ul>
 
       <div className="tile-actions">
-        <button
-          type="button"
-          className={props.current ? 'btn small' : 'btn small primary'}
-          disabled={props.disabled || props.busy}
-          onClick={props.onChoose}
-        >
-          {props.busy ? <Spinner /> : props.current ? 'Verlengen of wijzigen' : 'Dit pakket kiezen'}
-        </button>
+        {/* Alleen het uitgelichte pakket krijgt de blauwe knop. De andere twee
+            zijn evengoed te kiezen, maar ze schreeuwen niet mee. */}
+        {props.checkoutAvailable ? (
+          <button
+            type="button"
+            className={props.featured === true ? 'btn block primary' : 'btn block'}
+            disabled={props.disabled || props.busy}
+            onClick={props.onChoose}
+         >
+            {props.busy ? <Spinner /> : props.current ? 'Verlengen of wijzigen' : 'Dit pakket kiezen'}
+          </button>
+        ) : (
+          /*
+           * Zonder betaalkoppeling was dit een uitgeschakelde knop: drie grijze
+           * vlakken die er uitzien als een keuze en niets doen. Een klant die
+           * wil kopen liep daar dood.
+           *
+           * Nu wijst hij naar de prijzenpagina van de site. Dat is niet alleen
+           * een uitweg maar ook de juiste bron: de bedragen hierboven komen uit
+           * `004_billing.sql` en zijn de opgevolgde prijsstelling (DEC-002),
+           * terwijl de site de geldende noemt (DEC-013). Zolang die twee niet
+           * gelijkgetrokken zijn, hoort de knop naar de plek te gaan waar het
+           * bedrag klopt — en niet naar een afrekening die het niet doet.
+           */
+          <a
+            className={props.featured === true ? 'btn block primary' : 'btn block'}
+            href={SITE.prijzen}
+            {...EXTERNAL_LINK}
+         >
+            Bekijk dit pakket op {SITE.label}
+          </a>
+        )}
       </div>
     </article>
   );

@@ -10,7 +10,7 @@ import {
   type TemplateSummary,
 } from '../api.js';
 import { useToast } from '../components/toast.js';
-import { Card, Empty, Spinner } from '../components/ui.js';
+import { Section, Empty, Spinner } from '../components/ui.js';
 
 /**
  * De templatecatalogus met uitrolwizard.
@@ -55,49 +55,57 @@ export function Templates(props: { onOpenConnections: () => void; onOpenWorkflow
 
   if (templates.isLoading) {
     return (
-      <Card title="Kant-en-klare automatiseringen">
-        <Spinner />
-      </Card>
+      <div className="tile-grid">
+        {[0, 1, 2].map((index) => (
+          <div className="tile" key={index}>
+            <span className="skeleton title" />
+            <span className="skeleton line" />
+            <span className="skeleton short" />
+          </div>
+        ))}
+      </div>
     );
   }
 
   const rows = templates.data ?? [];
 
   return (
-    <Card
+    <Section
       title="Kant-en-klare automatiseringen"
       subtitle="Kies er een, wijs uw koppeling aan, en hij draait."
-      padded={rows.length === 0}
-    >
+      plain
+      padded={false}
+   >
+      {/*
+        De kaarten liggen rechtstreeks op het canvas en niet in een tweede
+        omlijnd vlak. Een kaart binnen een kaart tekent dezelfde inhoud twee
+        keer af en maakt de binnenste onleesbaar als groep.
+      */}
       {rows.length === 0 ? (
-        <Empty title="Nog geen templates beschikbaar" />
+        <div className="section">
+          <Empty title="Nog geen templates beschikbaar">
+            Stroomlijn maakt kant-en-klare automatiseringen per branche. Zodra er een is die bij uw koppelingen past,
+            staat hij hier klaar om uit te rollen.
+          </Empty>
+        </div>
       ) : (
-        <div style={{ display: 'grid', gap: 14 }}>
+        <div className="tile-grid">
           {rows.map((template) => (
-            <article
-              key={template.slug}
-              style={{
-                border: '1px solid var(--line-strong)',
-                borderRadius: 10,
-                padding: 16,
-                display: 'grid',
-                gap: 8,
-              }}
-            >
-              <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-                <strong style={{ fontSize: 14.5 }}>{template.name}</strong>
-                <span className="badge">{CATEGORY_LABEL[template.category] ?? template.category}</span>
+            <article key={template.slug} className="tile">
+              <div className="tile-head">
+                <div className="tile-title">
+                  <strong>{template.name}</strong>
+                  <span>{CATEGORY_LABEL[template.category] ?? template.category}</span>
+                </div>
               </div>
-              <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
-                {template.description}
-              </p>
-              <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+              <p className="tile-note">{template.description}</p>
+              <p className="small subtle">
                 Bespaart ongeveer {template.minutesSavedPerRun} minuten per keer.
                 {template.startsWithWebhook && ' Start zodra uw leverancier iets meldt.'}
               </p>
 
               {template.ready ? (
-                <div>
+                <div className="tile-actions">
                   <button type="button" className="btn primary" onClick={() => setChosen(template.slug)}>
                     Uitrollen
                   </button>
@@ -105,20 +113,21 @@ export function Templates(props: { onOpenConnections: () => void; onOpenWorkflow
               ) : (
                 // Niet de knop uitzetten zonder uitleg: de klant moet weten
                 // wat hij eerst moet doen, en waar.
-                <div className="row wrap">
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    Koppel eerst {template.missingConnectors.join(' en ')}.
-                  </span>
-                  <button type="button" className="btn small" onClick={props.onOpenConnections}>
-                    Naar koppelingen
-                  </button>
+                <div className="tile-result">
+                  <strong>Nog niet uit te rollen</strong>
+                  <span>Koppel eerst {template.missingConnectors.join(' en ')}.</span>
+                  <div className="tile-actions">
+                    <button type="button" className="btn small" onClick={props.onOpenConnections}>
+                      Naar koppelingen
+                    </button>
+                  </div>
                 </div>
               )}
             </article>
           ))}
         </div>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -159,9 +168,9 @@ function DeployWizard(props: {
 
   if (detail.isLoading || detail.data === undefined) {
     return (
-      <Card title="Uitrollen">
+      <Section title="Uitrollen">
         <Spinner />
-      </Card>
+      </Section>
     );
   }
 
@@ -171,13 +180,13 @@ function DeployWizard(props: {
   const keuzes = template.connectors.filter((connector) => connector.available.length > 1);
 
   return (
-    <Card title={template.name} subtitle={template.description}>
+    <Section title={template.name} subtitle={template.description}>
       <form
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           deploy.mutate();
         }}
-      >
+     >
         <div className="field">
           <label htmlFor="wf-name">Naam van de workflow</label>
           <input
@@ -199,7 +208,7 @@ function DeployWizard(props: {
               onChange={(event) =>
                 setConnections((current) => ({ ...current, [connector.provider]: event.target.value }))
               }
-            >
+           >
               <option value="" disabled>
                 Kies een administratie
               </option>
@@ -227,7 +236,7 @@ function DeployWizard(props: {
           </div>
         ))}
 
-        <p className="muted" style={{ fontSize: 12, marginTop: -4 }}>
+        <p className="field-hint">
           De workflow wordt uitgeschakeld aangemaakt. U zet hem zelf aan wanneer alles klaarstaat.
         </p>
 
@@ -240,7 +249,7 @@ function DeployWizard(props: {
           </button>
         </div>
       </form>
-    </Card>
+    </Section>
   );
 }
 
@@ -254,14 +263,14 @@ function DeployedPanel(props: {
   const toast = useToast();
 
   return (
-    <Card title="Uitgerold" subtitle={props.result.name}>
-      <div className="alert ok" role="status" style={{ marginBottom: 16 }}>
+    <Section title="Uitgerold" subtitle={props.result.name}>
+      <div className="alert ok" role="status">
         De workflow staat klaar. Hij is nog uitgeschakeld.
       </div>
 
       {props.result.webhookUrl !== null && (
         <>
-          <p style={{ marginTop: 0 }}>
+          <p>
             Zet dit adres bij uw leverancier neer als webhook-adres. Zodra daar iets gebeurt, start deze workflow.
           </p>
           <div className="field">
@@ -274,7 +283,7 @@ function DeployedPanel(props: {
               onFocus={(event) => event.currentTarget.select()}
             />
           </div>
-          <div className="row wrap" style={{ marginBottom: 16 }}>
+          <div className="row wrap">
             <button
               type="button"
               className="btn"
@@ -284,14 +293,14 @@ function DeployedPanel(props: {
                   .then(() => toast.success('Het adres staat op het klembord.'))
                   .catch(() => toast.error('Kopiëren lukte niet. Selecteer het adres en kopieer het zelf.'));
               }}
-            >
+           >
               Kopiëren
             </button>
           </div>
         </>
       )}
 
-      <ol className="muted" style={{ fontSize: 13, lineHeight: 1.8, paddingLeft: 18 }}>
+      <ol className="prose">
         {props.result.nextSteps.map((step) => (
           <li key={step}>{step}</li>
         ))}
@@ -305,6 +314,6 @@ function DeployedPanel(props: {
           Nog een template
         </button>
       </div>
-    </Card>
+    </Section>
   );
 }

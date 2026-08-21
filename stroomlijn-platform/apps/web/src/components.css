@@ -1,0 +1,978 @@
+/* ============================================================
+   Bouwstenen.
+
+   Eén blok per onderdeel, en per blok de reden dat het zo is.
+   Wie een waarde wil veranderen die hier niet staat, verandert
+   hem in tokens.css — losse getallen horen hier niet meer voor
+   te komen.
+
+   De volgorde is die van de opdracht: eerst wat overal staat
+   (knoppen, invoer, chips), dan wat een pagina opbouwt (kaart,
+   kop, tabstrook, tabel), dan wat een pagina doet (werkbank,
+   koppelingen, wachtrij), dan de toestanden (leeg, laden, fout).
+   ============================================================ */
+
+/* ---------------------------------------------------------- knoppen
+
+   Vier bedoelingen en drie maten.
+
+     primair      één per scherm; blauw vlak, witte tekst
+     gewoon       wit vlak met rand — de meeste knoppen
+     stil         alleen tekst, voor wat naast de hoofdactie staat
+     gevaarlijk   rode tekst, géén rood vlak
+
+   Dat laatste is een regel en geen smaak: een rood gevuld vlak is
+   het opvallendste dat een scherm kent, en "Verwijderen" hoort niet
+   het opvallendste te zijn. De bevestiging erná mag dat wel zijn.
+
+   Ingedrukt gaat de knop één pixel omlaag in plaats van te krimpen;
+   een knop die schaalt onder je vinger leest als een spelletje. */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  height: var(--control-m); padding: 0 var(--space-4);
+  border-radius: var(--radius-control); border: 1px solid var(--line-strong);
+  background: var(--surface-1); color: var(--text-1); font: var(--type-ui-strong);
+  white-space: nowrap; box-shadow: var(--shadow-pop);
+  transition: var(--transition-control);
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { background: var(--surface-3); transform: translateY(1px); box-shadow: none; }
+.btn:disabled { color: var(--text-disabled); background: var(--surface-2); box-shadow: none; cursor: not-allowed; }
+
+.btn.primary {
+  background: var(--accent-strong); color: var(--text-on-accent);
+  border-color: transparent;
+}
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn.primary:active:not(:disabled) { background: var(--accent-hover); }
+.btn.primary:disabled { background: var(--surface-3); color: var(--text-disabled); }
+
+.btn.quiet {
+  border-color: transparent; background: none; box-shadow: none; color: var(--text-2);
+}
+.btn.quiet:hover:not(:disabled) { background: var(--surface-2); color: var(--text-1); }
+.btn.quiet:disabled { background: none; }
+
+/* De derde trap: blauwe tekst zonder vlak. Voor "meer bekijken",
+   "opnieuw proberen" — een actie die er is maar niet om aandacht vraagt. */
+.btn.tertiary {
+  border-color: transparent; background: none; box-shadow: none; color: var(--accent-text);
+}
+.btn.tertiary:hover:not(:disabled) { background: var(--accent-soft); }
+
+.btn.danger { color: var(--danger-text); border-color: var(--line-strong); }
+.btn.danger:hover:not(:disabled) { background: var(--danger-fill); border-color: var(--danger-line); }
+
+.btn.small { height: var(--control-s); padding: 0 var(--space-3); font: var(--type-ui); }
+.btn.large { height: var(--control-l); padding: 0 var(--space-5); }
+.btn.block { width: 100%; }
+
+/* Alleen een icoon: dan is de zichtbare knop kleiner dan wat een hand
+   kan raken, dus vergroot een onzichtbaar vlak het doel tot 44px. */
+.btn.icon { width: var(--control-m); padding: 0; position: relative; }
+.btn.icon::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: var(--target-min); height: var(--target-min); transform: translate(-50%, -50%);
+}
+
+button.link {
+  background: none; border: none; padding: 0;
+  font: inherit; color: var(--accent-text); text-decoration: underline;
+  text-underline-offset: 3px; text-decoration-color: var(--accent-line);
+  transition: var(--transition-control);
+}
+button.link:hover, a.link:hover { text-decoration-color: currentColor; }
+a.link { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------------------------------------------------------- status
+
+   Een pil met een teken, een woord en een kleur — in die volgorde van
+   belang. Kleur alleen is nooit genoeg: dit staat op de schermen waar
+   iemand geld goedkeurt, en dat moet ook kloppen op een afdruk in
+   grijstinten, of voor de één op de twaalf mannen die rood en groen
+   niet uit elkaar houdt. */
+
+.badge {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 3px var(--space-3); border-radius: var(--radius-pill);
+  font: var(--type-micro); letter-spacing: 0; white-space: nowrap;
+  background: var(--neutral-fill); color: var(--neutral-text);
+  border: 1px solid var(--neutral-line);
+}
+.badge.ok { background: var(--ok-fill); color: var(--ok-text); border-color: var(--ok-line); }
+.badge.warn { background: var(--warn-fill); color: var(--warn-text); border-color: var(--warn-line); }
+.badge.danger { background: var(--danger-fill); color: var(--danger-text); border-color: var(--danger-line); }
+.badge.accent { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-line); }
+.badge .mark { font-size: 10px; line-height: 1; }
+.badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+
+/* ---------------------------------------------------------- vlak
+
+   De kaart. Wit op een grijs canvas, een haarlijn eromheen en een
+   schaduw die hem net los tilt — twee lagen: één korte die de rand
+   aanzet, één lange die de diepte doet. Eén schaduw wordt óf te hard
+   óf te wazig.
+
+   Een vlak binnen een vlak is een fout. Daar is de groepslijst voor. */
+
+.section {
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.section-head {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--line);
+}
+.section-head h2 { font: var(--type-subheading); letter-spacing: 0; }
+.section-head p { font: var(--type-small); color: var(--text-3); margin-top: var(--space-1); max-width: 70ch; }
+.section-body { padding: var(--space-6); }
+
+/* Een sectie zonder rand of schaduw, voor het geval dat de inhoud zelf
+   al kaarten zijn. Dan is de buitenste kaart alleen maar een tweede lijn
+   om dezelfde inhoud. */
+.section.plain { background: none; border: none; box-shadow: none; overflow: visible; }
+.section.plain .section-head { padding: 0 0 var(--space-4); border-bottom: none; }
+.section.plain .section-body { padding: 0; }
+
+/* ---------------------------------------------------------- kerncijfers
+
+   Losse kaarten in een raster, en niet vier vakjes in één omlijnde rij.
+   Het verschil telt: een KPI is een eigen ding met een eigen verloop,
+   en een gedeelde rand maakt er een tabel van.
+
+   `.metric.attention` krijgt als enige kleur, en alleen wanneer het
+   getal boven nul staat. Een kaart die altijd oranje is, is behang. */
+
+.metric-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
+  gap: var(--space-4);
+}
+.metric {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding: var(--space-5); min-height: 132px;
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+}
+.metric-label {
+  font: var(--type-micro); letter-spacing: var(--tracking-micro);
+  text-transform: uppercase; color: var(--text-3);
+}
+.metric-value {
+  font: var(--type-metric); font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-metric); color: var(--text-1);
+  margin-top: var(--space-2);
+}
+.metric-hint { font: var(--type-small); color: var(--text-3); margin-top: auto; padding-top: var(--space-2); }
+
+.metric.attention { background: var(--warn-fill); border-color: var(--warn-line); box-shadow: none; }
+.metric.attention .metric-label, .metric.attention .metric-hint { color: var(--warn-text); }
+.metric.attention .metric-value { color: var(--warn-text); }
+
+/* Het verloop ten opzichte van de vorige periode. Een driehoekje plus een
+   percentage plus het woord — het pijltje alleen zegt niet of omhoog goed
+   is, en bij "mislukt" is omhoog juist slecht. Vandaar dat de toon een
+   losse eigenschap is en niet uit de richting volgt. */
+.delta {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  font: var(--type-micro); letter-spacing: 0;
+  padding: 2px var(--space-2); border-radius: var(--radius-pill);
+  background: var(--neutral-fill); color: var(--neutral-text);
+  font-variant-numeric: tabular-nums;
+}
+.delta.up { background: var(--ok-fill); color: var(--ok-text); }
+.delta.down { background: var(--danger-fill); color: var(--danger-text); }
+
+/* ---------------------------------------------------------- tabstrook
+
+   Het segmented control uit de vormtaal van iOS: een spoor met daarin
+   een schuifje dat de actieve keuze draagt. Hier zijn de keuzes adressen
+   — elk tabblad is een echte URL die je kunt delen en herladen — dus
+   staat er semantisch een navigatie en geen tablist. Wie hem met het
+   toetsenbord gebruikt, tabt erdoor en krijgt `aria-current`. */
+
+.tabs {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 3px; border-radius: var(--radius-control);
+  background: var(--surface-2); border: 1px solid var(--line);
+  max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  height: var(--control-s); padding: 0 var(--space-4);
+  border: none; background: none; border-radius: var(--radius-mark);
+  color: var(--text-2); font: var(--type-ui); white-space: nowrap;
+  transition: var(--transition-control);
+}
+.tab:hover { color: var(--text-1); }
+.tab[aria-current='page'] {
+  background: var(--surface-1); color: var(--text-1); font: var(--type-ui-strong);
+  box-shadow: var(--shadow-pop);
+}
+/* --text-2 en niet --text-3: die laatste haalt op dit vlak 4,04:1 en dus geen
+   AA, en dit getal is de reden dat iemand het tabblad opent. */
+.tab-count {
+  min-width: 18px; padding: 0 var(--space-1); border-radius: var(--radius-pill);
+  background: var(--surface-3); color: var(--text-2);
+  font: var(--type-micro); letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.tab-count.attention { background: var(--warn-fill); color: var(--warn-text); }
+.tab[aria-current='page'] .tab-count { background: var(--surface-2); }
+.tab[aria-current='page'] .tab-count.attention { background: var(--warn-fill); }
+
+/* ---------------------------------------------------------- gereedschapsbalk
+
+   Zoeken en filteren boven een lijst. Staat binnen de kaart en niet
+   erboven: de filters horen bij de tabel die eronder staat, en een balk
+   die op het canvas zweeft hoort bij niets. */
+
+.toolbar {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--line);
+}
+.toolbar .field { margin-bottom: 0; }
+.search { position: relative; flex: 1 1 240px; min-width: 200px; max-width: 420px; }
+.search input { padding-left: var(--space-8); }
+.search svg {
+  position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%);
+  color: var(--text-3); pointer-events: none;
+}
+
+/* ---------------------------------------------------------- tabellen
+
+   Wit vlak, haarlijnen tussen de rijen, geen verticale lijnen. Een raster
+   van lijnen is de reflex uit 2010; wat een tabel leesbaar maakt is
+   rijhoogte en uitlijning, niet omlijning.
+
+   De kop plakt bij het scrollen zodra de tabel in een eigen scrollvlak
+   staat — bij vijftig executies wil je bij rij veertig nog weten welke
+   kolom je leest. */
+
+table { width: 100%; border-collapse: collapse; }
+th {
+  text-align: left; font: var(--type-micro); letter-spacing: var(--tracking-micro);
+  text-transform: uppercase; color: var(--text-3);
+  height: var(--control-l); padding: 0 var(--space-6);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+td {
+  height: var(--row-h); padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--line); color: var(--text-2); font: var(--type-ui);
+  vertical-align: middle;
+}
+tr:last-child td { border-bottom: none; }
+tbody tr { transition: background var(--dur-instant) var(--ease-out); }
+tbody tr:hover td { background: var(--surface-2); }
+td strong { color: var(--text-1); font-weight: 600; }
+td .mono, td.mono { font-family: var(--font-mono); font-size: 12px; color: var(--text-3); }
+
+/* Bedragen: rechts, tabelcijfers, nooit afgekapt. */
+td.numeric, th.numeric, td.right, th.right { text-align: right; }
+td.numeric { font-variant-numeric: tabular-nums; color: var(--text-1); white-space: nowrap; }
+
+.table-scroll { overflow-x: auto; }
+.table-scroll.sticky { max-height: 640px; overflow-y: auto; }
+.table-scroll.sticky th { position: sticky; top: 0; z-index: 1; }
+
+/* ---------------------------------------------------------- groepslijst
+
+   Het instellingenpatroon van macOS: een kopje, een begrensde groep
+   rijen met ingesprongen scheidingslijnen, en eronder de voetnoot die
+   uitlegt wat er niet is. Die voetnoot is de plek voor de eerlijke zin —
+   hij hoort bij het ding waar hij over gaat. */
+
+.group { display: flex; flex-direction: column; gap: var(--space-3); }
+.group-label {
+  font: var(--type-micro); letter-spacing: var(--tracking-micro);
+  text-transform: uppercase; color: var(--text-3);
+}
+.group-rows {
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden;
+}
+.group-row {
+  display: flex; align-items: center; gap: var(--space-4);
+  min-height: 60px; padding: var(--space-3) var(--space-6);
+  position: relative; transition: background var(--dur-instant) var(--ease-out);
+}
+.group-row + .group-row::before {
+  content: ''; position: absolute; left: var(--space-6); right: 0; top: 0;
+  border-top: 1px solid var(--line);
+}
+.group-row-text { flex: 1; min-width: 0; }
+.group-row-text strong { display: block; font: var(--type-ui-strong); color: var(--text-1); }
+.group-row-text span { display: block; font: var(--type-small); color: var(--text-3); margin-top: 2px; }
+.group-row-value { flex: none; display: flex; align-items: center; gap: var(--space-3); font: var(--type-ui); color: var(--text-3); }
+.group-note { font: var(--type-small); color: var(--text-3); }
+
+/* Een rij die zichzelf opent. */
+button.group-row { width: 100%; text-align: left; background: none; border: none; color: inherit; }
+button.group-row:hover { background: var(--surface-2); }
+button.group-row:hover .group-row-value { color: var(--accent-text); }
+
+/* ---------------------------------------------------------- werkbank
+
+   Lijst plus detail. Een rij aanklikken vult het detail; het navigeert
+   niet weg en het verliest je plek in de lijst niet. Dat is het hele
+   verschil tussen "de wachtrij is om 09:15 leeg" en "ik kom er later
+   op terug". */
+
+.workbench {
+  display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr);
+  gap: var(--space-5); align-items: start;
+}
+.workbench-list {
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden;
+}
+.workbench-row {
+  display: flex; align-items: center; gap: var(--space-3);
+  width: 100%; text-align: left; padding: var(--space-4) var(--space-5);
+  min-height: 64px; background: none; border: none; color: inherit;
+  position: relative; transition: background var(--dur-instant) var(--ease-out);
+}
+.workbench-row + .workbench-row { border-top: 1px solid var(--line); }
+.workbench-row:hover { background: var(--surface-2); }
+.workbench-row[aria-current='true'] { background: var(--accent-soft); }
+.workbench-row[aria-current='true']::before {
+  content: ''; position: absolute; left: 0; top: 50%;
+  width: 3px; height: 28px; margin-top: -14px;
+  background: var(--accent);
+  /* Alleen de twee rechterhoeken; de linker zit tegen de rand aan. Twee losse
+     eigenschappen en geen verkorte notatie met een nul erin — die nul zou een
+     losse maat zijn, en die horen in tokens.css. */
+  border-top-right-radius: var(--radius-pill);
+  border-bottom-right-radius: var(--radius-pill);
+}
+.workbench-row-text { flex: 1; min-width: 0; }
+.workbench-row-text strong {
+  display: block; font: var(--type-ui-strong); color: var(--text-1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.workbench-row-text span {
+  display: block; font: var(--type-small); color: var(--text-3); margin-top: 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.workbench-row-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
+.workbench-row-amount {
+  font: var(--type-ui-strong); font-variant-numeric: tabular-nums; color: var(--text-1);
+}
+
+.workbench-detail {
+  display: flex; flex-direction: column; gap: var(--space-5);
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-6);
+}
+
+/*
+ * Het detail leest als een document en niet als een stapel kaartjes: blokken
+ * gescheiden door een haarlijn, elk met een kop op UI-gewicht. Bewust géén
+ * hoofdletterlabels hier — zes van die labels onder elkaar is een textuur,
+ * geen hiërarchie. Die vorm blijft voorbehouden aan de groepslijst.
+ */
+.workbench-detail h2 { font: var(--type-heading); letter-spacing: var(--tracking-tight); }
+.detail-blocks { display: flex; flex-direction: column; gap: var(--space-4); }
+.detail-block + .detail-block { border-top: 1px solid var(--line); padding-top: var(--space-4); }
+.detail-block h3 { font: var(--type-ui-strong); color: var(--text-1); margin-bottom: var(--space-2); }
+.detail-block p { font: var(--type-body); color: var(--text-2); }
+.detail-block p + p, .detail-block p + h3, .detail-block .alert { margin-top: var(--space-3); }
+.detail-block ul { margin: 0; padding-left: var(--space-5); font: var(--type-body); color: var(--text-2); }
+
+/* De beslisknoppen hangen onderaan het detail en niet ergens in de tekst:
+   je hoeft nooit te scrollen om te kunnen beslissen. */
+.workbench-foot {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  margin: var(--space-2) calc(var(--space-6) * -1) calc(var(--space-6) * -1);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--line); background: var(--surface-2);
+}
+
+@media (max-width: 1023px) {
+  .workbench { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------- definities
+
+   Twee kolommen, ingesprongen scheiding — voor "welk bedrag, over hoeveel
+   betalingen, sinds wanneer". */
+
+.definitions { margin: 0; }
+.definitions > div {
+  display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: var(--space-4);
+  padding: var(--space-3) 0; border-top: 1px solid var(--line);
+}
+.definitions > div:first-child { border-top: none; padding-top: 0; }
+.definitions dt { font: var(--type-small); color: var(--text-3); }
+.definitions dd { margin: 0; font: var(--type-ui); color: var(--text-1); }
+.definitions dd.numeric { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px) {
+  .definitions > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+}
+
+/* ---------------------------------------------------------- geschiedenis */
+
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li {
+  position: relative; padding: var(--space-2) 0 var(--space-2) var(--space-5);
+  font: var(--type-small); color: var(--text-2);
+}
+.timeline li::before {
+  content: ''; position: absolute; left: 2px; top: 13px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--surface-1); border: 2px solid var(--line-strong);
+}
+.timeline li::after {
+  content: ''; position: absolute; left: 5px; top: 22px; bottom: -2px;
+  border-left: 1px solid var(--line);
+}
+.timeline li:last-child::after { display: none; }
+
+/* ---------------------------------------------------------- formulier
+
+   Label boven het veld, uitleg eronder, en een rand die bij focus van
+   kleur verandert én een halo krijgt. Alleen kleur is te weinig: wie
+   kleurenblind is ziet de halo wel. */
+
+label { display: block; font: var(--type-ui); color: var(--text-2); margin-bottom: var(--space-2); }
+/* Een label dat zijn veld omvat in plaats van ernaar te wijzen: dan draagt de
+   <span> erbinnen de tekst, en moet de ruimte daar zitten en niet onder het
+   hele blok. Beide vormen komen voor en beide horen er hetzelfde uit te zien. */
+label > span:first-child { display: block; margin-bottom: var(--space-2); }
+label:has(> input, > select, > textarea) { margin-bottom: 0; }
+input, select, textarea {
+  width: 100%; height: var(--control-l); padding: 0 var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--surface-1); border: 1px solid var(--line-strong);
+  color: var(--text-1); font: var(--type-ui);
+  transition: var(--transition-control);
+}
+select {
+  appearance: none; padding-right: var(--space-8);
+  background-image: linear-gradient(45deg, transparent 49%, currentColor 50%),
+    linear-gradient(-45deg, transparent 49%, currentColor 50%);
+  background-size: 6px 6px, 6px 6px;
+  background-position: right 18px top 18px, right 13px top 18px;
+  background-repeat: no-repeat;
+}
+textarea { height: auto; min-height: 88px; padding: var(--space-3) var(--space-4); font: var(--type-body); }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--text-disabled); }
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--focus); box-shadow: 0 0 0 4px var(--focus-halo);
+}
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+input:disabled, select:disabled, textarea:disabled {
+  background: var(--surface-2); color: var(--text-disabled); cursor: not-allowed;
+}
+input[readonly] { background: var(--surface-2); color: var(--text-2); }
+
+.field { margin-bottom: var(--space-5); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.field-hint { font: var(--type-small); color: var(--text-3); margin-top: var(--space-2); }
+.field-hint.danger { color: var(--danger-text); }
+.required { color: var(--danger-text); }
+.issue-list { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.issue-list li + li { margin-top: 2px; }
+
+.switch-inline { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
+.switch-inline input { width: auto; height: auto; accent-color: var(--accent); }
+
+/* Filters boven een lijst; ze bepalen hun eigen breedte binnen één
+   ondergrens in plaats van op losse pixelmaten te staan. */
+.filters { display: flex; gap: var(--space-4); flex-wrap: wrap; align-items: flex-end; }
+.filters .field { margin-bottom: 0; }
+.filters select, .filters input { width: auto; min-width: 160px; }
+
+/* De tweefactorcode: zes tekens die je overtypt van een telefoon. */
+.code-input { letter-spacing: 0.3em; text-align: center; font-size: 18px; font-family: var(--font-mono); }
+.break { word-break: break-all; }
+.tone-warn { color: var(--warn-text); }
+.tone-danger { color: var(--danger-text); }
+.tone-ok { color: var(--ok-text); }
+
+@media (max-width: 767px) {
+  .field-row { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------- meldingen in de pagina
+
+   Oorzaak, gevolg, handeling — in die volgorde, en het liefst alle drie.
+   "Er ging iets mis" is geen melding maar een excuus.
+
+   Niet weg te klikken: wat hier staat gaat over geld dat blijft liggen. */
+
+.alert {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-4) var(--space-5); border-radius: var(--radius-control);
+  font: var(--type-small);
+  background: var(--danger-fill); color: var(--danger-text);
+  border: 1px solid var(--danger-line);
+}
+.alert.ok { background: var(--ok-fill); color: var(--ok-text); border-color: var(--ok-line); }
+.alert.warn { background: var(--warn-fill); color: var(--warn-text); border-color: var(--warn-line); }
+.alert.info { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-line); }
+.alert.neutral { background: var(--surface-2); color: var(--text-2); border-color: var(--line-strong); }
+.alert strong { display: block; width: 100%; color: inherit; font: var(--type-ui-strong); }
+.alert p { flex: 1 1 260px; }
+.alert .btn { margin-left: auto; }
+
+/* De technische regel onder een foutmelding: nodig om te melden, niet om
+   te lezen. Daarom zachter dan de uitleg erboven. */
+.error-detail { margin-top: var(--space-2); opacity: 0.75; }
+.spaced { margin-bottom: var(--space-4); }
+
+/* Een blok tekst dat je overneemt: herstelcodes, een sleutel, een adres. */
+.code-block {
+  margin: 0 0 var(--space-4); padding: var(--space-4);
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.8;
+  color: var(--text-1); white-space: pre-wrap; word-break: break-all;
+}
+
+.hint-list {
+  margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-7);
+  list-style: disc; border-radius: var(--radius-control);
+  background: var(--surface-2); border: 1px solid var(--line);
+  font: var(--type-small); color: var(--text-3);
+}
+.hint-list li + li { margin-top: 2px; }
+
+/* ---------------------------------------------------------- toestanden
+
+   Leeg, ladend en kapot zijn ontwerpen en geen ongelukken. Ze delen één
+   vorm: een teken, een zin die zegt wat er aan de hand is, een zin die
+   zegt wat er gaat gebeuren, en pas dan eventueel een knop. */
+
+.empty { padding: var(--space-9) var(--space-6); text-align: center; }
+.empty-mark {
+  width: 44px; height: 44px; margin: 0 auto var(--space-4);
+  display: grid; place-items: center; border-radius: var(--radius-pill);
+  background: var(--surface-2); color: var(--text-3);
+}
+.empty strong { display: block; font: var(--type-subheading); color: var(--text-1); margin-bottom: var(--space-2); }
+.empty-body { font: var(--type-body); color: var(--text-3); max-width: 56ch; margin: 0 auto; }
+.empty-body strong { display: inline; font: inherit; font-weight: 600; color: var(--text-2); margin: 0; }
+.empty-body > div { margin-top: var(--space-3); }
+.empty .btn { margin-top: var(--space-5); }
+.empty kbd {
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-2);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-mark); padding: 1px 4px;
+}
+.empty.danger .empty-mark { background: var(--danger-fill); color: var(--danger-text); }
+
+/* ---------------------------------------------------------- laden
+
+   Skeletons waar de vorm van het antwoord al bekend is, een spinner alleen
+   waar dat niet zo is. Een skelet dat niet op de uitkomst lijkt is een
+   tweede layout-sprong en dus erger dan niets.
+
+   De glans loopt van links naar rechts en staat stil bij
+   `prefers-reduced-motion` — die regel staat in base.css en geldt hier ook. */
+
+.spinner {
+  display: inline-block; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--surface-3); border-top-color: var(--accent);
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.skeleton {
+  position: relative; overflow: hidden;
+  background: var(--surface-2); border-radius: var(--radius-mark);
+  height: 12px;
+}
+.skeleton::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, var(--surface-1), transparent);
+  transform: translateX(-100%);
+  animation: shimmer 1.4s var(--ease-out) infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+.skeleton.title { height: 20px; width: 40%; }
+.skeleton.line { width: 100%; }
+.skeleton.short { width: 60%; }
+.skeleton.metric { height: 32px; width: 50%; }
+.skeleton-stack { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6); }
+.skeleton-rows { display: flex; flex-direction: column; }
+.skeleton-rows > div {
+  display: flex; align-items: center; gap: var(--space-4);
+  height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--line);
+}
+.skeleton-rows > div:last-child { border-bottom: none; }
+
+/* ---------------------------------------------------------- schakelaar */
+
+.toggle {
+  position: relative; display: inline-flex; align-items: center; gap: var(--space-3);
+  min-height: var(--target-min);
+  background: none; border: none; padding: 0; font: inherit;
+}
+.toggle:disabled { opacity: 0.5; cursor: progress; }
+.toggle-track {
+  width: 42px; height: 24px; border-radius: var(--radius-pill); flex-shrink: 0;
+  background: var(--surface-3); border: 1px solid transparent;
+  transition: background var(--dur-quick) var(--ease-out);
+}
+.toggle[aria-checked='true'] .toggle-track { background: var(--ok-dot); }
+.toggle-knob {
+  position: absolute; left: 3px; top: 50%; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--surface-1); box-shadow: var(--shadow-pop);
+  transform: translateY(-50%); transition: transform var(--dur-quick) var(--ease-out);
+}
+.toggle[aria-checked='true'] .toggle-knob { transform: translate(18px, -50%); }
+.toggle-label { font: var(--type-ui); color: var(--text-3); white-space: nowrap; }
+.toggle[aria-checked='true'] .toggle-label { color: var(--text-1); }
+
+/* ---------------------------------------------------------- meldingen */
+
+.toast-stack {
+  position: fixed; z-index: 50; right: var(--space-6); bottom: var(--space-6);
+  display: flex; flex-direction: column; gap: var(--space-3);
+  max-width: min(400px, calc(100vw - 40px)); pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-control);
+  background: var(--surface-1); border: 1px solid var(--line);
+  box-shadow: var(--shadow-float);
+  animation: toast-in var(--dur-move) var(--ease-out);
+}
+.toast.ok { border-color: var(--ok-line); }
+.toast.error { border-color: var(--danger-line); }
+.toast-mark {
+  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; font: var(--type-micro); letter-spacing: 0;
+  background: var(--neutral-fill); color: var(--neutral-text);
+}
+.toast.ok .toast-mark { background: var(--ok-fill); color: var(--ok-text); }
+.toast.error .toast-mark { background: var(--danger-fill); color: var(--danger-text); }
+.toast-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.toast-text strong { font: var(--type-ui-strong); color: var(--text-1); }
+.toast-text span { font: var(--type-small); color: var(--text-3); word-break: break-word; }
+/* Een melding met een handeling erin. Nu alleen "er is een nieuwe versie"
+   (DEC-023). Links uitgelijnd en niet op volle breedte: het is een aanbod, geen
+   opdracht. */
+.toast-action { align-self: flex-start; margin-top: var(--space-2); }
+.toast-close {
+  flex-shrink: 0; position: relative; background: none; border: none;
+  color: var(--text-3); font-size: 17px; line-height: 1; padding: 0 2px;
+}
+.toast-close::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: var(--target-min); height: var(--target-min); transform: translate(-50%, -50%);
+}
+.toast-close:hover { color: var(--text-1); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 767px) {
+  .toast-stack { right: var(--space-3); left: var(--space-3); bottom: var(--space-3); max-width: none; }
+}
+
+/* ---------------------------------------------------------- sheet
+
+   Voor een beslissing die je niet je plek mag kosten. Onder 1024px is
+   het detail van de werkbank een sheet; daarboven bestaat hij niet. */
+
+.sheet-scrim {
+  position: fixed; inset: 0; z-index: 40;
+  background: var(--scrim); backdrop-filter: blur(3px);
+  display: grid; place-items: end center;
+  animation: fade-in var(--dur-quick) var(--ease-out);
+}
+.sheet {
+  width: min(760px, 100%); max-height: 92vh; overflow-y: auto;
+  background: var(--surface-1);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  box-shadow: var(--shadow-float);
+  animation: sheet-in var(--dur-move) var(--ease-out);
+}
+.sheet-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  background: var(--chrome);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 { font: var(--type-subheading); flex: 1; }
+.sheet-body { padding: var(--space-6); }
+@keyframes sheet-in { from { transform: translateY(16px); } to { transform: none; } }
+
+/* ---------------------------------------------------------- aan de slag
+
+   Eén blok, één knop: alleen de eerstvolgende openstaande stap is een
+   handeling, de rest is context. Verdwijnt vanzelf zodra het werk gedaan
+   is; er valt niets weg te klikken. */
+
+.getting-started { background: var(--accent-soft); border-color: var(--accent-line); box-shadow: none; }
+.getting-started .section-head { border-bottom-color: var(--accent-line); }
+.getting-started .section-head p { color: var(--accent-text); }
+.getting-started .progress {
+  width: 132px; height: 6px; border-radius: var(--radius-pill);
+  background: var(--surface-1); overflow: hidden;
+}
+.getting-started .progress span {
+  display: block; height: 100%; background: var(--accent);
+  transition: width var(--dur-move) var(--ease-out);
+}
+
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.checklist li {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-control);
+  border: 1px solid transparent;
+}
+/* De actieve stap krijgt als enige een vlak. Alles even zwaar aanzetten
+   maakt van een volgorde een menu. */
+.checklist li.current {
+  background: var(--surface-1); border-color: var(--line); box-shadow: var(--shadow-card);
+}
+.checklist li.todo { opacity: 0.7; }
+.checklist-mark {
+  flex: none; display: grid; place-items: center;
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid var(--line-strong); font: var(--type-micro); letter-spacing: 0;
+  color: var(--text-3); background: var(--surface-1);
+}
+.checklist li.done .checklist-mark { background: var(--ok-fill); border-color: var(--ok-line); color: var(--ok-text); }
+/* --accent-strong en niet --accent: dit cijfertje is 11px wit op blauw, en
+   op --accent meet dat 4,02:1. Zie de opmerking bij .tile-flag. */
+.checklist li.current .checklist-mark { background: var(--accent-strong); border-color: transparent; color: var(--text-on-accent); }
+.checklist-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.checklist-text strong { font: var(--type-ui-strong); color: var(--text-1); }
+.checklist-text span { font: var(--type-small); color: var(--text-3); }
+.checklist li.done .checklist-text strong { color: var(--text-3); font-weight: 400; }
+
+/* ---------------------------------------------------------- koppelstatus */
+
+.integration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(248px, 1fr)); gap: var(--space-3); }
+.integration {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  width: 100%; text-align: left; min-height: var(--target-min);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-control);
+  background: var(--surface-1); border: 1px solid var(--line);
+  color: inherit; font: inherit; box-shadow: var(--shadow-pop);
+  transition: var(--transition-control);
+}
+.integration:hover { border-color: var(--line-strong); box-shadow: var(--shadow-card); }
+.integration-mark {
+  width: 34px; height: 34px; border-radius: var(--radius-mark); flex: none;
+  display: grid; place-items: center; font: var(--type-ui-strong);
+  background: var(--surface-2); color: var(--text-2); border: 1px solid var(--line);
+}
+/* Basisbreedte 120px: onder die grens wrapt de badge in plaats van de naam
+   op te eten. `min-width: 0` houdt de ellipsis werkend binnen de flexregel. */
+.integration-text { flex: 1 1 120px; min-width: 0; }
+.integration-text strong {
+  display: block; font: var(--type-ui-strong); color: var(--text-1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.integration-text span {
+  display: block; font: var(--type-small); color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.integration .badge { flex: none; margin-left: auto; }
+
+/* ---------------------------------------------------------- wachtrij */
+
+.approval-queue { margin: 0; padding: 0; list-style: none; }
+.approval-queue li + li { border-top: 1px solid var(--line); }
+.approval-row {
+  display: flex; align-items: center; gap: var(--space-4);
+  width: 100%; text-align: left; min-height: 64px; padding: var(--space-4) var(--space-6);
+  background: none; border: none; color: inherit; font: inherit;
+  transition: background var(--dur-instant) var(--ease-out);
+}
+.approval-row:hover { background: var(--surface-2); }
+.approval-body { flex: 1; min-width: 0; }
+.approval-body strong { display: block; font: var(--type-ui-strong); color: var(--text-1); }
+.approval-body span {
+  display: block; margin-top: 2px; font: var(--type-small); color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.approval-age {
+  flex: none; font: var(--type-micro); letter-spacing: 0; color: var(--warn-text);
+  background: var(--warn-fill); border: 1px solid var(--warn-line);
+  padding: 3px var(--space-3); border-radius: var(--radius-pill); white-space: nowrap;
+}
+
+/* ---------------------------------------------------------- connectoren
+
+   De marktplaats-kaart: logo groot, naam, wat het is, de status, en één
+   knop. Geen emoji als producticoon — een merkletter in een vlak is
+   neutraal en verkeerd op niemand. */
+
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(288px, 1fr)); gap: var(--space-4); }
+
+/*
+ * De pakketten horen naast elkaar, en niet twee-en-een.
+ *
+ * `auto-fill` met een minimum van 288px is goed voor koppelingen en sjablonen:
+ * dat zijn er onbekend veel, en die mogen zich schikken naar de breedte. Voor
+ * de pakketten is het verkeerd. Er zijn er precies drie, ze horen vergeleken te
+ * worden, en bij een inhoudsbreedte die net geen 3×288 plus twee tussenruimtes
+ * haalt, valt de derde eronder. Dan staat het duurste pakket op een eigen regel
+ * alsof het iets anders is dan de andere twee, en is de vergelijking weg.
+ *
+ * Vandaar een expliciete drie in plaats van een minimumbreedte: de kolommen
+ * mogen smaller worden dan 288px, want naast elkaar staan weegt hier zwaarder
+ * dan de ondergrens die voor lijsten met onbekende lengte is gekozen.
+ */
+.tile-grid--plans { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 899px) {
+  /* Onder deze breedte wordt drie naast elkaar onleesbaar; dan liever onder elkaar. */
+  .tile-grid--plans { grid-template-columns: minmax(0, 1fr); }
+}
+.tile {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  padding: var(--space-5); border-radius: var(--radius-card);
+  background: var(--surface-1); border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  transition: var(--transition-control);
+}
+.tile:hover { border-color: var(--line-strong); box-shadow: var(--shadow-raised); }
+.tile-head { display: flex; align-items: flex-start; gap: var(--space-4); }
+.tile-logo {
+  width: 44px; height: 44px; border-radius: var(--radius-mark); flex-shrink: 0;
+  display: grid; place-items: center; font: var(--type-subheading);
+  background: var(--surface-2); color: var(--text-2); border: 1px solid var(--line);
+}
+.tile-title { flex: 1; min-width: 0; }
+.tile-title strong { display: block; font: var(--type-subheading); color: var(--text-1); }
+.tile-title span { font: var(--type-small); color: var(--text-3); }
+.tile-note { font: var(--type-small); color: var(--text-2); flex: 1; }
+.tile-note.tight { flex: none; }
+.tile-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.tile-result {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); font: var(--type-small);
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.tile-result.ok { background: var(--ok-fill); border-color: var(--ok-line); }
+.tile-result.danger { background: var(--danger-fill); border-color: var(--danger-line); }
+.tile-result strong { color: var(--text-1); font-weight: 600; }
+.tile-result span { color: var(--text-2); }
+
+/* Eén uitgelicht pakket, niet drie concurrerende blauwe knoppen.
+
+   De vlag draagt witte tekst en staat daarom op --accent-strong en niet op
+   --accent. tokens.css zegt het zelf: "--accent-strong het vlak dat witte
+   tekst draagt (5,0:1)". Op --accent meet dezelfde combinatie 4,02:1 —
+   gemeten in de browser op 2026-08-20, en dat is onder AA voor tekst van
+   11px. */
+.tile.featured { border-color: var(--accent-line); box-shadow: var(--shadow-raised); }
+.tile-flag {
+  position: absolute; top: calc(var(--space-3) * -1); left: var(--space-5);
+  padding: 2px var(--space-3); border-radius: var(--radius-pill);
+  background: var(--accent-strong); color: var(--text-on-accent);
+  font: var(--type-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase;
+}
+.tile.featured { position: relative; }
+
+.sync-line { padding: var(--space-3) var(--space-6); border-bottom: 1px solid var(--line); }
+
+/* ---------------------------------------------------------- systeemstatus */
+
+.status-banner {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--line);
+}
+.status-banner strong { font: var(--type-subheading); color: var(--text-1); }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.status-banner.ok .status-dot { background: var(--ok-dot); box-shadow: 0 0 0 5px var(--ok-fill); }
+.status-banner.danger .status-dot { background: var(--danger-dot); box-shadow: 0 0 0 5px var(--danger-fill); }
+
+.health-list { display: flex; flex-direction: column; }
+.health-row { display: flex; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--line); }
+.health-row:last-child { border-bottom: none; }
+.health-mark {
+  flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; font: var(--type-micro); letter-spacing: 0;
+  background: var(--neutral-fill); color: var(--neutral-text);
+}
+.health-mark.ok { background: var(--ok-fill); color: var(--ok-text); }
+.health-mark.warn { background: var(--warn-fill); color: var(--warn-text); }
+.health-mark.danger { background: var(--danger-fill); color: var(--danger-text); }
+.health-body { flex: 1; min-width: 0; }
+.health-body p { margin-top: var(--space-1); }
+.health-body .hint { color: var(--warn-text); }
+
+/* ---------------------------------------------------------- instellingen
+
+   Twee kolommen op een breed scherm — de lijst links, het onderwerp
+   rechts, zoals Systeeminstellingen op macOS. Onder 900px stapelt het en
+   wordt de lijst een gewone groepslijst boven de inhoud. */
+
+.settings-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.settings-nav {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--space-3); position: sticky; top: 0;
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+}
+.settings-nav-item {
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: var(--control-m); padding: 0 var(--space-3);
+  border: none; background: none; border-radius: var(--radius-control);
+  text-align: left; color: var(--text-2); font: var(--type-ui);
+  transition: var(--transition-control);
+}
+.settings-nav-item:hover { background: var(--surface-2); color: var(--text-1); }
+.settings-nav-item[aria-current='page'] {
+  background: var(--accent-soft); color: var(--accent-text); font: var(--type-ui-strong);
+}
+.settings-nav-item svg { flex: none; color: var(--text-3); }
+.settings-nav-item[aria-current='page'] svg { color: var(--accent); }
+.settings-pane { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+
+@media (max-width: 899px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav-item { white-space: nowrap; }
+}
+
+/* ---------------------------------------------------------- overig */
+
+.secret-reveal {
+  margin-top: var(--space-4); padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--surface-2); border: 1px solid var(--line);
+  font-family: var(--font-mono); font-size: 12px; word-break: break-all; color: var(--text-1);
+}
+
+/* Wachtwoordsterkte: vier segmenten, want een doorlopende balk suggereert
+   een precisie die de meting niet heeft. */
+.meter { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.meter-track { display: flex; gap: var(--space-1); flex: 1; }
+.meter-track > span { height: 4px; flex: 1; border-radius: var(--radius-pill); background: var(--surface-3); }
+.meter-fill.s1 { background: var(--danger-dot); }
+.meter-fill.s2 { background: var(--warn-dot); }
+.meter-fill.s3, .meter-fill.s4 { background: var(--ok-dot); }
+
+/* Verbruik: een balk met het getal ernaast en de context eronder. */
+.usage-bar {
+  height: 8px; border-radius: var(--radius-pill); overflow: hidden;
+  background: var(--surface-3);
+}
+.usage-bar span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-move) var(--ease-out); }
+.usage-bar.warn span { background: var(--warn-dot); }
+.usage-bar.danger span { background: var(--danger-dot); }
+
+.settings-links { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-4); }
+.settings-links li { display: flex; flex-direction: column; gap: 2px; }
+.settings-links span { font: var(--type-small); color: var(--text-3); }
+.settings-links .link { align-self: flex-start; font: var(--type-ui); }
+
+.plan-features {
+  margin: 0; padding-left: var(--space-5); flex: 1;
+  font: var(--type-small); color: var(--text-2); line-height: 1.8;
+}
+.plan-features li::marker { color: var(--ok-dot); }

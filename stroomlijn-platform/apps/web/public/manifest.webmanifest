@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "Stroomlijn",
+  "short_name": "Stroomlijn",
+  "description": "Uw Mollie-uitbetaling is één bedrag, uw Shopify-orders zijn er tientallen. Stroomlijn doet het afletteren en legt alleen de uitzonderingen bij u neer.",
+  "lang": "nl",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "browser"],
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Verwerkingen en taken",
+      "short_name": "Verwerkingen",
+      "url": "/executies",
+      "description": "Wat er vannacht is gedraaid, en wat er is blijven liggen."
+    },
+    {
+      "name": "Uitzonderingen",
+      "short_name": "Uitzonderingen",
+      "url": "/uitzonderingen",
+      "description": "De wachtrij die leeg moet voor 09:15."
+    }
+  ]
+}
