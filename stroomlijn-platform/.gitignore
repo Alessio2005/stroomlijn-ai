@@ -14,3 +14,4 @@ infra/n8n/.env
 # Meegeleverde ontwikkeldatabase (zie scripts/lib/postgres.mjs). Bevat data en
 # een postmaster-log; hoort net zomin in versiebeheer als een docker-volume.
 .dev-database/
+.contract-cache/

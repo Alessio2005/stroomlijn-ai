@@ -237,6 +237,23 @@ jobs:
           fi
           echo "OK de documentindex klopt"
 
+      - name: Leverancierscontracten
+        # Toetst wat wij van Mollie, Shopify en Exact aannemen tegen hún eigen
+        # gepubliceerde artefacten. Geen van drieën kost een account, en dat is
+        # het punt: het afletterpad is door niemand te sandboxen (G-4), dus de
+        # specificatie van de leverancier is de enige scheidsrechter die er vóór
+        # de eerste echte run is.
+        #
+        # Deze stap vond op de dag dat hij geschreven werd drie echte defecten:
+        # een API-versie die vijf weken verlopen was, een veld dat niet bestaat
+        # (`LineItem.totalTaxSet`), en een rootveld dat in alle vier de
+        # ondersteunde versies verouderd is. Zie docs/00_meta/audit.md §fase 13.
+        #
+        # Netwerkafhankelijk, en dat mag: valt het ophalen om, dan faalt deze
+        # stap. Stilzwijgend degraderen naar "gevalideerd tegen niets" is
+        # gevaarlijker dan geen controle, want het stelt gerust.
+        run: npm run contract:check
+
       - name: Validatiecorpus
         # Aparte stap, want hij bewaakt iets anders dan de suite: dat de
         # matchingregels nog dezelfde uitkomst geven als toen ze zijn beoordeeld,
