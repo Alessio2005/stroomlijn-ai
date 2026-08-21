@@ -10,7 +10,7 @@ import { paint } from './log.mjs';
  *    naar hetzelfde scherm. Zonder label is niet te zien wie wat zegt.
  *  - **Afsluiten op Windows.** `child.kill()` beëindigt daar alleen het
  *    npm-schilproces; de node-processen eronder blijven staan en houden poort
- *    4000 en 3000 bezet. Vandaar `taskkill /T`, dat de hele boom meeneemt.
+ *    4000 en 3001 bezet. Vandaar `taskkill /T`, dat de hele boom meeneemt.
  */
 
 const isWindows = process.platform === 'win32';
@@ -148,6 +148,7 @@ export function ownedProcesses() {
  * @param {string} options.cwd
  * @param {Record<string, string | undefined>} [options.env]
  * @param {boolean} [options.quiet] Uitvoer opvangen in plaats van tonen.
+ * @param {number} [options.timeoutMs] Afbreken na zoveel milliseconden; code 124.
  * @returns {Promise<{ code: number, output: string }>}
  */
 export function runToCompletion(options) {
@@ -199,6 +200,22 @@ export function runToCompletion(options) {
     child.on('exit', (code) => {
       setTimeout(() => finish(code ?? 0), 200);
     });
+
+    /*
+     * Een grens aan het wachten.
+     *
+     * Niet elk commando faalt door te stoppen. `docker info` tegen een
+     * containerruntime die halverwege opstarten blijft steken, antwoordt
+     * simpelweg nooit — en dan hangt het opstartscript op iets waar het een
+     * alternatief voor heeft. Code 124 is wat `timeout(1)` gebruikt.
+     */
+    if (options.timeoutMs !== undefined) {
+      const timer = setTimeout(() => {
+        killTree(child);
+        finish(124);
+      }, options.timeoutMs);
+      timer.unref();
+    }
   });
 }
 

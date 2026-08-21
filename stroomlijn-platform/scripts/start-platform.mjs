@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureServerEnv } from './lib/env-doctor.mjs';
 import { fail, info, ok, panel, paint, step, warn } from './lib/log.mjs';
 import { probePort, waitForHttp, waitForPort } from './lib/net.mjs';
+import { parseAdminUrl, startCluster, waitForReady } from './lib/postgres.mjs';
 import {
   commandExists,
   npmCommand,
@@ -39,6 +40,8 @@ const SERVER_ENV_EXAMPLE = join(ROOT, 'apps', 'server', '.env.example');
 const DEV_COMPOSE = join(ROOT, 'infra', 'dev', 'docker-compose.yml');
 /** De ontwikkeldatabase luistert bewust niet op 5432; zie infra/dev/docker-compose.yml. */
 const DEV_DB_PORT = 5433;
+/** Datamap van het meegeleverde cluster, gebruikt als er geen containerruntime is. */
+const DEV_DB_DIR = join(ROOT, '.dev-database');
 
 const options = parseArguments(process.argv.slice(2));
 
@@ -52,8 +55,16 @@ function parseArguments(argv) {
   };
   return {
     apiPort: Number(value('api-port', process.env['PORT'] ?? '4000')),
-    webPort: Number(value('web-port', process.env['STROOMLIJN_WEB_PORT'] ?? '3000')),
+    webPort: Number(value('web-port', process.env['STROOMLIJN_WEB_PORT'] ?? '3001')),
     skipDatabase: flag('skip-database'),
+    /*
+     * `--no-container` dwingt de weg zonder containerruntime af.
+     *
+     * Nodig om die weg te kúnnen toetsen: een CI-runner heeft docker altijd,
+     * dus zonder deze vlag bewijst een groene build alleen dat het pad werkt
+     * dat al werkte. De schone-kloontest draait hier bewust mee.
+     */
+    useContainer: !flag('no-container'),
     open: !flag('no-open'),
     healthTimeoutMs: Number(value('health-timeout', '180')) * 1000,
   };
@@ -64,8 +75,8 @@ async function main() {
     `\n${paint('bold', 'Stroomlijn-platform')} ${paint('gray', '— Control Plane + dashboard')}\n`,
   );
 
-  await prepareConfiguration();
-  await startDatabase();
+  const configuration = await prepareConfiguration();
+  await startDatabase(configuration.values['STROOMLIJN_ADMIN_DATABASE_URL']);
   await prepareDatabase();
   const api = await startControlPlane();
   await startDashboard();
@@ -128,6 +139,7 @@ async function prepareConfiguration() {
     ok('apps/server/.env is compleet');
   }
   for (const message of report.warnings) warn(message);
+  return report;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -142,7 +154,32 @@ async function prepareConfiguration() {
  * wachten bij een koude start. Twee van de drie waren er alleen omdat de derde
  * ze nodig had. Wat het platform zelf gebruikt is deze ene database.
  */
-async function startDatabase() {
+/**
+ * Is er een containerruntime die ook echt antwoordt?
+ *
+ * `commandExists('docker')` was hier niet genoeg. Docker Desktop laat het
+ * commando achter op het pad, ook wanneer de dienst eronder niet draait — en
+ * dan bestaat het commando wel, maar doet het niets. Dit is precies de situatie
+ * op de ontwikkelmachine van deze repository, en het verschil tussen "er is een
+ * probleem" en "we nemen de andere weg".
+ */
+async function dockerUsable() {
+  if (!options.useContainer) return false;
+  if (!commandExists('docker')) return false;
+  const probe = await runToCompletion({
+    command: 'docker',
+    args: ['info', '--format', '{{.ServerVersion}}'],
+    cwd: ROOT,
+    quiet: true,
+    timeoutMs: 8000,
+  });
+  return probe.code === 0;
+}
+
+/**
+ * @param {string | undefined} adminUrl De superuser-URL uit apps/server/.env.
+ */
+async function startDatabase(adminUrl) {
   step('PostgreSQL starten');
 
   if (options.skipDatabase) {
@@ -150,33 +187,104 @@ async function startDatabase() {
     return;
   }
 
+  /*
+   * De configuratie bepaalt het wachtwoord, niet de database.
+   *
+   * Andersom is de valkuil: een verse database met een eigen wachtwoord naast
+   * een bestaande `.env` geeft "password authentication failed", en dat leest
+   * als een kapotte database terwijl er niets kapot is. Beide wegen hieronder
+   * krijgen daarom hetzelfde wachtwoord opgelegd — dat wat er al staat.
+   */
+  const admin = parseAdminUrl(adminUrl);
+
+  /**
+   * Elke weg hieronder eindigt hier.
+   *
+   * Deze stap was klaar zodra de poort luisterde, en dat is te vroeg: een
+   * postmaster die herstelt van een vorige sessie bindt zijn socket meteen en
+   * weigert daarna alles met `57P03`. Stap 3 liep daar op stuk. Nu is stap 2
+   * pas klaar als de database antwoordt.
+   *
+   * @param {string} herkomst
+   */
+  const wachtTotBruikbaar = async (herkomst) => {
+    let bruikbaar = false;
+    try {
+      bruikbaar = await waitForReady({
+        port: DEV_DB_PORT,
+        user: admin?.user,
+        password: admin?.password,
+        log: info,
+      });
+    } catch (error) {
+      fail(`PostgreSQL luistert, maar weigert de verbinding: ${error instanceof Error ? error.message : String(error)}`);
+      info('Oorzaak:   dit is geen opstartprobleem — de gegevens in apps/server/.env passen niet bij deze database.');
+      info('Oplossing: gooi .dev-database/ weg voor een verse database, of zet het juiste wachtwoord in .env.');
+      shutdown(1);
+    }
+    if (!bruikbaar) {
+      fail('PostgreSQL luistert wel, maar neemt binnen drie minuten geen verbindingen aan.');
+      info(`Oorzaak:   waarschijnlijk een langdurig herstel na een onnette afsluiting.`);
+      info(`Oplossing: kijk in ${join(DEV_DB_DIR, 'postgres.log')} en start opnieuw zodra daar "ready to accept connections" staat.`);
+      shutdown(1);
+    }
+    ok(`PostgreSQL neemt verbindingen aan op 127.0.0.1:${DEV_DB_PORT} (${herkomst})`);
+  };
+
   if (await probePort(DEV_DB_PORT)) {
-    ok(`PostgreSQL draait al op 127.0.0.1:${DEV_DB_PORT}`);
+    info(`er luistert al iets op 127.0.0.1:${DEV_DB_PORT}`);
+    await wachtTotBruikbaar('draaide al');
     return;
   }
 
-  if (!commandExists('docker')) {
-    fail('Docker is niet beschikbaar.');
-    info(`Start zelf een PostgreSQL 18 op poort ${DEV_DB_PORT} en draai daarna met --skip-database.`);
-    info('Of gebruik `npm test` -- de testopstelling start een eigen cluster zonder Docker.');
+  if (admin === null) {
+    fail('STROOMLIJN_ADMIN_DATABASE_URL ontbreekt of bevat geen wachtwoord.');
+    info('Oorzaak:   zonder superuser-gegevens kan er geen database aangemaakt worden.');
+    info('Oplossing: verwijder de regel uit apps/server/.env en start opnieuw — hij wordt dan aangevuld.');
     shutdown(1);
   }
 
-  info(`docker compose -f infra/dev/docker-compose.yml up -d`);
-  const result = await runToCompletion({
-    command: 'docker',
-    args: ['compose', '-f', DEV_COMPOSE, 'up', '-d'],
-    cwd: ROOT,
-  });
-  if (result.code !== 0) {
-    fail('docker compose kon PostgreSQL niet starten.');
+  if (!options.useContainer) info('--no-container: het meegeleverde cluster wordt gebruikt');
+
+  if (await dockerUsable()) {
+    info('docker compose -f infra/dev/docker-compose.yml up -d');
+    const result = await runToCompletion({
+      command: 'docker',
+      args: ['compose', '-f', DEV_COMPOSE, 'up', '-d'],
+      cwd: ROOT,
+      // Een bestaand volume houdt zijn eigen wachtwoord; dit geldt alleen bij
+      // de allereerste start van dat volume. Zie de melding hieronder.
+      env: { STROOMLIJN_DEV_DB_PASSWORD: admin.password },
+    });
+    if (result.code === 0 && (await waitForPort(DEV_DB_PORT, { timeoutMs: 120_000 }))) {
+      await wachtTotBruikbaar('container');
+      return;
+    }
+    warn('De containerruntime kon PostgreSQL niet starten; ik val terug op het meegeleverde cluster.');
+  } else {
+    info('geen werkende containerruntime — ik gebruik de meegeleverde PostgreSQL');
+  }
+
+  /*
+   * Het meegeleverde cluster.
+   *
+   * Dezelfde hoofdversie en dezelfde binaries als de testopstelling gebruikt,
+   * dus geen losse installatie en geen container. De data blijft staan in
+   * `.dev-database/`; `dev:stop` stopt het cluster maar gooit niets weg.
+   */
+  try {
+    await startCluster({
+      dataDir: DEV_DB_DIR,
+      port: DEV_DB_PORT,
+      password: admin.password,
+      log: info,
+    });
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+    info(`Oplossing: start zelf een PostgreSQL 18 op poort ${DEV_DB_PORT} en draai met --skip-database.`);
     shutdown(1);
   }
-  if (!(await waitForPort(DEV_DB_PORT, { timeoutMs: 120_000 }))) {
-    fail(`PostgreSQL luistert niet binnen twee minuten op poort ${DEV_DB_PORT}.`);
-    shutdown(1);
-  }
-  ok(`PostgreSQL luistert op 127.0.0.1:${DEV_DB_PORT}`);
+  await wachtTotBruikbaar('meegeleverd cluster in .dev-database/');
 }
 
 /* -------------------------------------------------------------------------- */

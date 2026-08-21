@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,10 +27,23 @@ import { fileURLToPath } from 'node:url';
  *     hoort hij nergens meer genoemd te worden alsof hij bestaat.
  *  5. **Ontbrekende front-matter.** Zonder `status` en `last_updated` is niet te
  *     zien of een document nog geldt.
+ *  6. **Een `last_updated` die niet waar is.** Zeventien documenten beweerden op
+ *     2026-08-20 bijgewerkt te zijn op 11 augustus, terwijl er inhoud in stond
+ *     van de negentiende. `decisions.md` droeg DEC-020 (2026-08-19) onder een
+ *     kop die 2026-08-11 zei. Controle 5 keek of het veld *bestond*; niet of
+ *     het *klopte*. Een met de hand bijgehouden waarheidsclaim vergaat precies
+ *     zoals het testaantal verging — en dat probleem is hier al één keer
+ *     opgelost door het te meten. Zie DEC-025.
+ *  7. **Getallen buiten `/docs`.** F-05: de platform-README noemde een
+ *     testaantal dat 269 tests achterliep, en deze controle keek er niet naar
+ *     omdat zijn bereik `/docs/**` was. De leugen stond netjes buiten de
+ *     schijnwerper. Nu worden de README's van platform en site meegenomen in
+ *     controle 2 en 3.
  *
  * Gebruik:
- *   node scripts/docs-check.mjs            controleren
- *   node scripts/docs-check.mjs --counts   ook de gemeten testaantallen tonen
+ *   node scripts/docs-check.mjs             controleren
+ *   node scripts/docs-check.mjs --counts    ook de gemeten testaantallen tonen
+ *   node scripts/docs-check.mjs --fix-dates elke verouderde last_updated bijwerken
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,6 +73,7 @@ const MOTOR_TOEGESTAAN = new Set([
   'docs/00_meta/phase4_final_report.md',
   'docs/00_meta/phase5_final_report.md',
   'docs/00_meta/phase6_final_report.md',
+  'docs/00_meta/phase11_final_report.md',
   'docs/00_meta/document_inventory.md',
   'docs/00_meta/MASTER_PROMPT_PHASE_6.md',
   'docs/00_meta/glossary.md',
@@ -125,6 +140,11 @@ const HISTORISCH = new Set([
   'docs/00_meta/phase4_final_report.md',
   'docs/00_meta/phase5_final_report.md',
   'docs/00_meta/phase6_final_report.md',
+  // Een faserapport legt een moment vast. Het aantal dat erin staat was waar op
+  // de dag van het rapport; bijwerken naar vandaag zou het rapport onwaar maken.
+  'docs/00_meta/phase8_final_report.md',
+  'docs/00_meta/phase9_final_report.md',
+  'docs/00_meta/phase11_final_report.md',
   'docs/00_meta/audit.md',
   'docs/00_meta/audit_2026_08_13_readiness.md',
   'docs/00_meta/changelog.md',
@@ -158,9 +178,136 @@ const GEEN_DOCUMENTATIE = new Set(
   [
     'docs/00_meta/MASTER_PROMPT_PHASE_6.md',
     'docs/00_meta/MASTER_PROMPT_PHASE_7.md',
+    'docs/00_meta/MASTER_PROMPT_PHASE_8.md',
+    'docs/00_meta/MASTER_PROMPT_PHASE_9.md',
+    'docs/00_meta/MASTER_PROMPT_PHASE_11.md',
     'docs/00_meta/MASTER_PROMPT_WEBSITE.md',
+    // Het herontwerp-opdrachtdocument van fase 10. Zelfde soort bestand als de
+    // andere master prompts: invoer, geen beschrijving van het product.
+    'docs/00_meta/stroomlijn_master_prompt.md',
   ],
 );
+
+/**
+ * Bestanden buiten `/docs` die wél meegecontroleerd worden op getallen.
+ *
+ * F-05: `stroomlijn-platform/README.md` noemde "711 server- + 17 webtests"
+ * terwijl er 997 waren. De controle miste dat, want zijn bereik was `/docs/**`.
+ * Dat is de vijfde plek waar dat getal verouderd stond, en telkens net buiten
+ * het licht. Een bewaker met een blinde vlek is een uitnodiging om de leugen
+ * daarheen te verplaatsen.
+ *
+ * Alleen de getallencontroles (2) en de prijzencontrole (3) draaien hierop.
+ * Front-matter en `last_updated` horen bij documentatie, en een README is dat
+ * niet — die eisen zouden hier alleen ruis opleveren.
+ */
+const BUITEN_DOCS = ['stroomlijn-platform/README.md', 'stroomlijn-website/README.md', 'AGENTS.md'];
+
+/**
+ * De laatste wijzigingsdatum van een bestand, gemeten in plaats van geloofd.
+ *
+ * Twee bronnen, in deze volgorde:
+ *
+ *  1. **De werkboom.** Staat het bestand als gewijzigd in `git status`, dan is
+ *     de commitdatum verouderd per definitie: er ligt nieuwere inhoud. Dan telt
+ *     de mtime van het bestand zelf. Zonder deze stap zou de controle in een
+ *     vuile werkboom stilzwijgend slagen op precies het moment dat iemand een
+ *     document aan het herschrijven is — het moment waarop hij het meest nodig
+ *     is.
+ *  2. **De commitdatum.** In een schone kloon is dat de enige betrouwbare
+ *     bron: `git checkout` schrijft alle mtimes op het moment van uitchecken,
+ *     dus daar zegt de mtime niets.
+ *
+ * Zonder git-historie geeft dit `null` en wordt de controle overgeslagen — mét
+ * melding. Stil overslaan is hoe het testaantal vier keer verkeerd bleef staan.
+ */
+function laatsteWijziging(git, pad) {
+  if (git === null) return null;
+  const relatiefPad = relative(REPO, pad).split('\\').join('/');
+  if (git.gewijzigd.has(relatiefPad)) {
+    // Alleen de mtime laten tellen wanneer de *inhoud* is veranderd.
+    //
+    // Zonder deze voorwaarde eet de controle zijn eigen staart op: `--fix-dates`
+    // schrijft het bestand, de mtime springt naar vandaag, en de volgende ronde
+    // eist dus vandaag als datum — voor honderd documenten waarvan alleen die
+    // ene regel front-matter veranderde. Dat is precies het omgekeerde van wat
+    // DEC-025 wil: het veld moet zeggen wanneer de *tekst* voor het laatst
+    // veranderde, niet wanneer een script erlangs liep.
+    if (lichaamIsGewijzigd(pad, relatiefPad)) {
+      return new Date(statSync(pad).mtime).toISOString().slice(0, 10);
+    }
+  }
+  return git.commitDatum.get(relatiefPad) ?? null;
+}
+
+/** Alles ná de front-matter. Dat is wat een lezer als "het document" ziet. */
+function lichaam(inhoud) {
+  if (!inhoud.startsWith('---')) return inhoud;
+  const einde = inhoud.indexOf('\n---', 3);
+  return einde === -1 ? inhoud : inhoud.slice(einde + 4);
+}
+
+/**
+ * Verschilt de tekst onder de front-matter van wat er in HEAD staat?
+ *
+ * Een nieuw bestand (geen versie in HEAD) telt als gewijzigd: het is vandaag
+ * ontstaan en hoort de datum van vandaag te dragen.
+ */
+function lichaamIsGewijzigd(pad, relatiefPad) {
+  let opgeslagen;
+  try {
+    opgeslagen = execFileSync('git', ['show', `HEAD:${relatiefPad}`], {
+      cwd: REPO,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return true;
+  }
+  return lichaam(readFileSync(pad, 'utf8')) !== lichaam(opgeslagen);
+}
+
+/**
+ * Leest in één keer uit wat git over de werkboom weet.
+ *
+ * Bewust twee aanroepen in plaats van één per bestand: `git log` per document
+ * over 119 documenten is 119 processen, en dat is op Windows seconden werk voor
+ * niets. `--name-only` over de hele historie levert hetzelfde in één keer.
+ */
+function gitStand() {
+  const draai = (args) =>
+    execFileSync('git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  try {
+    draai(['rev-parse', '--git-dir']);
+  } catch {
+    return null;
+  }
+
+  const gewijzigd = new Set();
+  for (const regel of draai(['status', '--porcelain', '-z']).split('\0')) {
+    if (regel === '') continue;
+    // "XY pad" — en bij een hernoeming "R  nieuw" met het oude pad in het
+    // volgende veld. Het nieuwe pad is wat op schijf ligt, en dat is wat telt.
+    const pad = regel.slice(3).trim();
+    if (pad !== '') gewijzigd.add(pad);
+  }
+
+  const commitDatum = new Map();
+  const uitvoer = draai(['log', '--format=%x00%ad', '--date=short', '--name-only']);
+  let datum = '';
+  for (const regel of uitvoer.split('\n')) {
+    if (regel.startsWith('\0')) {
+      datum = regel.slice(1).trim();
+      continue;
+    }
+    const pad = regel.trim();
+    // De historie loopt van nieuw naar oud, dus de eerste keer dat een pad
+    // langskomt is de laatste keer dat het gewijzigd is.
+    if (pad !== '' && !commitDatum.has(pad)) commitDatum.set(pad, datum);
+  }
+  return { gewijzigd, commitDatum };
+}
 
 function alleDocumenten(map = DOCS) {
   const gevonden = [];
@@ -217,8 +364,11 @@ function main() {
   const bekend = new Set(documenten.map((pad) => relatief(pad)));
   const fouten = [];
   const waarschuwingen = [];
+  const verouderdeDatums = [];
 
   const gemeten = gemetenTestaantal();
+  const git = gitStand();
+  const herstelDatums = process.argv.includes('--fix-dates');
 
   // Status per document, vooraf ingelezen: de linkcontrole hieronder moet weten
   // of het doel zichzelf superseded noemt, en dat staat in het andere bestand.
@@ -381,6 +531,70 @@ function main() {
         // Een datum in de toekomst betekent een typefout of een document dat
         // beweert bijgewerkt te zijn op een dag die nog moet komen.
         fouten.push(`${naam}: last_updated ${datum} ligt in de toekomst`);
+      } else if (datum !== '') {
+        /* --- 6. Is die datum wáár? (DEC-025) ---------------------------- */
+        //
+        // Alleen klagen wanneer het document *later* is gewijzigd dan het
+        // beweert. Andersom — een datum die vooruitloopt op de laatste
+        // wijziging — is geen leugen over de inhoud: iemand heeft het document
+        // nagelezen en niets hoeven veranderen, en dat mag hij opschrijven.
+        const echt = laatsteWijziging(git, pad);
+        if (echt !== null && echt > datum) {
+          verouderdeDatums.push({ naam, pad, datum, echt });
+        }
+      }
+    }
+  }
+
+  /* --- 7. Getallen buiten /docs ------------------------------------------ */
+  //
+  // Zelfde twee controles als 2 en 3, op de bestanden die geen documentatie
+  // zijn maar wel gelezen worden alsof ze het zijn.
+  for (const naam of BUITEN_DOCS) {
+    const pad = join(REPO, naam);
+    if (!existsSync(pad)) continue;
+    const inhoud = readFileSync(pad, 'utf8');
+
+    if (gemeten !== null) {
+      for (const match of inhoud.matchAll(/\b(\d{3,4})[ \t]+(?:server[ \t-]+)?tests?\b/gi)) {
+        const genoemd = Number(match[1]);
+        if (genoemd < 100 || genoemd > 5000) continue;
+        const positie = match.index ?? 0;
+        const venster = inhoud.slice(Math.max(0, positie - 120), positie + 120);
+        if (/packages\/|apps\/|\.test\.|`[a-z@][\w/@-]+`/.test(venster)) continue;
+        if (genoemd !== gemeten.tests) {
+          fouten.push(
+            `${naam}: noemt ${genoemd} tests, gemeten zijn er ${gemeten.tests}. ` +
+              'Draai `npm test` of laat het getal weg — dit stond er al vijf keer verkeerd.',
+          );
+        }
+      }
+      // De Nederlandse samenstelling: "711 server- + 17 webtests". Die glipt
+      // langs de regel hierboven omdat er een streepje en een plus tussen
+      // staan, en dat is precies de vorm waarin F-05 in de README stond.
+      for (const match of inhoud.matchAll(/\b(\d{3,4})[ \t]+server-[ \t]*\+/gi)) {
+        const genoemd = Number(match[1]);
+        if (genoemd !== gemeten.tests) {
+          fouten.push(
+            `${naam}: noemt ${genoemd} server-tests, gemeten zijn er ${gemeten.tests} in totaal. ` +
+              'Splits het niet op — verwijs naar `npm test`.',
+          );
+        }
+      }
+    }
+
+    if (!/pricing(_strategy)?\.md/.test(inhoud)) {
+      const genoemd = new Set();
+      for (const match of inhoud.matchAll(/€\s?([\d.,]+)/g)) {
+        genoemd.add(Number((match[1] ?? '').replace(/[.,]/g, '')));
+      }
+      for (const lijst of PRIJSLIJSTEN) {
+        if (lijst.every((prijs) => genoemd.has(prijs))) {
+          waarschuwingen.push(
+            `${naam}: herhaalt de volledige prijslijst (${lijst.join(' / ')}) zonder naar ` +
+              'pricing.md te verwijzen (AGENTS.md regel 3)',
+          );
+        }
       }
     }
   }
@@ -474,11 +688,46 @@ function main() {
 
   if (gemeten === null) {
     process.stdout.write(
-      '  ! testaantallen niet gecontroleerd: stroomlijn-platform/.vitest-count.json ontbreekt.\n' +
-        '    Draai `npm test` (die schrijft het bestand) voordat u hierop vertrouwt.\n\n',
+      // Bewust twee oorzaken genoemd. De vorige tekst zei alleen "ontbreekt",
+      // en de gewone aanleiding is de andere: `npm run test:corpus` draait
+      // gefilterd en schrijft dan `full: false`. Wie dan naar het bestand keek,
+      // zag het gewoon liggen en snapte de melding niet.
+      '  ! testaantallen niet gecontroleerd: er is geen volledige meting.\n' +
+        '    Of .vitest-count.json ontbreekt, of de laatste run was gefilterd\n' +
+        '    (bijvoorbeeld `npm run test:corpus`) en telt dus maar een deel.\n' +
+        '    Draai `npm test` voordat u hierop vertrouwt.\n\n',
     );
   } else if (process.argv.includes('--counts')) {
     process.stdout.write(`  gemeten: ${gemeten.tests} tests in ${gemeten.files} bestanden\n\n`);
+  }
+
+  if (git === null) {
+    process.stdout.write(
+      '  ! last_updated niet gecontroleerd: geen git-historie in deze map.\n' +
+        '    De datums zijn dus onbewezen. Zie DEC-025.\n\n',
+    );
+  }
+
+  /* --- last_updated: melden, of bijwerken op verzoek --------------------- */
+  if (verouderdeDatums.length > 0) {
+    if (herstelDatums) {
+      for (const { pad, datum, echt } of verouderdeDatums) {
+        const inhoud = readFileSync(pad, 'utf8');
+        // Alleen in de front-matter vervangen, niet in de tekst eronder: een
+        // document dat het veld beschrijft, noemt de naam ook in een zin.
+        const einde = inhoud.indexOf('\n---', 3);
+        const kop = inhoud.slice(0, einde).replace(`last_updated: ${datum}`, `last_updated: ${echt}`);
+        writeFileSync(pad, kop + inhoud.slice(einde));
+      }
+      process.stdout.write(`  ${verouderdeDatums.length} datum(s) bijgewerkt naar de gemeten waarde.\n\n`);
+    } else {
+      for (const { naam, datum, echt } of verouderdeDatums) {
+        fouten.push(
+          `${naam}: last_updated zegt ${datum}, maar het document is op ${echt} nog gewijzigd. ` +
+            'Werk het veld bij (of draai `npm run docs:check -- --fix-dates`). Zie DEC-025.',
+        );
+      }
+    }
   }
 
   for (const waarschuwing of waarschuwingen) process.stdout.write(`  ! ${waarschuwing}\n`);

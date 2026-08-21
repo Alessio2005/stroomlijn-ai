@@ -72,6 +72,29 @@ function setKey(text, key, value) {
 }
 
 /**
+ * Is dit een adres op deze machine, maar op een andere poort dan het dashboard?
+ *
+ * @param {string} raw
+ * @param {string} webPort
+ * @returns {boolean}
+ */
+function isLoopbackOpAnderePoort(raw, webPort) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    // Onleesbaar: laat staan en laat loadConfig erover klagen, met zijn eigen
+    // foutmelding die de variabele bij naam noemt.
+    return false;
+  }
+  if (url.hostname !== 'localhost' && url.hostname !== '127.0.0.1' && url.hostname !== '[::1]') {
+    return false;
+  }
+  const poort = url.port === '' ? (url.protocol === 'https:' ? '443' : '80') : url.port;
+  return poort !== webPort;
+}
+
+/**
  * @param {object} options
  * @param {string} options.envPath          Pad naar apps/server/.env
  * @param {string} options.examplePath      Pad naar apps/server/.env.example
@@ -83,7 +106,13 @@ export function ensureServerEnv(options) {
   const generated = [];
   const repaired = [];
   const warnings = [];
-  const webOrigins = options.webOrigins ?? ['http://localhost:3000', 'http://127.0.0.1:3000'];
+  const webOrigins = options.webOrigins ?? ['http://localhost:3001', 'http://127.0.0.1:3001'];
+  /*
+   * De poort van het dashboard, afgeleid uit de origins die de aanroeper
+   * doorgeeft. Zo staat het nummer op één plek — `start-platform.mjs` bepaalt
+   * het, en de CORS-allowlist en STROOMLIJN_DASHBOARD_URL hieronder volgen.
+   */
+  const webPort = new URL(webOrigins[0] ?? 'http://localhost:3001').port || '3001';
 
   let created = false;
   let text = '';
@@ -209,6 +238,44 @@ export function ensureServerEnv(options) {
     text = setKey(text, 'STROOMLIJN_PUBLIC_BASE_URL', url);
     values.set('STROOMLIJN_PUBLIC_BASE_URL', url);
     generated.push('STROOMLIJN_PUBLIC_BASE_URL');
+  }
+
+  /*
+   * Waar het dashboard draait, en waarom dat lokaal apart gezet moet worden.
+   *
+   * `loadConfig` laat STROOMLIJN_DASHBOARD_URL bij ontbreken terugvallen op
+   * STROOMLIJN_PUBLIC_BASE_URL. In productie klopt dat — daar zijn API en
+   * dashboard hetzelfde adres (app.stroomlijn.ai). Lokaal niet: daar is de
+   * publieke basis de API op 4000 en het dashboard iets anders. Zonder deze
+   * regel wijst élke link die het platform naar buiten stuurt naar de API:
+   * de bevestigingsmail na registreren, de herstellink, de uitnodiging, en de
+   * terugkeer-URL's van Stripe. Die adressen bestaan daar niet, dus je krijgt
+   * een 404 op een token dat je maar één keer hebt.
+   *
+   * Dit is een pad dat je bij dagelijks ontwikkelen niet raakt — je logt in met
+   * een bestaand account — en dat daardoor pas opvalt op het moment dat je het
+   * nodig hebt.
+   */
+  const dashboardUrl = `http://localhost:${webPort}`;
+  const huidigDashboard = values.get('STROOMLIJN_DASHBOARD_URL') ?? '';
+  if (huidigDashboard === '') {
+    text = setKey(text, 'STROOMLIJN_DASHBOARD_URL', dashboardUrl);
+    values.set('STROOMLIJN_DASHBOARD_URL', dashboardUrl);
+    generated.push('STROOMLIJN_DASHBOARD_URL');
+  } else if (isLoopbackOpAnderePoort(huidigDashboard, webPort)) {
+    /*
+     * Wél bijwerken, maar alleen als het een loopback-adres op de vérkeerde
+     * poort is. Dat is de stand die overblijft nadat het dashboard verhuisde,
+     * en die niemand handmatig zo bedoeld kan hebben.
+     *
+     * Een adres dat géén loopback is — een tunnel naar buiten om een
+     * OAuth-terugkeer of een webhook te kunnen uitproberen — blijft staan.
+     * Dat overschrijven zou precies de opstelling slopen waarvoor iemand hem
+     * heeft ingesteld.
+     */
+    text = setKey(text, 'STROOMLIJN_DASHBOARD_URL', dashboardUrl);
+    values.set('STROOMLIJN_DASHBOARD_URL', dashboardUrl);
+    repaired.push('STROOMLIJN_DASHBOARD_URL');
   }
 
   /* --- Het werk moet lokaal ook echt draaien ------------------------------

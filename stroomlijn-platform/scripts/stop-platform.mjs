@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { fail, info, ok, step } from './lib/log.mjs';
 import { probePort, waitForPortFree } from './lib/net.mjs';
+import { clusterExists, clusterRunning, stopCluster } from './lib/postgres.mjs';
 import { commandExists, runToCompletion } from './lib/processes.mjs';
 
 /**
@@ -16,11 +17,13 @@ import { commandExists, runToCompletion } from './lib/processes.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEV_COMPOSE = join(ROOT, 'infra', 'dev', 'docker-compose.yml');
+const DEV_DB_DIR = join(ROOT, '.dev-database');
+const DEV_DB_PORT = 5433;
 
 /** `--keep-database` laat PostgreSQL draaien; de oude vlag heette `--keep-engine`. */
 const keepDatabase = process.argv.includes('--keep-database') || process.argv.includes('--keep-engine');
 const ports = [
-  { port: Number(process.env['STROOMLIJN_WEB_PORT'] ?? 3000), label: 'dashboard' },
+  { port: Number(process.env['STROOMLIJN_WEB_PORT'] ?? 3001), label: 'dashboard' },
   { port: Number(process.env['PORT'] ?? 4000), label: 'Control Plane' },
 ];
 
@@ -48,19 +51,60 @@ async function main() {
   }
 
   step('PostgreSQL stoppen');
-  if (!commandExists('docker')) {
-    info('Docker is niet beschikbaar; als u zelf een PostgreSQL draait, stopt u die zelf.');
+
+  /*
+   * Twee mogelijke databases, in de volgorde waarin `dev:start` ze kiest.
+   *
+   * Het meegeleverde cluster eerst: dat is de weg die het opstartscript neemt
+   * zodra er geen werkende containerruntime is, en wie die weg heeft genomen
+   * heeft geen container om te stoppen. Beide zijn stil als ze er niet zijn —
+   * een stopcommando dat klaagt over iets dat nooit draaide, leert niemand iets.
+   */
+  if (clusterExists(DEV_DB_DIR) && (await clusterRunning(DEV_DB_DIR))) {
+    if (await stopCluster({ dataDir: DEV_DB_DIR, port: DEV_DB_PORT })) {
+      ok('PostgreSQL gestopt (de gegevens in .dev-database/ blijven bewaard)');
+    } else {
+      fail('Het meegeleverde cluster wilde niet stoppen — kijk in .dev-database/postgres.log.');
+    }
+    return;
+  }
+
+  /*
+   * `commandExists('docker')` is hier niet genoeg — dezelfde valkuil als in
+   * het opstartscript. Docker Desktop laat het commando achter op het pad, ook
+   * wanneer de dienst eronder niet draait. Dat leverde bij een gewone stop een
+   * rood kruis op ("docker compose down mislukte") terwijl er niets aan de hand
+   * was: het meegeleverde cluster stond al stil en er viel niets te stoppen.
+   *
+   * Een stopcommando dat klaagt over iets dat er niet is, leert niemand iets.
+   */
+  const dockerAntwoordt =
+    commandExists('docker') &&
+    (
+      await runToCompletion({
+        command: 'docker',
+        args: ['info', '--format', '{{.ServerVersion}}'],
+        cwd: ROOT,
+        quiet: true,
+        timeoutMs: 8000,
+      })
+    ).code === 0;
+
+  if (!dockerAntwoordt) {
+    info('Geen database van ons gevonden; draait u er zelf een, dan stopt u die zelf.');
     return;
   }
   const result = await runToCompletion({
     command: 'docker',
     args: ['compose', '-f', DEV_COMPOSE, 'down'],
     cwd: ROOT,
+    timeoutMs: 60_000,
   });
   // Bewust zonder `-v`: het volume met de ontwikkeldatabase blijft staan. Een
   // stopcommando dat data weggooit is een stopcommando dat iemand een keer per
   // ongeluk draait.
   if (result.code === 0) ok('PostgreSQL gestopt (de gegevens blijven bewaard)');
+  else if (result.code === 124) fail('docker compose down antwoordde niet binnen een minuut');
   else fail('docker compose down mislukte');
 }
 

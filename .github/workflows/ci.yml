@@ -168,8 +168,29 @@ jobs:
       - name: Afhankelijkheden installeren
         run: npm ci
 
+      - name: Eén Node-versie, op alle vier de plekken
+        # F-14: .nvmrc zei 22, twee package.json's zeiden >=22, de derde >=20 en
+        # de README zei "20+ (zie .nvmrc)" — dus een verwijzing naar het bestand
+        # dat hem tegensprak. CI merkte er niets van, want die leest .nvmrc.
+        # Deze stap draait alleen de versiecontrole van doctor; de rest van dat
+        # script gaat over een werkplek (poorten, .env, ontwikkeldatabase) en
+        # zou hier altijd rood staan.
+        run: node scripts/doctor.mjs --versions
+
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Eén ontwerpsysteem
+        # Fase 9 bracht vijftien lettergroottes, zeventien witwaarden en
+        # zesennegentig inline stijlen terug tot één tokenlaag. Zonder bewaker
+        # groeit dat binnen een maand terug — niemand doet het met opzet, het
+        # sluipt erin bij het ene schermpje dat "even" een eigen randje nodig had.
+        run: npm run style:check
+
+      - name: Site en dashboard lopen niet uiteen
+        # De twee projecten delen bewust geen code, dus staat een handvol
+        # ontwerpwaarden op twee plekken. Dit script vergelijkt ze.
+        run: npm run design:drift
 
       # bootstrap() maakt de applicatierol wél aan, maar gaat ervan uit dat de
       # eigenaarsrol al bestaat (die maak je normaal één keer bij het inrichten
@@ -225,6 +246,31 @@ jobs:
 
       - name: Dashboard bouwen
         run: npm run build:web
+
+      - name: Het dashboard belt niemand
+        # Een ingelogd financieel dashboard hoort bij het laden geen verzoek naar
+        # een derde partij te doen. Er stonden drie regels naar de servers van
+        # Google in index.html, voor twee lettertypen; die staan nu in
+        # public/fonts/. Deze stap zorgt dat ze niet terugkomen.
+        #
+        # Fase 11 voegde het manifest, de iconen en de service worker toe. Al die
+        # paden zijn wortelrelatief, dus deze stap blijft groen — en dat is
+        # gecontroleerd en niet aangenomen.
+        run: |
+          hits="$(grep -rEo 'https?://[a-zA-Z0-9.-]+' apps/web/dist/index.html || true)"
+          if [ -n "$hits" ]; then
+            echo "::error::De gebouwde index.html verwijst naar een externe host:"
+            echo "$hits"
+            exit 1
+          fi
+          echo "OK geen externe hosts in de gebouwde index.html"
+
+      - name: Het dashboard is installeerbaar
+        # Vier eisen uit DEC-023: het manifest is geldige JSON, zijn kleuren
+        # volgen --surface-0, elk icoon dat het noemt bestaat, en de service
+        # worker noemt het serverpad nergens. Die laatste is de mechanische
+        # garantie dat er nooit een financieel antwoord uit een cache komt.
+        run: node scripts/check-installable.mjs
 
       - name: Build-uitvoer bewaren
         uses: actions/upload-artifact@v4
@@ -302,6 +348,56 @@ jobs:
             && echo "✓ de SPA-fallback werkt"
           docker rm -f dashboard-ci
 
+      - name: De installatiebestanden worden goed geserveerd
+        # Deze stap bestaat omdat een configuratiebestand geen bewijs is.
+        #
+        # Drie dingen die alleen in een draaiende nginx te zien zijn:
+        #
+        #  1. `/sw.js` gaat uit met `Cache-Control: no-cache`. Zonder die header
+        #     beslist de heuristiek van de browser hoe lang hij de worker
+        #     bewaart, en een gecachete worker is een worker die je niet meer
+        #     kunt vervangen. Dit is de duurste fout die deze opstelling kan
+        #     maken.
+        #  2. `/manifest.webmanifest` gaat uit als `application/manifest+json`.
+        #     nginx' mime-map kent `.webmanifest` niet; zonder de `default_type`
+        #     wordt het `application/octet-stream` en weigeren sommige browsers
+        #     te installeren.
+        #  3. `try_files` probeert `$uri` eerst, dus beide bestanden worden écht
+        #     geserveerd en niet opgeslokt door de SPA-fallback. Dat blijkt uit
+        #     het antwoord: een opgeslokte /sw.js zou HTML teruggeven.
+        run: |
+          docker run -d --name dashboard-headers -p 8081:8080 stroomlijn/dashboard:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8081/ >/dev/null 2>&1 && break
+            sleep 1
+          done
+
+          fout=0
+
+          sw_headers="$(curl -fsS -D - -o /tmp/sw.js http://127.0.0.1:8081/sw.js)"
+          echo "$sw_headers" | grep -qi '^cache-control: *no-cache' \
+            && echo "✓ /sw.js: Cache-Control no-cache" \
+            || { echo "::error::/sw.js komt zonder no-cache binnen:"; echo "$sw_headers"; fout=1; }
+          head -c 40 /tmp/sw.js | grep -q '<' \
+            && { echo "::error::/sw.js gaf HTML terug — de SPA-fallback slokt hem op"; fout=1; } \
+            || echo "✓ /sw.js is het echte bestand, geen index.html"
+
+          mf_headers="$(curl -fsS -D - -o /tmp/manifest.json http://127.0.0.1:8081/manifest.webmanifest)"
+          echo "$mf_headers" | grep -qi '^content-type: *application/manifest+json' \
+            && echo "✓ /manifest.webmanifest: application/manifest+json" \
+            || { echo "::error::Het manifest heeft het verkeerde content-type:"; echo "$mf_headers"; fout=1; }
+          node -e 'JSON.parse(require("fs").readFileSync("/tmp/manifest.json","utf8"))' \
+            && echo "✓ het geserveerde manifest is geldige JSON"
+
+          for icoon in favicon.svg favicon.ico icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8081/$icoon")"
+            [ "$status" = "200" ] && echo "✓ /$icoon  200" \
+              || { echo "::error::/$icoon gaf $status"; fout=1; }
+          done
+
+          docker rm -f dashboard-headers
+          exit $fout
+
   website:
     name: Marketingsite bouwen en meten
     runs-on: ubuntu-latest
@@ -352,7 +448,7 @@ jobs:
 
           fout=0
           for route in "" hoe-het-werkt uitzonderingen integraties prijzen \
-                       beveiliging over-ons contact privacy voorwaarden subverwerkers; do
+                       beveiliging over-ons contact app privacy voorwaarden subverwerkers; do
             titel="$(curl -fsS "http://127.0.0.1:3000/$route" | grep -o '<title>[^<]*</title>')"
             if [ -z "$titel" ]; then
               echo "::error::/$route heeft geen <title> in de geprerenderde HTML"
@@ -387,4 +483,113 @@ jobs:
         with:
           name: website-dist
           path: stroomlijn-website/dist
+          retention-days: 7
+
+  schone-kloon:
+    name: Schone kloon start zonder container
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+
+    # Deze taak bestaat omdat "het start bij mij" geen bewijs is.
+    #
+    # Wat hij bewijst: een machine zonder voorkennis — geen .env, geen database,
+    # geen containervolume, geen eerder gedraaide migratie — komt met twee
+    # commando's tot een platform waarvan de diepe gezondheidscontrole groen is.
+    #
+    # `--no-container` is het hart van de test en geen bijzaak. Een GitHub-runner
+    # heeft docker altijd, dus zonder die vlag zou deze taak precies de weg
+    # toetsen die toch al werkte, en niet de weg die op de ontwikkelmachine van
+    # deze repository de enige begaanbare is. De meegeleverde PostgreSQL komt uit
+    # `embedded-postgres`, dezelfde binaries die de testopstelling gebruikt.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bron
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: bron/.nvmrc
+
+      - name: Klonen naar een lege map
+        # Bewust een tweede map en geen `npm ci` in de checkout: wat getoetst
+        # wordt is de ervaring van iemand die de repository voor het eerst
+        # ophaalt, inclusief alles wat .gitignore níét meelevert.
+        run: |
+          git clone --quiet bron kloon
+          cd kloon
+          test ! -f stroomlijn-platform/apps/server/.env || {
+            echo "::error::Er staat een .env in versiebeheer — dan bewijst deze test niets."
+            exit 1
+          }
+
+      - name: Installeren
+        working-directory: kloon/stroomlijn-platform
+        run: npm ci
+
+      - name: Starten zonder containerruntime
+        working-directory: kloon/stroomlijn-platform
+        run: |
+          npm run dev:start -- --no-open --no-container > start.log 2>&1 &
+          echo $! > start.pid
+
+          for i in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4000/api/health/deep >/dev/null 2>&1; then
+              echo "✓ diepe gezondheidscontrole groen na ${i}0 seconden"
+              exit 0
+            fi
+            if grep -q '✕' start.log; then
+              echo "::error::Het opstartscript meldde een fout:"
+              cat start.log
+              exit 1
+            fi
+            sleep 10
+          done
+
+          echo "::error::Geen groene gezondheidscontrole binnen vijftien minuten:"
+          cat start.log
+          exit 1
+
+      - name: Alle onderdelen groen, dashboard bereikbaar
+        working-directory: kloon/stroomlijn-platform
+        run: |
+          gezondheid="$(curl -fsS http://127.0.0.1:4000/api/health/deep)"
+          echo "$gezondheid"
+          node -e '
+            let ruw = "";
+            process.stdin.on("data", (d) => (ruw += d)).on("end", () => {
+              const rapport = JSON.parse(ruw);
+              const stuk = rapport.components.filter((c) => c.required && !c.ok);
+              if (stuk.length > 0) {
+                console.error("::error::Niet in orde: " + stuk.map((c) => c.id + " (" + c.detail + ")").join(", "));
+                process.exit(1);
+              }
+              console.log("OK " + rapport.components.length + " onderdelen in orde");
+            });
+          ' <<< "$gezondheid"
+
+          titel="$(curl -fsS http://localhost:3001/ | grep -o '<title>[^<]*</title>')"
+          test -n "$titel" || { echo "::error::Het dashboard serveert geen pagina"; exit 1; }
+          echo "OK dashboard serveert $titel"
+
+      - name: Stoppen laat niets luisteren
+        working-directory: kloon/stroomlijn-platform
+        run: |
+          npm run dev:stop
+          for poort in 3001 4000 5433; do
+            if curl -s --max-time 2 "http://127.0.0.1:$poort" >/dev/null 2>&1; then
+              echo "::error::Er luistert nog iets op poort $poort na dev:stop"
+              exit 1
+            fi
+          done
+          echo "OK niets luistert meer"
+
+      - name: Opstartlog bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schone-kloon-startlog
+          path: kloon/stroomlijn-platform/start.log
           retention-days: 7
