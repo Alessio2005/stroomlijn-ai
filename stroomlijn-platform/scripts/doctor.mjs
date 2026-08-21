@@ -228,6 +228,17 @@ async function checkDatabase() {
     } else {
       info('Er draait nog geen ontwikkeldatabase; `npm run dev:start` maakt er een aan.');
     }
+    /**
+     * Het gevolg erbij, want wie het niet weet leidt het niet af.
+     *
+     * Tot 2026-08-21 stopte deze melding hier, en dat leek genoeg: de lezer
+     * weet nu dat de database stilstaat. Maar de vraag die hij daarna stelt is
+     * "kan ik dan wel testen?", en het antwoord daarop is sindsdien ja --
+     * `npm test` start zijn eigen exemplaar zodra de geconfigureerde database
+     * niet antwoordt. Voor die reparatie was het antwoord stilzwijgend nee, en
+     * merkte niemand het, want de suite meldde groen.
+     */
+    info('`npm test` heeft hem niet nodig: die start zelf een exemplaar (eerste keer ~40 s langer).');
     return;
   }
 

@@ -343,19 +343,38 @@ function frontMatter(inhoud) {
  * Leest de laatste uitvoer van vitest wanneer die er is. Ontbreekt hij, dan
  * wordt de controle overgeslagen met een melding -- niet stilzwijgend
  * geslaagd, want dan is dit de vijfde keer dat het getal verkeerd staat.
+ *
+ * **Drie uitkomsten, en het onderscheid is het hele punt.** Tot 2026-08-21
+ * waren het er twee: bruikbaar, of niet gemeten. Een volledige run die rood was
+ * of die een kwart stil oversloeg viel onder "bruikbaar", want `full` zei
+ * alleen dat beide projecten meegedaan hadden. Deze controle bevestigde
+ * daardoor elk document dat 1063 tests claimde, op een run waarin er 26 rood
+ * stonden en 248 nooit gedraaid hebben.
+ *
+ *   { staat: 'gemeten' }      volledige, groene run -- getallen zijn bruikbaar
+ *   { staat: 'ongemeten' }    geen bestand, of een gefilterde run -- waarschuwen
+ *   { staat: 'onbetrouwbaar' } volledige run die niet groen was -- **falen**
+ *
+ * Die laatste is geen waarschuwing. Documentatie valideren tegen een gevallen
+ * run is precies de fout die dit script bestaat om te voorkomen.
  */
 function gemetenTestaantal() {
   const rapport = join(ROOT, '.vitest-count.json');
-  if (!existsSync(rapport)) return null;
+  if (!existsSync(rapport)) return { staat: 'ongemeten' };
   try {
-    const { tests, files, full } = JSON.parse(readFileSync(rapport, 'utf8'));
-    // Alleen een volledige run telt. Een gefilterde run schrijft een deelaantal
-    // weg, en daarop afgaan zou elk document als onwaar bestempelen omdat
-    // iemand toevallig één testbestand draaide.
-    if (full !== true) return null;
-    return typeof tests === 'number' ? { tests, files } : null;
+    const meting = JSON.parse(readFileSync(rapport, 'utf8'));
+    const { tests, files, full, green, failed, skipped } = meting;
+    // Een gefilterde run schrijft een deelaantal weg, en daarop afgaan zou elk
+    // document als onwaar bestempelen omdat iemand toevallig één testbestand
+    // draaide. Dat is een waarschuwing, geen fout.
+    if (full !== true) return { staat: 'ongemeten' };
+    // Oudere bestanden kennen `green` nog niet. Die worden behandeld als
+    // ongemeten in plaats van als groen: afwezig bewijs is geen bewijs.
+    if (typeof green !== 'boolean') return { staat: 'ongemeten' };
+    if (!green) return { staat: 'onbetrouwbaar', failed: failed ?? '?', skipped: skipped ?? '?' };
+    return typeof tests === 'number' ? { staat: 'gemeten', tests, files } : { staat: 'ongemeten' };
   } catch {
-    return null;
+    return { staat: 'ongemeten' };
   }
 }
 
@@ -366,7 +385,14 @@ function main() {
   const waarschuwingen = [];
   const verouderdeDatums = [];
 
-  const gemeten = gemetenTestaantal();
+  const meting = gemetenTestaantal();
+  /**
+   * `null` betekent hier "geen bruikbaar getal", en dat is bewust dezelfde
+   * waarde voor "niet gemeten" als voor "gevallen run": in beide gevallen mag
+   * geen enkel document ertegen gevalideerd worden. Het verschil zit in wat er
+   * daarna gebeurt -- het eerste waarschuwt, het tweede faalt.
+   */
+  const gemeten = meting.staat === 'gemeten' ? { tests: meting.tests, files: meting.files } : null;
   const git = gitStand();
   const herstelDatums = process.argv.includes('--fix-dates');
 
@@ -686,7 +712,29 @@ function main() {
 
   process.stdout.write(`\nDocumentatiecontrole - ${documenten.length} documenten\n\n`);
 
-  if (gemeten === null) {
+  if (meting.staat === 'onbetrouwbaar') {
+    /**
+     * Geen waarschuwing maar een fout, en het verschil is de reden dat deze
+     * tak bestaat.
+     *
+     * De laatste volledige run was niet groen. Elk getal dat eruit komt is het
+     * aantal verzamelde tests, niet het aantal geslaagde -- en documentatie die
+     * "1063 tests, alles groen" zegt tegen zo'n meting bevestigen is exact de
+     * onwaarheid die dit script moet vinden. Wie hier komt heeft geen
+     * documentatieprobleem maar een testprobleem, en die volgorde hoort de
+     * melding ook te hebben.
+     */
+    fouten.push(
+      `de laatste volledige testrun was niet groen: ${meting.failed} gefaald, ${meting.skipped} overgeslagen. ` +
+        'Testaantallen zijn daarom niet gecontroleerd -- valideren tegen een gevallen run bevestigt ' +
+        'precies de onwaarheid die deze controle moet vinden. Repareer de suite en draai `npm test` opnieuw.',
+    );
+  }
+
+  // Bij 'onbetrouwbaar' staat de harde fout er al; de zachte waarschuwing
+  // eronder zou hetzelfde nog eens zeggen met een mildere toon, en dat is
+  // precies de verkeerde indruk.
+  if (gemeten === null && meting.staat !== 'onbetrouwbaar') {
     process.stdout.write(
       // Bewust twee oorzaken genoemd. De vorige tekst zei alleen "ontbreekt",
       // en de gewone aanleiding is de andere: `npm run test:corpus` draait

@@ -144,7 +144,22 @@ async function bootstrap(options: { withHints?: boolean } = {}): Promise<void> {
 
     const existingDb = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [databaseName]);
     if (existingDb.rowCount === 0) {
-      await admin.query(`CREATE DATABASE ${databaseName} OWNER ${ownerRole} ENCODING 'UTF8'`);
+      /**
+       * `TEMPLATE template0` is hier niet optioneel.
+       *
+       * PostgreSQL kopieert standaard `template1`, en dan mag je alleen de
+       * codering vragen die `template1` al heeft. Is het cluster met een
+       * andere systeemlocale geïnitialiseerd -- WIN1252 op een Nederlandse
+       * Windows, LATIN1 op een oudere server -- dan weigert deze regel met
+       * *"new encoding (UTF8) is incompatible with the encoding of the template
+       * database"* en komt er geen database. `template0` is de lege sjabloon
+       * die daar geen mening over heeft, en die deze opdracht dus draagbaar
+       * maakt.
+       *
+       * Gevonden op 2026-08-21, en pas toen: dit pad werd op Windows nooit
+       * gelopen omdat de testopstelling nooit tot hier kwam.
+       */
+      await admin.query(`CREATE DATABASE ${databaseName} OWNER ${ownerRole} TEMPLATE template0 ENCODING 'UTF8'`);
       out(`✓ database ${databaseName} aangemaakt (eigenaar ${ownerRole})`);
     } else {
       out(`• database ${databaseName} bestaat al`);

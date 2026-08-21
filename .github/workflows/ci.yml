@@ -593,3 +593,103 @@ jobs:
           name: schone-kloon-startlog
           path: kloon/stroomlijn-platform/start.log
           retention-days: 7
+
+  harnas-faalt-hard:
+    name: Het harnas valt hard om
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: stroomlijn-platform
+
+    # Deze taak toetst het omgekeerde van wat een testsuite normaal toetst.
+    #
+    # Op 2026-08-21 bleek `npm test` groen te kunnen melden terwijl er 26 tests
+    # rood stonden en 248 stilzwijgend werden overgeslagen. Twee oorzaken, en ze
+    # dekten elkaar af:
+    #
+    #   1. apps/server/test/global-postgres.ts keek of STROOMLIJN_DATABASE_URL
+    #      gezét was, nooit of er iets antwoordde. Wees hij naar een gestopte
+    #      database, dan sprong de meegeleverde PostgreSQL niet in en sloeg elke
+    #      integratietest zichzelf over.
+    #   2. scripts/vitest-count-reporter.mjs telde verzamelde taken en zette
+    #      `full: true` zodra beide projecten meededen. Daarmee schreef hij na
+    #      een gevallen run precies dezelfde getallen weg als na een groene, en
+    #      bevestigde `docs-check` vervolgens elk document dat "1063 tests, alles
+    #      groen" beweerde.
+    #
+    # Beide zijn gerepareerd. Zonder deze taak rot dat terug bij de
+    # eerstvolgende refactor van dat opstartbestand, en dan is het opnieuw
+    # onzichtbaar -- want het faalmodus is "alles ziet er groen uit".
+    #
+    # Wat hier gebeurt: de database wordt onbereikbaar gemaakt, de terugval
+    # wordt uitgezet met STROOMLIJN_TEST_NO_EMBEDDED, en dan MOET de suite
+    # omvallen. Doet hij dat niet, dan faalt deze taak.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: stroomlijn-platform/package-lock.json
+
+      - run: npm ci
+
+      - name: Zonder database hoort de suite rood te zijn
+        env:
+          # Poort 1 is gereserveerd en luistert nergens; dit is een adres dat
+          # gegarandeerd weigert in plaats van te wachten op een timeout.
+          STROOMLIJN_DATABASE_URL: postgresql://niemand:niets@127.0.0.1:1/bestaat-niet
+          STROOMLIJN_APP_DATABASE_URL: postgresql://niemand:niets@127.0.0.1:1/bestaat-niet
+          STROOMLIJN_TEST_NO_EMBEDDED: '1'
+          STROOMLIJN_MASTER_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+          STROOMLIJN_JWT_SECRET: ci-jwt-secret-minstens-tweeendertig-tekens
+          STROOMLIJN_INTERNAL_TOKEN: ci-intern-token-minstens-tweeendertig-tekens
+        run: |
+          set +e
+          # Bewust via `npm test` en niet via `npx vitest`: de poort die hier
+          # getoetst wordt zit in scripts/run-tests.mjs. Vitest zelf eindigt in
+          # dit scenario met exitcode 0 -- gemeten op 2026-08-21, met een
+          # gevallen testbestand en tien overgeslagen tests. Rechtstreeks vitest
+          # aanroepen zou precies de laag overslaan die dit moet bewijzen.
+          #
+          # En bewust een deelverzameling: één bestand dat de database nodig
+          # heeft bewijst de omkering net zo goed als de hele suite, en kost een
+          # minuut in plaats van tien.
+          npm test -- --project server apps/server/test/rls.test.ts > omkering.log 2>&1
+          code=$?
+          set -e
+          tail -30 omkering.log
+
+          if [ "$code" -eq 0 ]; then
+            echo "::error::De suite was GROEN zonder database. Dat is de fout van 2026-08-21 terug: \
+          integratietests slaan zichzelf stil over. Zie apps/server/test/global-postgres.ts."
+            exit 1
+          fi
+          echo "OK de suite viel om zonder database (exitcode $code), zoals het hoort"
+
+      - name: En de meting geeft dat ook toe
+        # De tweede helft van dezelfde fout. Ook als de suite netjes rood is,
+        # mag `.vitest-count.json` daarna niet `green: true` zeggen -- want dan
+        # valideert docs-check de documentatie alsnog tegen een gevallen run.
+        run: |
+          test -f .vitest-count.json || { echo "::error::geen meting weggeschreven"; exit 1; }
+          cat .vitest-count.json
+          node -e '
+            const m = require("./.vitest-count.json");
+            if (m.green !== false) {
+              console.error("::error::.vitest-count.json zegt green=" + m.green + " na een gevallen run.");
+              process.exit(1);
+            }
+            console.log("OK de meting zegt green: false");
+          '
+
+      - name: Omkeringslog bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harnas-omkering
+          path: stroomlijn-platform/omkering.log
+          retention-days: 7
+          if-no-files-found: warn

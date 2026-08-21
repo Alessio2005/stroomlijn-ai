@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import EmbeddedPostgres from 'embedded-postgres';
+import pg from 'pg';
 import { loadEnvFile } from '../src/env.js';
 
 /**
@@ -50,11 +51,71 @@ function url(user: string, password: string, port: number, database: string): st
   return `postgresql://${user}:${encodeURIComponent(password)}@127.0.0.1:${port}/${database}`;
 }
 
+/**
+ * Antwoordt er werkelijk een database op deze URL?
+ *
+ * Bewust een échte verbinding en geen TCP-probe: op de poort van een
+ * ontwikkeldatabase kan van alles luisteren, en "er staat iets open" is geen
+ * bewijs dat de tests er terecht kunnen. Dit doet precies wat de eerste test
+ * ook zou doen, alleen twee seconden eerder en met een leesbare uitkomst.
+ */
+async function databaseAntwoordt(connectionString: string): Promise<boolean> {
+  const client = new pg.Client({ connectionString, connectionTimeoutMillis: 3_000 });
+  try {
+    await client.connect();
+    await client.query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
 export async function setup(): Promise<void> {
   loadEnvFile();
 
-  if ((process.env['STROOMLIJN_DATABASE_URL'] ?? '') !== '' && (process.env['STROOMLIJN_APP_DATABASE_URL'] ?? '') !== '') {
-    process.stdout.write('• database uit de omgeving — embedded PostgreSQL niet gestart\n');
+  const uitOmgeving = process.env['STROOMLIJN_DATABASE_URL'] ?? '';
+  const appUitOmgeving = process.env['STROOMLIJN_APP_DATABASE_URL'] ?? '';
+
+  if (uitOmgeving !== '' && appUitOmgeving !== '') {
+    /**
+     * Gezet is niet hetzelfde als bereikbaar.
+     *
+     * Tot 2026-08-21 keek deze controle alleen of de variabelen ergens een
+     * waarde hadden. Op de machine van de oprichter wijst `.env` naar poort
+     * 5433 en stond het meegeleverde cluster stil; het gevolg was 19 rode
+     * bestanden, 248 stil overgeslagen tests -- en een `.vitest-count.json` die
+     * er `full: true` van maakte. De terugval die twintig regels hieronder
+     * staat en die dit bestand in zijn eigen commentaar belooft, sprong niet
+     * in, omdat een niet-lege string als bewijs gold.
+     *
+     * Nu telt alleen een database die antwoordt. Een onbereikbare URL wordt
+     * behandeld als afwezig, en de terugval doet waar hij voor bedoeld is.
+     */
+    if (await databaseAntwoordt(uitOmgeving)) {
+      process.stdout.write('• database uit de omgeving — embedded PostgreSQL niet gestart\n');
+      return;
+    }
+    process.stdout.write(
+      `• STROOMLIJN_DATABASE_URL is gezet maar antwoordt niet — terugval op de meegeleverde PostgreSQL\n`,
+    );
+  }
+
+  /**
+   * De ontsnappingsklep, en hij bestaat voor precies één ding.
+   *
+   * De CI-taak `harnas-faalt-hard` toetst het omgekeerde van wat een suite
+   * normaal toetst: dat hij rood wordt als de database er niet is. Zonder deze
+   * vlag zou de terugval hierboven altijd inspringen en zou die taak niets
+   * kunnen bewijzen -- en dan zou de reparatie van 2026-08-21 stilletjes kunnen
+   * terugrotten bij de eerstvolgende refactor van dit bestand.
+   *
+   * Nergens anders gebruiken. Wie hem in een gewone run zet, krijgt precies de
+   * stil-overgeslagen suite terug die hier bestreden wordt.
+   */
+  if ((process.env['STROOMLIJN_TEST_NO_EMBEDDED'] ?? '') !== '') {
+    process.stdout.write('• STROOMLIJN_TEST_NO_EMBEDDED staat aan — geen terugval, de suite hoort nu om te vallen\n');
     return;
   }
 
@@ -76,6 +137,23 @@ export async function setup(): Promise<void> {
     // dat precies de situatie, en dan maakt de bibliotheek een aparte
     // systeemgebruiker aan om de binaries onder te draaien.
     createPostgresUser: typeof process.getuid === 'function' && process.getuid() === 0,
+    /**
+     * Dezelfde vlaggen als `scripts/lib/postgres.mjs`, en dat is geen
+     * netheid maar een reparatie.
+     *
+     * Zonder `--encoding` neemt initdb de systeemlocale over. Op een
+     * Nederlandse Windows is dat WIN1252, en dan valt `db:prepare` om op
+     * *"new encoding (UTF8) is incompatible with the encoding of the template
+     * database (WIN1252)"*. Dat gebeurde tot 2026-08-21 nooit, om de
+     * verkeerde reden: het terugvalpad sprong hier nooit in (zie de probe
+     * bovenaan), dus deze weg was op Windows nog nooit gelopen. De
+     * opstartscripts wisten het antwoord al; deze opstelling niet.
+     *
+     * `C` en niet de systeemlocale, om dezelfde reden als daar: sorteervolgorde
+     * die per machine verschilt maakt een `ORDER BY` per machine anders, en
+     * dan is een groene suite lokaal geen uitspraak over CI.
+     */
+    initdbFlags: ['--encoding=UTF8', '--locale=C'],
     onLog: () => {},
     onError: () => {},
   });
