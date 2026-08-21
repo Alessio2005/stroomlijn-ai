@@ -2,7 +2,7 @@
 title: Runbook — connector failures and stuck financial work
 status: active
 owner: engineering
-last_updated: 2026-08-20
+last_updated: 2026-08-21
 ---
 
 # Runbook: when the money chain gets stuck

@@ -2,7 +2,7 @@
 title: Phase 9 — final report
 status: active
 owner: engineering
-last_updated: 2026-08-19
+last_updated: 2026-08-21
 ---
 
 # Phase 9 — what was done, what it proves, and what is still ugly

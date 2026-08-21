@@ -2,7 +2,7 @@
 title: Glossary
 status: active
 owner: documentation
-last_updated: 2026-08-15
+last_updated: 2026-08-21
 ---
 
 # Glossary

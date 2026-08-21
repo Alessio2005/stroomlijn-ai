@@ -137,11 +137,11 @@ close four specific gaps and add two artefacts.
 
 ### Finding G-0 — **Phase 11 was not in version control** · RESOLVED 2026-08-21
 
-> **Status: resolved in `baf32e8`…`b91b099`, seven commits.** The description
+> **Status: resolved in `baf32e8`…`35cc51e`, eight commits.** The description
 > below is kept because it is the reason several later steps exist, and because
-> a finding that is deleted once fixed teaches nobody anything. What is *not*
-> resolved by those commits is the second half of §12.0: **CI still has to run
-> green on a pushed tree.**
+> a finding that is deleted once fixed teaches nobody anything.
+>
+> **And it turned out to be the smaller half of the problem — see G-0b.**
 
 `git status` on 2026-08-21, on `main`, with the last commit dated **2026-08-19**:
 
@@ -194,7 +194,51 @@ does Phase 12.1 start.
 
 Check `.gitignore` while doing this. Files this important do not go untracked for
 two days by accident; if a pattern is swallowing them, that pattern is a finding
-of its own.
+of its own. *(Checked 2026-08-21: `.gitignore` is innocent. It correctly excludes
+`.dev-database/`, `.vitest-count.json` and both `dist/` directories, and nothing
+else. The files were simply never staged.)*
+
+### Finding G-0b — **there is no git remote. CI has never run. Not once.**
+
+Discovered while trying to push the commits above:
+
+```
+$ git remote -v
+            ← empty
+$ git branch -a
+* main      ← no remote-tracking branch
+$ gh auth status
+gh: command not found
+```
+
+`.github/workflows/ci.yml` is 600 lines of carefully reasoned guards — the secret
+sweep, the licence audit, the engine grep, the RLS-verifying database setup, the
+Docker image smoke tests, the header assertions on `/sw.js` and
+`/manifest.webmanifest`, and `schone-kloon`, which exists specifically to prove
+that "it works on my machine" is not the standard. **None of it has ever
+executed.** There is no repository for it to execute on.
+
+This reframes G-0 rather than adding to it. Committing Phase 11 was necessary and
+is done, but "get CI green" cannot be done by an agent: it needs a GitHub
+repository, which needs an account, which is a founder action under §0.
+
+**Two things follow, and both are in Phase 12:**
+
+1. **The local substitute, done now.** Run `ci.yml`'s steps by hand against a
+   *fresh clone* — not the working directory — and record the output. That is
+   the closest achievable approximation of `schone-kloon`, and it catches the
+   whole class of "works here, missing from the repository" defects that G-0 was
+   made of. §12.0b does this.
+2. **The founder action, written up not performed.** Creating the remote and
+   pushing goes on
+   [founder_checklist.md](../08_operations/founder_checklist.md) as an item that
+   costs €0 and about ten minutes, and blocks every claim this project makes
+   about being verified. It belongs near the top: it is the cheapest item on that
+   list and it unblocks the most.
+
+**Until a remote exists, no report in this repository may say "CI is green".**
+The honest phrasing is *"every CI step was run locally against a fresh clone
+on <date>; CI itself has never run."* Use it.
 
 ### Finding G-1 — the suite can be green-looking-red, and the guard against that is the thing that is broken
 
@@ -212,7 +256,9 @@ Test Files  19 failed | 38 passed (57)
 { "tests": 1063, "files": 57, "full": true, "measuredAt": "…" }
 ```
 
-Three separate defects, and the third is the dangerous one:
+**Four separate defects, layered so that each one hides the next.** They are
+listed in the order you meet them; the last is the one that made all the others
+invisible.
 
 1. **`apps/server/test/global-postgres.ts` trusts `.env` instead of the
    database.** It skips starting the bundled PostgreSQL whenever
@@ -230,8 +276,31 @@ Three separate defects, and the third is the dangerous one:
    after a run with 26 failures and 248 skips it recorded the same numbers a
    fully green run records. `docs:check` then validates every document's test
    claim against that file — and passes. **The mechanism built to stop the test
-   count from lying will certify a lie.** This is the single highest-value fix in
-   this entire document, and it is roughly forty lines of code.
+   count from lying will certify a lie.**
+4. **`vitest run` exits 0 when a test file fails.** This is the one that made the
+   other three survivable, and it was found only by checking the exit code
+   directly instead of reading the summary:
+
+   ```
+   $ npx vitest run --project server apps/server/test/rls.test.ts
+   Test Files  1 failed (1)
+         Tests  10 skipped (10)
+   $ echo $?
+   0
+   ```
+
+   A file that throws while setting up is counted as failed in the summary and
+   ignored in the exit code. So `npm test` — the CI step, and anything else that
+   trusts a process exit code — reports success. The full-suite version of that
+   run was 19 failed files, 26 failed tests, 248 skipped, **exit 0**.
+
+   It cannot be fixed inside a reporter, because vitest decides its exit code
+   after the reporters have run. It has to come from somewhere else: the
+   measurement. `scripts/run-tests.mjs` does that, and §12.2 covers it.
+
+Defect 4 is why 1–3 were never noticed, and why the fix is four changes rather
+than one. Measured on Windows with vitest 3.x; the CI job in §12.3 asserts the
+behaviour on Linux too rather than assuming it differs.
 
 ### Finding G-2 — the Shopify connector pins a retired API version
 
@@ -389,79 +458,160 @@ Small phase, and everything else rests on it.
 **Committing: done 2026-08-21**, `baf32e8`…`b91b099`, seven commits grouped by
 subsystem — root orchestrator · Shopify connector · server and migration 012 ·
 dashboard · guards and CI · website · documentation. Verified before staging:
-no `.env`, no `node_modules`, no `dist/`, no filled key, and the n8n guard's
-grep is empty.
+no `.env`, no `node_modules`, no `dist/`, no filled key, and the removed-engine
+guard's grep is empty.
 
-**Still open: push, and get CI green.** Every gate in this document says
-"green"; until CI has run on a pushed tree, "green" means "green on one laptop".
-Expect red on the first push and treat that as the point of the exercise — these
-guards have never run anywhere else. Fix forward.
+### 12.0b The local CI substitute — finding G-0b
 
-### 12.1 `global-postgres.ts` probes instead of trusting
+There is no remote, so CI cannot run. Do the next best thing and **do it against
+a fresh clone**, never the working directory — the working directory is exactly
+where G-0 hid:
 
-Replace the "are the environment variables set?" check with "does a connection
-succeed?". On failure, fall through to the bundled `embedded-postgres` path the
-file already implements, and **print which path was taken** — a one-line
-`stdout` write, so the choice is visible in every CI log and every local run.
+```bash
+git clone --quiet . /tmp/kloon && cd /tmp/kloon/stroomlijn-platform
+npm ci
+node scripts/doctor.mjs --versions
+npm run licence:audit
+npm run typecheck
+npm run style:check
+npm run design:drift
+npm test
+node scripts/docs-check.mjs
+node scripts/docs-inventory.mjs   # and: no diff
+npm run test:corpus
+npm run build:web
+node scripts/check-installable.mjs
+```
 
-Do not remove the environment-variable path: CI depends on it, and the two paths
-covering each other is the design (`ci.yml` says so). What changes is only that
-an unreachable URL is treated as absent rather than as authoritative.
+Plus the two guard greps from `ci.yml`'s `guard` job — tracked `.env` files, and
+filled keys — and the "no external host in the built index.html" grep.
 
-**Acceptance:** with the bundled cluster stopped and `.env` in place, `npm test`
-starts an embedded PostgreSQL and finishes green. Prove it by stopping the
-cluster (`npm run dev:stop`) and running the suite.
+Record every exit code in the phase report. **Write "run locally against a fresh
+clone on <date>", never "CI is green".** And add the remote to
+`founder_checklist.md`.
 
-### 12.2 The count reporter records the outcome
+### 12.1 `global-postgres.ts` probes instead of trusting · DONE
 
-`.vitest-count.json` gains `passed`, `failed`, `skipped`, and `green`
-(= `failed === 0 && skipped === 0 && full === true`). `tests` keeps its current
-meaning — total collected — and the file gains a comment saying so, because that
-ambiguity is what let the bug hide.
+The "are the environment variables set?" check is now "does a connection
+succeed?" — a real `pg` connect plus `SELECT 1` with a 3-second timeout, not a
+TCP probe, because something listening on a development database port is not
+proof that the tests can work there. An unreachable URL is treated as absent and
+the bundled `embedded-postgres` path takes over, printing which path it took.
 
-`scripts/docs-check.mjs` then:
-- **refuses to validate** against a file where `green !== true`, and exits
-  non-zero with a message naming the failed/skipped counts;
-- keeps failing on documents that state a different number.
+The environment-variable path stays: CI depends on it, and the two paths covering
+each other is the design.
 
-**Acceptance:** deliberately break one test, run the suite, run `docs:check`, and
-watch it refuse — with the failure count in the message. Repair, re-run, green.
-Record both outputs in the phase report.
+**And the fallback turned out never to have worked on Windows.** The first run
+down the newly-opened path failed at `db:prepare` with *"new encoding (UTF8) is
+incompatible with the encoding of the template database (WIN1252)"*. Two causes,
+both fixed:
 
-### 12.3 CI proves the harness goes red
+- `global-postgres.ts` constructed `EmbeddedPostgres` without `initdbFlags`, so
+  initdb took the system locale. On a Dutch Windows that is WIN1252. It now
+  passes `--encoding=UTF8 --locale=C`, the same flags
+  `scripts/lib/postgres.mjs` has always passed — the startup scripts knew the
+  answer, the test setup did not.
+- `apps/server/src/db/cli.ts` issued `CREATE DATABASE … ENCODING 'UTF8'` without
+  `TEMPLATE template0`, which only works when `template1` already has that
+  encoding. It is portable now, and that is a production fix as much as a test
+  fix: any cluster initialised with a non-UTF8 locale would have hit it.
 
-A new job — `harnas-faalt-hard` — that runs the suite in an environment where the
-database is unreachable *and the fallback is disabled*, and **fails the build if
-the suite passes.** This is the test for the test infrastructure. Without it,
-12.1 and 12.2 regress the first time somebody refactors the setup file.
+**Evidence, 2026-08-21.** Cluster stopped, `.env` still pointing at the dead port
+5433:
 
-Keep it cheap: a subset of the integration tests is enough to prove the
-inversion. Say in the job's comment why it exists, and cite finding G-1 by name.
+```
+• STROOMLIJN_DATABASE_URL is gezet maar antwoordt niet — terugval op de meegeleverde PostgreSQL
+• embedded PostgreSQL 18.4 starten op poort 51911
+ Test Files  57 passed (57)
+       Tests  1063 passed (1063)
+```
 
-### 12.4 `doctor` reports reachability, not existence
+### 12.2 The measurement, and an exit code that comes from it · DONE
 
-`scripts/doctor.mjs` §6 currently says *"Het meegeleverde cluster bestaat maar
-draait niet"* — accurate and useful. Add the consequence, because a reader who
-does not know G-1 will not infer it: state that `npm test` will start its own
-instance, and how long the first one takes.
+`.vitest-count.json` now carries `passed`, `failed`, `skipped` and `green`
+(= `full && failed === 0 && skipped === 0`). `tests` keeps its old meaning —
+total collected — and says so in a comment, because that ambiguity is what let
+the bug hide. A test with no `result` counts as skipped, and a file that dies
+during collection counts as failed; both were invisible before.
 
-Also: §7 reported **7.6 GB free** on this machine and called it "krap". Phase 15
-adds a Rust toolchain and a Tauri build cache. Raise the warning threshold and
-state the requirement in numbers once §15 has measured it.
+`scripts/docs-check.mjs` distinguishes three states instead of two. A *filtered*
+run is still a soft warning — validating documents against `npm run test:corpus`
+would be wrong. A *full* run that was not green is now a **hard error**, because
+validating documentation against a fallen run confirms exactly the untruth the
+script exists to find. A measurement without a `green` field is treated as
+unmeasured: absent evidence is not evidence.
+
+**`scripts/run-tests.mjs` is the new `npm test`**, and it exists because of
+defect 4: vitest's own exit code cannot be trusted, and a reporter cannot fix
+that since vitest sets the code after reporters run. The wrapper runs vitest,
+reads the measurement, and fails on any failed test, any skipped test, or a
+missing measurement. Skipped counts as failure deliberately — the integration
+tests skip themselves when no database answers, and a green suite that skipped
+them proves nothing about row level security, which is the thing they exist for.
+
+**Evidence, 2026-08-21.** Database unreachable, fallback disabled:
+
+```
+Test Files  1 failed (1)
+      Tests  10 skipped (10)
+
+✕ npm test faalt
+  10 test(s) overgeslagen — stil overslaan telt hier als falen.
+  Gemeten: 0 geslaagd, 0 gefaald, 10 overgeslagen (10 in 1 bestanden).
+  Let op: vitest zelf eindigde met exitcode 0. Dat is precies waarom dit script bestaat.
+→ exit 1
+```
+
+And `docs:check` against a synthesised full-but-red measurement — the exact
+shape of the morning's run, 26 failed and 248 skipped:
+
+```
+1 probleem(en):
+x de laatste volledige testrun was niet groen: 26 gefaald, 248 overgeslagen. …
+→ exit 1
+```
+
+### 12.3 CI proves the harness goes red · DONE
+
+`ci.yml` gains `harnas-faalt-hard`. It points the database URLs at
+`127.0.0.1:1` — reserved, so it refuses instead of hanging — sets
+`STROOMLIJN_TEST_NO_EMBEDDED` to switch the fallback off, and **fails the build
+if the suite passes.** A second step asserts that `.vitest-count.json` says
+`green: false`, because a suite that goes red while the measurement still claims
+green is only half fixed.
+
+It calls `npm test`, not `npx vitest`: the gate being tested lives in the
+wrapper, and calling vitest directly would skip the layer under test.
+
+`STROOMLIJN_TEST_NO_EMBEDDED` exists only for this job, and its comment in
+`global-postgres.ts` says so. Anywhere else it reproduces the bug on purpose.
+
+### 12.4 `doctor` reports the consequence, not just the state · DONE
+
+`scripts/doctor.mjs` §6 said *"Het meegeleverde cluster bestaat maar draait
+niet"* and stopped. The reader's next question is whether they can still test,
+and the answer changed in 12.1. It now says so, with the cost: `npm test` starts
+its own instance, about 40 seconds longer the first time.
+
+**Deliberately not done:** the disk-space threshold. §7 reported 7.6 GB free and
+called it "krap". Phase 15 adds a Rust toolchain and a Tauri build cache, and
+the right threshold is whatever that measures. Raising it now would be inventing
+a number, which `AGENTS.md` forbids and which this document's own §NEVER repeats.
 
 ### Gate 12
 
-```bash
-git status --short                    # empty — nothing uncommitted
-npm run dev:stop && npm test          # green, via the embedded fallback
-npm run docs:check                    # green
-# then: break a test, confirm docs:check refuses, repair, confirm green
-```
+| Check | Result, 2026-08-21 |
+|---|---|
+| `git status --short` | empty |
+| `npm test` with the cluster stopped and a stale `.env` | 1063/1063, via the embedded fallback |
+| `npm test` inverted (no database, no fallback) | **exit 1**, and vitest alone would have said 0 |
+| `docs:check` against a full-but-red measurement | **exit 1** |
+| `docs:check` normally | green, 120 documents |
+| `typecheck` · `style:check` · `design:drift` · `licence:audit` · guard greps | all exit 0 **on a fresh clone** |
 
-**CI is green on a pushed commit** — the first time in this project's history
-that the full gate set has run anywhere but a laptop. `ci.yml` contains
-`harnas-faalt-hard` and it has been observed failing on a deliberately-passing
-run. **Do not proceed to Phase 13 until this gate is green.**
+**CI itself: still never run.** There is no remote (G-0b). The line above says
+"on a fresh clone" and it means it — that is the strongest statement available
+until founder checklist item 0 is done, and no report may upgrade it.
 
 ---
 

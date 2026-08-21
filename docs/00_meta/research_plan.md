@@ -2,7 +2,7 @@
 title: Research Plan and Findings
 status: active
 owner: research
-last_updated: 2026-08-18
+last_updated: 2026-08-21
 source_of_truth: true
 confidence: MEDIUM
 review_date: 2026-09-12

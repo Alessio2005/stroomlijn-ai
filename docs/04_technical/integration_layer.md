@@ -2,7 +2,7 @@
 title: Integration Layer — sync engine, job queue, execution engine
 status: active
 owner: engineering
-last_updated: 2026-08-15
+last_updated: 2026-08-21
 ---
 
 # Integration layer

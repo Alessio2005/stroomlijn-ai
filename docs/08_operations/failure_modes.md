@@ -2,7 +2,7 @@
 title: Failure Modes of the Reconciliation Chain
 status: active
 owner: engineering
-last_updated: 2026-08-20
+last_updated: 2026-08-21
 ---
 
 # Failure Modes of the Reconciliation Chain

@@ -2,7 +2,7 @@
 title: Design System — the dashboard's layout and visual language
 status: active
 owner: product
-last_updated: 2026-08-20
+last_updated: 2026-08-21
 ---
 
 # Design System

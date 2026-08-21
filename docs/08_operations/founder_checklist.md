@@ -2,7 +2,7 @@
 title: Founder Checklist — everything no agent can do
 status: active
 owner: founder
-last_updated: 2026-08-20
+last_updated: 2026-08-21
 source_of_truth: true
 ---
 
@@ -32,6 +32,7 @@ product.
 
 | # | Action | Cost | Blocks | Register |
 |---|---|---|---|---|
+| **0** | **Create the git remote and push** | €0, ~10 min | **every claim this project makes about being verified** | [G-0b](../00_meta/MASTER_PROMPT_PHASE_12_TO_END.md) |
 | **1** | **Run the ten G0 discovery interviews** | ~1 week, €0 | the entire roadmap | G0, ASM-001, [OQ-P0-002](../00_meta/open_questions.md) |
 | **2** | **Get one merchant's real export and run the offline match test** | 1–2 days, €0 | gate G2, the whole matching thesis | [OQ-P1-001](../00_meta/open_questions.md), [CON-01](../00_meta/contradictions.md#con-01) |
 | **3** | **Run the pricing test inside those same calls** | €0, same conversations | [DEC-013](../00_meta/decisions.md#dec-013) validation | [CON-04](../00_meta/contradictions.md), OQ-P0-003 |
@@ -78,6 +79,29 @@ the first pilot, and none of them makes the product more likely to be wanted.
 ---
 
 ## What each item actually means
+
+### 0. The git remote
+
+**Discovered 2026-08-21.** `git remote -v` is empty. There is no GitHub
+repository, no remote-tracking branch, and `gh` is not installed. Which means
+`.github/workflows/ci.yml` — the secret sweep, the licence audit, the engine
+grep, the RLS-verifying database setup, the Docker image smoke tests, the header
+assertions on `/sw.js` and `/manifest.webmanifest`, and `schone-kloon` itself —
+**has never executed once.**
+
+It is item 0 rather than item 11 because it is the cheapest thing on this list
+and it unblocks the most. Every "green" in every report in this repository
+currently means *green on the founder's laptop*. Until a remote exists, that is
+the only honest phrasing available, and the phase reports use it.
+
+It also protects the work: on 2026-08-21 the entire Phase 11 body — the Shopify
+connector, migration 012, four CI guards, the icon set, the design-system token
+layer, the root `npm run dev` — sat uncommitted for two days with no second
+copy anywhere. That is committed now, but a local-only repository is one disk
+failure from the same outcome.
+
+Nothing about this needs a company, a card or a domain. A private repository on
+any host will do.
 
 ### 1. Ten discovery interviews
 Ten Dutch Shopify merchants using Mollie and Exact Online. The success condition

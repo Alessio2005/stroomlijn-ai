@@ -2,7 +2,7 @@
 title: Product Roadmap
 status: active
 owner: product
-last_updated: 2026-08-15
+last_updated: 2026-08-21
 source_of_truth: true
 ---
 

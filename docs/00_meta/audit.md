@@ -2,7 +2,7 @@
 title: Audit — findings against documentation, code and external reality
 status: active
 owner: founder
-last_updated: 2026-08-20
+last_updated: 2026-08-21
 source_of_truth: true
 ---
 
@@ -430,6 +430,27 @@ illustrations. If they read as case studies, that is misleading.
 - **LOW-03** — Two Mollie relationships exist (Mollie as a customer connector; Mollie/Stripe as Stroomlijn's own biller). Easy to confuse in code and in conversation; named explicitly in [mollie.md](../05_integrations/mollie.md).
 - **LOW-04** — `workflow.update` audit metadata logs only `{ active }`; ROI parameters and names change silently, and those affect billing.
 - **LOW-05** — SBI code 62020 in D-01 is plausible for consultancy; a SaaS product may fit 62010/63111 better. Check with the KvK at incorporation.
+
+---
+
+## Phase 12 findings — measured 2026-08-21
+
+Six findings. Four are one defect in four layers: **the test harness could report
+success while a quarter of the suite never ran.** Two are not code at all, and
+they are the ones that made the other four possible.
+
+| # | Finding | Status |
+|---|---|---|
+| **G-0** | Phase 11 was never committed. 171 modified and 50 untracked files, last commit two days old. The untracked half included the Shopify connector, migration 012, four CI guards that `ci.yml` invokes by name, the icon set, the design-system token layer and the root `npm run dev`. One `git clean -fd` would have deleted it; there was no second copy. | **RESOLVED** 2026-08-21 — eight commits, `baf32e8`…`35cc51e` |
+| **G-0b** | **There is no git remote.** `git remote -v` is empty and `gh` is not installed, so `.github/workflows/ci.yml` — 600 lines of guards, including `schone-kloon`, which exists to prove that "it works on my machine" is not the standard — **has never executed once.** Every "green" in this repository means green on one laptop. | **OPEN — founder.** Item 0 on [founder_checklist.md](../08_operations/founder_checklist.md). €0, ~10 minutes. Mitigated but not closed: every CI step was run by hand against a fresh clone on 2026-08-21 |
+| **G-1a** | `global-postgres.ts` skipped the bundled PostgreSQL whenever the database URLs were *set*, never checking whether anything answered. With `.env` pointing at a stopped cluster: 19 fallen files, 26 red tests, 248 silently skipped. | **RESOLVED** 2026-08-21 — it opens a real connection now; an unreachable URL counts as absent |
+| **G-1b** | The fallback that G-1a opened **had never run on Windows**. `initdb` inherited the system locale (WIN1252), and `db:prepare` died on *"new encoding (UTF8) is incompatible with the encoding of the template database"*. | **RESOLVED** 2026-08-21 — `initdbFlags: ['--encoding=UTF8', '--locale=C']`, and `TEMPLATE template0` on the `CREATE DATABASE`. The second is a production fix: any cluster initialised with a non-UTF8 locale would have hit it |
+| **G-1c** | `vitest-count-reporter.mjs` counted collected tasks and set `full: true` on the sole condition that both projects ran. A fallen run therefore wrote the same numbers as a green one, and `docs:check` validated every document against it and passed. | **RESOLVED** 2026-08-21 — the measurement carries `passed`/`failed`/`skipped`/`green`; `docs:check` treats a full-but-red run as a hard error |
+| **G-1d** | **`vitest run` exits 0 when a test file fails during setup.** Measured directly: one failed file, ten skipped tests, exit code 0. This is why the three above were invisible — every automated consumer of that exit code saw success. | **RESOLVED** 2026-08-21 — `npm test` is `scripts/run-tests.mjs`, which derives the exit code from the measurement. Cannot be fixed in a reporter: vitest sets its code after reporters run. CI job `harnas-faalt-hard` asserts the inversion |
+
+**What none of this changes.** The suite was and is 1063/1063 green when a
+database is present. Nothing was found to be wrong with the *product*; what was
+wrong was the ability to know that.
 
 ---
 

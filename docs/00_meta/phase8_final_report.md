@@ -2,7 +2,7 @@
 title: Phase 8 Final Report — Production Readiness, part 1
 status: active
 owner: engineering
-last_updated: 2026-08-19
+last_updated: 2026-08-21
 ---
 
 # Phase 8 — what was done, what was not, and what it proves

@@ -2,10 +2,60 @@
 title: Documentation Changelog
 status: active
 owner: documentation
-last_updated: 2026-08-20
+last_updated: 2026-08-21
 ---
 
 # Changelog
+
+## 2026-08-21 — Phase 12: the harness could report green while failing
+
+**Four layered defects in the test infrastructure, and each one hid the next.**
+Found by running `npm test` without starting the development database first —
+which is what a colleague, a new machine or a cold CI runner would do.
+
+`apps/server/test/global-postgres.ts` skipped the bundled PostgreSQL whenever
+`STROOMLIJN_DATABASE_URL` was *set*, never checking whether anything answered.
+With `.env` pointing at a stopped cluster the result was 19 fallen test files,
+26 red tests and 248 silently skipped — the outcome that file's own comment
+calls *"de gevaarlijkste uitkomst die een testsuite heeft"*. It now opens a real
+connection and treats an unreachable URL as absent.
+
+Which opened a path that **had never run on Windows**: `initdb` inherited the
+system locale, so the cluster came up WIN1252 and `db:prepare` died on *"new
+encoding (UTF8) is incompatible with the encoding of the template database"*.
+Two fixes — `initdbFlags: ['--encoding=UTF8', '--locale=C']`, matching what
+`scripts/lib/postgres.mjs` had always passed, and `TEMPLATE template0` on the
+`CREATE DATABASE`, which is a production fix as much as a test fix.
+
+`scripts/vitest-count-reporter.mjs` counted collected tasks and set `full: true`
+on the sole condition that both projects ran, so a fallen run wrote the same
+numbers as a green one. `docs:check` then validated every document's test count
+against it and passed. **The mechanism built to stop the test count from lying
+certified a lie.** The measurement now carries `passed`, `failed`, `skipped` and
+`green`, and `docs:check` treats a full-but-red run as a hard error rather than
+a missing measurement.
+
+And underneath all of it: **`vitest run` exits 0 when a test file fails during
+setup.** Measured directly — one failed file, ten skipped tests, exit code 0.
+That is why nobody noticed the other three. It cannot be fixed in a reporter
+(vitest sets its code after reporters run), so `npm test` is now
+`scripts/run-tests.mjs`, which derives the exit code from the measurement and
+fails on any failure, any skip, or a missing measurement.
+
+`ci.yml` gains `harnas-faalt-hard`, which points the database at a refused port,
+disables the fallback, and **fails the build if the suite passes**.
+
+Two findings that are not code. **Phase 11 was never committed** — 171 modified
+and 50 untracked files, including the Shopify connector, migration 012, four CI
+guards the workflow invokes by name, the icon set and the root `npm run dev`.
+Committed in eight commits, `baf32e8`…`35cc51e`. And **there is no git remote**,
+so `.github/workflows/ci.yml` has never executed once; every CI step was
+therefore run by hand against a fresh clone, and the remote is now item 0 on
+[founder_checklist.md](../08_operations/founder_checklist.md).
+
+Nothing here changes the five sentences. No customer has logged in, no real
+transaction has been processed, nothing is deployed, there is no legal entity,
+and zero of the ten G0 interviews have happened.
 
 ## 2026-08-20 — Phase 11: finished, and honest about what that does not mean
 

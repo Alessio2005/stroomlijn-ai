@@ -2,7 +2,7 @@
 title: Pricing Research — raw competitor evidence
 status: active
 owner: research
-last_updated: 2026-08-18
+last_updated: 2026-08-21
 source_of_truth: true
 confidence: HIGH
 review_date: 2026-11-12
