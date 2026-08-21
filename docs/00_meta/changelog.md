@@ -7,6 +7,71 @@ last_updated: 2026-08-21
 
 # Changelog
 
+## 2026-08-21 — Phase 13: the vendors' own specifications as referee
+
+**Three checks, no account needed, and they found two production-breaking
+defects in a repository whose 1,063 tests were green.**
+
+The corpus has always said what it proves: that the matching rules are correct
+*on input with Mollie's documented shape*. It never proved that Mollie's real
+output has that shape — and it could not, because every fixture here was
+ultimately written by someone reading documentation. Phase 13 removes that
+reading from the loop.
+
+**Mollie publishes an OpenAPI 3.1 spec** (`github.com/mollie/openapi`, pinned by
+commit — it moves, and it moved on the day it was first used). It is **not
+vendored**: the repository has no LICENSE file, and an absent licence is not a
+permissive one. `scripts/contract-mollie.ts` fetches it and checks every field
+the connector reads.
+
+**Shopify publishes an introspection proxy** that answers real queries against a
+demo store without credentials, validates documents against the real schema, and
+returns genuine cost figures. **Exact publishes no machine-readable contract
+without login** — `$metadata` redirects to the login screen and then answers
+HTTP 200 with an HTML login form, which is exactly the kind of green a
+status-code check would report. So the Exact script asserts on content, checks
+the 362 documented paths, and re-tests the metadata endpoint every run in case
+that ever changes.
+
+**What they found.**
+
+`SHOPIFY_API_VERSION` was `2025-07`, out of support since 2026-07-16. Shopify
+does not fail such a request — it *falls forward* — so the connector had been
+silently talking to a different API than its tests assume. Now `2026-07`, the
+newest **stable** (`2026-10` is already served but is a release candidate).
+
+`LineItem.totalTaxSet` **does not exist**, and never did in any supported
+version. The orders query had selected it since the connector was written. Per-
+line VAT comes from `taxLines[].priceSet`, and a line can carry several, so it is
+a sum — computed exactly over decimal strings, never a float. The same wrong
+field sat in the bulk mutation too, invisible to schema validation because
+GraphQL does not look inside a block string; both documents now compose from one
+set of leaf-field constants, and a test keeps them that way.
+
+And the one that would have broken every real settlement: **Mollie writes the
+amounts inside `settlement.periods` with four decimals** (`"2.5410"` — six iDEAL
+transactions at €0.35 plus 21 % VAT) while the payout amount above has two.
+`extractCostLines` passed those to `parseMoney`, which correctly refuses to
+truncate money, and the `catch` **skipped the cost line**. Every transaction-fee
+line would have vanished and every payout would have failed its balance check.
+The corpus generated two decimals, so it could not see it.
+
+`parseMoney` had said what to do all along — *"round upstream explicitly"* — and
+that rounding did not exist. It does now: `parseMoneyRounded`, half away from
+zero, reporting what it discarded, with the discarded part written into the
+line's description. A rounded cent that nobody can trace is precisely what this
+product removes for a customer. The corpus generates four decimals now, and
+reverting the fix makes the fee line disappear and the balance assertion throw —
+which is how we know the bug was real.
+
+Also migrated: `currentBulkOperation`, deprecated in all four supported versions.
+Not broken yet; it would have broken on the backfill path, which only runs for a
+new customer.
+
+Twenty new tests, each mutation-tested. Suite: 1,083, still zero skipped. And
+still no customer, no live transaction, nothing deployed, no legal entity, and
+zero of the ten G0 interviews.
+
 ## 2026-08-21 — Phase 12: the harness could report green while failing
 
 **Four layered defects in the test infrastructure, and each one hid the next.**

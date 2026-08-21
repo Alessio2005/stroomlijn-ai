@@ -81,6 +81,61 @@ The payout stays unbalanced and raises `PAYOUT_UNBALANCED`. Plugging the gap
 would make the invariant always pass and turn a missed page of refunds into a
 silent "adjustment".
 
+### Four decimals inside `periods` — the defect that would have hit every settlement
+
+Found 2026-08-21 by checking our assumptions against
+[Mollie's own OpenAPI specification](../00_meta/sources.md) (SRC-040).
+
+**Mollie writes the figures inside `periods` with four decimals.** Its own
+examples show `amountNet: "2.1000"`, `amountVat: "0.4410"`,
+`amountGross: "2.5410"` — six iDEAL transactions at €0.35 with 21 % VAT — while
+the settlement `amount` above carries two. That is not an inconsistency on
+Mollie's side; per-transaction fees are genuinely fractional, and the payout is
+the rounded total.
+
+`extractCostLines` passed those straight to `parseMoney`. That function refuses
+more decimals than the currency has — correctly, because truncating makes money
+disappear without a trace — and the surrounding `catch` **skipped the cost line**.
+
+The consequence on a real settlement: **every transaction-fee line vanishes**,
+and because the fees are then missing from the sum, **every payout fails its
+balance check**. Not a rounding error — the whole fee.
+
+Nothing caught it. The corpus generates its amounts with two decimals
+(`toMollieAmount(..., exponent = 2)`), so the four-decimal path was never walked.
+This is the exact failure mode the corpus warns about in its own output: *it
+proves the matching rules are right on input with the documented shape; it does
+not prove Mollie's real output has that shape.*
+
+**The fix is the one `parseMoney` had been asking for all along** — its error
+message says *"round upstream explicitly"*, and that explicit rounding did not
+exist anywhere. It does now: `parseMoneyRounded` in `packages/finance`, rounding
+**half away from zero** (what every invoice line and every bookkeeper does; not
+banker's rounding, because differing from the supplier costs more than the
+statistical bias it avoids), reporting exactly what it discarded. The adapter
+writes that into the fee line's description: `[afgerond van 2.5410]`. A rounded
+cent nobody can trace is precisely what this product removes for a customer.
+
+The corpus now generates four decimals inside `periods` and two above. Reverting
+the adapter fix makes the fee line disappear and `assertPayoutBalances` throw —
+which is how we know the defect was real and not a theory.
+
+### `settlementAmount` is a field Mollie does not formally promise
+
+The line above says payout lines use `settlementAmount` rather than `amount`, and
+that is right — they diverge on currency conversion, and the settled figure is
+what actually arrived.
+
+But Mollie's OpenAPI spec **does not declare `settlementAmount`** on
+`entity-payment`, `entity-refund` or `entity-chargeback`. It appears throughout
+Mollie's own example responses, so the field exists and is returned; it simply is
+not in the schema. We depend on something the vendor does not contractually
+state.
+
+`scripts/contract-mollie.ts` reports this as a **warning on every run** rather
+than passing quietly. It is not a defect to fix — there is no alternative field —
+but it is a dependency without a promise, and that belongs in view.
+
 > **Two different Mollie relationships. Do not confuse them.**
 > 1. **Mollie as a customer connector** — the merchant's Mollie account, read to reconcile. *This document.*
 > 2. **Mollie/Stripe as Stroomlijn's own biller** — how Stroomlijn charges customers. See [stripe.md](stripe.md).

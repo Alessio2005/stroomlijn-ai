@@ -60,6 +60,41 @@ submissions must be GraphQL (SRC-004). `SHOPIFY_API_VERSION` is pinned in the
 code: Shopify ships quarterly and supports twelve months, and sending no version
 means getting the oldest supported one and breaking without warning.
 
+### The pin went stale, and nothing noticed — 2026-08-21
+
+`SHOPIFY_API_VERSION` was `2025-07`. That version left support on **2026-07-16**,
+five weeks before anyone looked. Sending a retired version does **not** fail:
+Shopify *falls forward* and serves the oldest available stable version instead.
+So the connector kept working while talking to a different API than the one its
+38 contract tests were written against — and any breaking change between the two
+would have arrived as a data bug rather than an error.
+
+It is now `2026-07`: the newest **stable** version. `2026-10` was already being
+served on 2026-08-21, but that is a release candidate, available ahead of its
+date and still subject to change. Pinning to something that can still change
+removes the entire reason the constant exists.
+
+**This is now checked on every build.** `scripts/contract-shopify.ts`
+(SRC-041) posts to Shopify's public introspection proxy — no store, no Partner
+account, no token — and fails when the pinned version is no longer served. Had it
+existed, it would have caught this on 2026-07-17.
+
+It also warns when the pin falls more than two versions behind the newest stable.
+Shopify supports each version at least twelve months and ships four a year, so
+two behind leaves a full half-year of margin: enough to schedule the upgrade
+rather than to be surprised by it.
+
+### The migration from 2025-07 to 2026-07, reviewed field by field
+
+Not by reading release notes — by introspecting every type this connector selects
+from, at each of the four supported versions, and diffing. That is stronger than
+prose: it answers *"is the field we use still there, and is it still recommended?"*
+directly.
+
+Result across 2025-10, 2026-01, 2026-04 and 2026-07: **every field the connector
+uses exists and is non-deprecated in all four**, with exactly two exceptions,
+both now fixed and both described below.
+
 ### Rate limiting is by calculated query cost, not request count
 
 | Plan | Restore rate | Bucket |
@@ -169,6 +204,7 @@ followed, not reinvented.
 1. **Amounts.** Shopify sends `"19.95"` as a string plus a currency code. It goes
    straight through `parseMoney` to minor units, never via `Number`.
    `parseFloat("19.95") * 100` is `1994.9999999999998`.
+   **Per-line VAT is a sum, not a field** — see below.
 2. **Excluding VAT is derived, not taken.** Shopify gives total (incl.) and tax;
    the canonical model wants all three and the database `CHECK` requires
    excl. + VAT = incl. Subtracting in minor units is exact. An order where that
@@ -179,6 +215,51 @@ followed, not reinvented.
    money side, then fulfilment. Unknown values fall back to `open` — Shopify adds
    statuses without a major version, and an unknown status must never make an
    order disappear.
+
+### `LineItem.totalTaxSet` does not exist, and we asked for it anyway
+
+Found on 2026-08-21 by the same contract check. The orders query had selected
+`totalTaxSet` on `LineItem` since the connector was written. **That field exists
+on `Order`, not on a line**, and it exists on a line in none of the four
+supported versions.
+
+The 38 contract tests were green throughout, because their fixtures contained the
+same invented field the query asked for. A fixture written from the same reading
+as the query cannot contradict that reading. Shopify's own schema can, and did,
+within a second of being asked.
+
+Per-line VAT comes from `taxLines[].priceSet`, and **a line can carry more than
+one tax line** — two jurisdictions, or a split rate. So the line's VAT is a sum,
+computed exactly over the decimal strings with `BigInt`, never through a float.
+Taking only the first tax line would have made the difference vanish silently.
+
+The same wrong field sat in the **bulk mutation** too. GraphQL does not validate
+the contents of a block string, so schema validation could see one copy and not
+the other. Both documents now compose from a single set of leaf-field constants
+(`ORDER_SCALARS`, `LINE_ITEM_FIELDS`, `REFUND_FIELDS`, `TRANSACTION_FIELDS`), and
+a test asserts the bulk mutation names no field the paginated query does not.
+
+### `currentBulkOperation` is deprecated everywhere
+
+Deprecated in all four supported versions, with Shopify's own replacement named
+in the deprecation reason. Nothing was failing — deprecated is not removed — but
+a field already deprecated in every supported version is a field that disappears
+next, and it would disappear on the **backfill** path, which only runs when a new
+customer is onboarded. That is the worst possible place to find out.
+
+Now `bulkOperations(first: 1, sortKey: CREATED_AT, reverse: true)`, deliberately
+**without** the status filter Shopify's advice suggests: this poll must be able to
+report `COMPLETED` and `FAILED`, and filtering on `running` would hide a finished
+export and leave the poll waiting forever.
+
+### What the orders query actually costs
+
+**218 points** of the documented 1,000-point single-query ceiling, at 2026-07,
+measured from Shopify's own `extensions.cost.requestedQueryCost`. The connector's
+`first: 100` had been described in a comment as "measured safe" since it was
+written; until 2026-08-21 nobody had measured it. There is headroom, and raising
+it is allowed — with a fresh measurement, which the contract check prints on
+every run.
 
 **What the adapter deliberately does not do:** write Shopify's `transactions` as
 canonical `Payment`s. Those are the *reflection* of a payment in the webshop, not

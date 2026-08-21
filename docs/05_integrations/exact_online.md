@@ -82,6 +82,34 @@ Exact stores unchanged. After an indeterminate write,
 guessed: a JPY amount (zero decimals) divided by 100 is an error of factor 100
 that surfaces at the annual accounts.
 
+## There is no machine-readable contract without login (SRC-042)
+
+Checked 2026-08-21, and worth writing down because the check itself is a trap:
+
+`https://start.exactonline.nl/api/v1/$metadata` redirects to the login screen and
+then answers **HTTP 200 with an HTML login page**. A validation step that looked
+only at the status code would report success against a login form — green, and
+meaningless. That is the exact shape of false assurance this project keeps
+finding, so it is recorded rather than quietly worked around.
+
+What *is* public: Exact's **REST resource index**
+(`/docs/HlpRestAPIResources.aspx`). It is HTML rather than a schema, but it is
+Exact's own document, readable without an account, and it lists every URI path
+literally — 362 of them. `scripts/contract-exact.ts` extracts those and asserts
+that the five endpoints this connector calls are still among them.
+
+That is less than the Mollie and Shopify checks manage, and deliberately not
+more. Deriving field names from HTML would be a regular expression that breaks
+when a `<td>` moves, and a check that fails silently on a layout change is worse
+than no check at all.
+
+It still matters. **Exact is the only provider this software writes to.** An
+endpoint renamed on the write path is the most expensive failure available, and
+this is the cheapest way to hear about it early. The script also re-tests
+`$metadata` on every run: if Exact ever publishes the schema openly, this check
+can graduate from "the path exists" to "every field is right", the way the other
+two already have.
+
 ## Rate limits — the binding constraint on the whole product (SRC-007)
 
 | Limit | Base editions | Premium |

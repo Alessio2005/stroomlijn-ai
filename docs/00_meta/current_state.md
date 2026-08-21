@@ -35,7 +35,7 @@ as of 2026-08-11.
 
 | Dimension | State |
 |---|---|
-| Code | ~38,500 lines of source, **1063 test cases across 57 files — all passing, 0 skipped** (measured 2026-08-20 from `.vitest-count.json`, not copied from anywhere; this figure has been wrong five times, most recently in the platform README), typecheck clean across all 5 workspaces, dashboard builds. Executed against a real **PostgreSQL 18.4** with the application connecting as the non-superuser role `stroomlijn_cp`, so RLS is genuinely enforced rather than merely present. Re-verified 2026-08-13, see [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md) |
+| Code | ~38,500 lines of source, **1083 test cases across 57 files — all passing, 0 skipped** (measured 2026-08-21 from `.vitest-count.json`, not copied from anywhere; this figure has been wrong five times, most recently in the platform README — and since 2026-08-21 `npm test` derives its own exit code from that measurement, so a run that skipped a quarter of the suite can no longer report success), typecheck clean across all 5 workspaces, dashboard builds. Executed against a real **PostgreSQL 18.4** with the application connecting as the non-superuser role `stroomlijn_cp`, so RLS is genuinely enforced rather than merely present. Re-verified 2026-08-13, see [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md) |
 | Production environment | **Does not exist.** No server, no DNS for `app.stroomlijn.ai` |
 | Marketing site | Built (7 pages), **not deployed** |
 | Customers | **0** |

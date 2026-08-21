@@ -433,6 +433,38 @@ illustrations. If they read as case studies, that is misleading.
 
 ---
 
+## Phase 13 findings — measured 2026-08-21
+
+Five findings, all from the same move: **stop validating our fixtures against our
+own reading of the documentation, and validate them against the vendor's own
+published artefact instead.** Three scripts, none of which needs an account.
+
+Two of these are production-breaking, and both were invisible to a suite of 1,063
+green tests — because the fixtures and the code came from the same reading, and a
+fixture cannot contradict the reading it was written from.
+
+| # | Finding | Status |
+|---|---|---|
+| **G-2** | `SHOPIFY_API_VERSION` was pinned to `2025-07`, which left support on **2026-07-16** — five weeks earlier. Shopify does not fail such a request; it **falls forward** and serves the oldest available stable version. The connector was silently talking to a different API than its 38 contract tests were written against. | **RESOLVED** 2026-08-21 — pinned to `2026-07` (the newest *stable*; `2026-10` was already served but is a release candidate). `scripts/contract-shopify.ts` now fails when the pin is no longer served and warns at more than two versions behind |
+| **G-5a** | **`LineItem.totalTaxSet` does not exist.** The orders query had selected it since the connector was written, and it exists in no currently supported version (checked 2025-10 through 2026-07; it lives on `Order`, not on a line). Per-line VAT comes from `taxLines[].priceSet`, and a line can carry several. | **RESOLVED** 2026-08-21 — the query reads `taxLines { rate priceSet { … } }` and `parseLine` sums them exactly, over decimal strings and never a float. Four new tests, mutation-tested |
+| **G-5b** | The same wrong field appeared **twice**, because the paginated query and the bulk mutation each carried their own copy of the field list — and the bulk one is invisible to schema validation, since GraphQL does not validate inside a block string. | **RESOLVED** 2026-08-21 — both documents are composed from one set of leaf-field constants, and a test asserts the bulk mutation names no field the paginated query does not |
+| **G-5c** | **`parseMoney` rejected the amounts Mollie actually sends.** Mollie writes the figures inside `settlement.periods` with **four** decimals (`"2.5410"` — six iDEAL transactions at €0.35 plus 21 % VAT), while the payout amount above has two. `extractCostLines` handed those to `parseMoney`, which correctly refuses to truncate money, and the `catch` **skipped the cost line**. On a real settlement every transaction-fee line would have vanished and every payout would have failed its balance check. The corpus never saw it: `toMollieAmount` generates two decimals. | **RESOLVED** 2026-08-21 — new `parseMoneyRounded` in `packages/finance` rounds half-away-from-zero, reports what it discarded, and the adapter writes it into the line description. The corpus now generates four decimals inside `periods`. **Proven by reverting the fix: the fee line disappears and the balance assertion throws** |
+| **G-6** | `QueryRoot.currentBulkOperation` — used for backfill polling — is **deprecated in all four supported versions**, with *"Use `bulkOperations` with status filter instead."* as the reason. Deprecated is not removed, so nothing failed; but a field already deprecated everywhere is a field that disappears next, and it would disappear on the backfill path, which only runs for a *new* customer. | **RESOLVED** 2026-08-21 — migrated to `bulkOperations(first: 1, sortKey: CREATED_AT, reverse: true)`, deliberately without a status filter so a `COMPLETED` or `FAILED` export stays visible. Two tests, one of which fails if the deprecated field returns |
+
+**And one thing that is not a defect but is worth knowing.** Mollie's spec does
+**not declare** `settlementAmount` on payments, refunds or chargebacks, yet shows
+it in its own example responses. We read it — it is the amount actually settled,
+after conversion and fees — so we depend on a field Mollie does not formally
+promise. `contract-mollie` reports that as a warning on every run rather than
+quietly passing. See [SRC-040](sources.md).
+
+**What none of this changes.** These scripts prove our assumptions match the
+vendors' published contracts. They do not prove the vendors honour their own
+contracts, and they do not replace the first supervised live run. That gap closes
+in exactly one place, and it is not here.
+
+---
+
 ## Phase 12 findings — measured 2026-08-21
 
 Six findings. Four are one defect in four layers: **the test harness could report

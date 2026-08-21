@@ -273,6 +273,31 @@ before external use.
 - **Supports:** The settlement resource carries `id` (`stl_` prefix), `reference` (bank reference, e.g. `1234567.2404.03`), `status` (`open` · `pending` · `processing-at-bank` · `paidout` · `failed`), `settledAt`, `balanceId`, `invoiceId`, and `periods`. `periods` is **keyed hierarchically by year then month** (`periods["2026"]["08"]`), not a list. Each period holds `revenue[]` and `costs[]`; each entry has `description`, `method`, `count`, `amountNet`, `amountVat`, `amountGross`, and costs additionally carry `rate` with `fixed` and `percentage`.
 - **Correction to an internal assumption:** **Mollie amounts are string decimals, not integer minor units.** The wire format is `{ "currency": "EUR", "value": "39.75" }`. `AGENTS.md` rule 4 (integer minor units) applies to *our* canonical model; the boundary conversion happens in `apps/server/src/finance/adapters/mollie.ts`. A fixture corpus that used integer minor units on the wire would be testing a schema Mollie does not have, and would skip the exact string→integer conversion where a rounding bug would enter.
 
+### SRC-040 — Mollie's official OpenAPI 3.1 specification
+- **URL:** https://github.com/mollie/openapi · raw: `https://raw.githubusercontent.com/mollie/openapi/<sha>/specs.yaml`
+- **Retrieved:** 2026-08-21, pinned at commit `48ca5ee2cc267c93c181ef2d23470e9daafd76fe` · **Reliability:** Primary (Mollie's own repository)
+- **Size:** 1,936,585 bytes, OpenAPI 3.1.0, 400 schemas.
+- **Used by:** `scripts/contract-mollie.ts`, run in CI. It validates that every field the connector reads exists in Mollie's own schema.
+- **NOT VENDORED, AND THIS IS A LICENCE DECISION.** The repository carries **no LICENSE file** — verified 2026-08-21, both `LICENSE` and `LICENSE.md` return 404. Under the licence rule in `AGENTS.md`, an absent licence is not a permissive licence, so the file is fetched at build time and never committed here.
+- **Pinned by commit, deliberately.** The spec moves: it received a commit on 2026-08-21, the same day it was first used. Following `main` would mean today's build validates against something different from yesterday's without anyone having changed anything.
+- **What it revealed:** `settlementAmount` — which the connector reads on payments, refunds and chargebacks, and which carries the amount actually paid out after conversion and fees — is **not declared** in `entity-payment`, `entity-refund` or `entity-chargeback`, yet appears in Mollie's own example responses. The field exists and we depend on it; Mollie does not formally promise it. The contract check reports this as a warning on every run rather than hiding it.
+- **And the four decimals.** The spec's own examples show `periods[].costs[].amountGross` as `"2.5410"` — four decimals — while the top-level `amount` has two. That single detail was a production-breaking defect in this repository until 2026-08-21; see [audit.md](audit.md) §Phase 13, finding G-5.
+
+### SRC-041 — Shopify's public Admin GraphQL introspection proxy
+- **URL:** `https://shopify.dev/admin-graphql-direct-proxy/<version>`
+- **Retrieved:** 2026-08-21 · **Reliability:** Primary (Shopify's own endpoint, answering against a demo store)
+- **Requires no credentials.** It accepts POSTed GraphQL, validates against the real schema, answers introspection queries, and returns genuine `extensions.cost` values. A retired version answers HTTP 400 with `{"error":"Invalid API version"}`.
+- **Used by:** `scripts/contract-shopify.ts`, run in CI. Three checks: the pinned version is still served, every document the connector sends validates, and no field we select is deprecated.
+- **Measured, not estimated:** the paginated orders query costs **218 points** of the documented 1,000-point single-query ceiling, at API version 2026-07. The connector's `first: 100` had been described as "measured safe" since it was written; this is the first time anyone measured it.
+- **Versions live on 2026-08-21:** 2025-10, 2026-01, 2026-04, 2026-07 stable, plus 2026-10 as a release candidate ahead of its date. `2025-07` was **not** served — it left support on 2026-07-16, and the connector was pinned to it. Shopify falls forward silently rather than failing, which is why nothing noticed.
+
+### SRC-042 — Exact Online's public REST resource index
+- **URL:** https://start.exactonline.nl/docs/HlpRestAPIResources.aspx
+- **Retrieved:** 2026-08-21 · **Reliability:** Primary (Exact's own documentation), but **HTML, not a schema**
+- **Used by:** `scripts/contract-exact.ts`, run in CI. It extracts the 362 documented `/api/v1/...` paths and asserts the five the connector calls are among them.
+- **There is no unauthenticated machine-readable contract for Exact.** `https://start.exactonline.nl/api/v1/$metadata` redirects to the login screen and then answers **HTTP 200 with an HTML login page** — so a check that only inspected the status code would report success against a login form. That trap is why the script asserts on content and re-checks the metadata endpoint on every run: if Exact ever publishes the schema openly, that is news worth acting on.
+- **What this can and cannot prove:** it proves an endpoint still exists under the same name — which matters, because Exact is the only provider this software *writes* to. It does not validate field names; deriving those from HTML would be a regex that breaks when a `<td>` moves, and a check that fails silently on a layout change is worse than none.
+
 ### SRC-036 — Dutch Payments Association, CAMT.053 implementation guideline
 - **URL:** https://www.betaalvereniging.nl/en/focus/giro-based-payments/sepa-standards/
 - **Retrieved:** 2026-08-18 · **Reliability:** Primary (the scheme owner Dutch banks follow)
