@@ -335,7 +335,7 @@ so it is recorded rather than guessed at.
 
 ## 8. The founder checklist
 
-Twelve items, numbered 0 to 11, in
+Fifteen items, numbered 0 to 14, in
 [founder_checklist.md](../08_operations/founder_checklist.md). Everything
 requiring money, a KvK number, DNS or an external account lives there and was
 deliberately **not** performed — that boundary was the founder's decision on

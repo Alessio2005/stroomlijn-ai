@@ -2,7 +2,7 @@
 title: Master Prompt — Phase 12 to the End
 status: active
 owner: founder
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 ---
 
 # MASTER PROMPT — PHASE 12 → THE END
@@ -1148,7 +1148,7 @@ editing marketing copy should not need a PostgreSQL.
 Phase 14 built the only load generator this product will have before it has
 customers. Use it.
 
-### 17.1 Index audit under real volume
+### 17.1 Index audit under real volume · DONE
 
 With the 20,000-order dataset loaded, run `EXPLAIN (ANALYZE, BUFFERS)` on every
 query in `repositories/finance.ts`, `repositories/integration.ts` and the job
@@ -1167,14 +1167,14 @@ Every index added gets a migration, and **AGENTS.md's expand → migrate →
 backfill → switch → contract rule applies** even though the tables are empty
 today. Rehearse it that way; the rehearsal is the point.
 
-### 17.2 RLS overhead, measured
+### 17.2 RLS overhead, measured · DONE
 
 Run the hot queries as the owner role and as `stroomlijn_cp`, and publish the
 difference. Not to weaken RLS — **DEC-005 is not up for renegotiation and
 `AGENTS.md` forbids disabling it** — but so the cost is a known number rather
 than a suspicion that resurfaces every time something is slow.
 
-### 17.3 Frontend budgets
+### 17.3 Frontend budgets · DONE
 
 Re-measure the gzip first-load JS and CSS against Phase 11's numbers (76,768 B
 and 8,578 B). Same budget discipline: +3 % JS, +5 % CSS. If the desktop shell or
@@ -1183,7 +1183,7 @@ the download page pushed either over, fix it here rather than raising the budget
 Measure the approval queue with 500 open exceptions — that is Mo's worst morning,
 and it is the screen the product is sold on.
 
-### 17.4 Connection pooling and worker sizing
+### 17.4 Connection pooling and worker sizing · DONE
 
 The volume run will show whether the pool and the worker concurrency are sized
 sensibly. Publish the numbers and the reasoning in
@@ -1203,7 +1203,7 @@ Close every OPEN finding in `audit.md` that is an engineering problem. **Name th
 ones that are not**, and route them to the founder checklist rather than leaving
 them looking abandoned.
 
-### 18.1 The refresh token leaves `localStorage` — finding G-3, and it blocks Phase 15's release
+### 18.1 The refresh token leaves `localStorage` — finding G-3, and it blocks Phase 15's release · DONE — DEC-029
 
 Move it to an `HttpOnly; Secure; SameSite=Strict` cookie, scoped to the refresh
 endpoint. Keep the rotation and theft-detection that already exist — they are
@@ -1216,7 +1216,7 @@ The desktop shell must inherit this and store nothing itself.
 family; the token is not reachable from JavaScript; the desktop shell
 authenticates without storing anything.
 
-### 18.2 MED-02 — SSRF via the hostname allowlist
+### 18.2 MED-02 — SSRF via the hostname allowlist · DONE
 
 The allowlist resolves at request time, so an attacker-controlled DNS record can
 point an allowed host at an internal address. `audit.md` names both fixes:
@@ -1225,14 +1225,14 @@ The first is implementable here. **Test with a hostname that resolves to
 `127.0.0.1`, `169.254.169.254` and a private range** — the cloud-metadata address
 in particular, because that is the one that turns SSRF into credential theft.
 
-### 18.3 MED-03 / MED-04 — the scheduled jobs that nothing schedules
+### 18.3 MED-03 / MED-04 — the scheduled jobs that nothing schedules · DONE
 
 `purge_expired_audit_log()` and `expire_stale_approvals()` exist, are tested, and
 **run nowhere.** The product already owns a job queue with `SKIP LOCKED` and a
 scheduler. Register them there. An unscheduled purge function purges nothing, and
 a retention policy that does not run is a GDPR claim we cannot support.
 
-### 18.4 MED-05 — PKCE, the two providers that still lack it
+### 18.4 MED-05 — PKCE, the two providers that still lack it · DONE — restated first, then closed
 
 **Partly done already, and `audit.md` does not know.** The Shopify work
 committed in `837b062` added PKCE (RFC 7636) to `packages/connectors/src/oauth2.ts`
@@ -1246,14 +1246,14 @@ provider's documentation for whether it supports PKCE, turn it on where it does,
 and record where it does not and why. `audit.md`'s advice — build it once in the
 declarative layer — was taken; this is finishing the job, not starting it.
 
-### 18.5 LOW-02 and LOW-04
+### 18.5 LOW-02 and LOW-04 · DONE
 
 `routes/approvals.ts` returns `actorId` as a raw UUID; resolve it to a name.
 `workflow.update` audit metadata logs only `{ active }` while ROI parameters and
 names change untracked — **and those affect billing**, which makes it a financial
 audit gap wearing a LOW label.
 
-### 18.6 A dependency and secret sweep
+### 18.6 A dependency and secret sweep · DONE
 
 `npm audit` on both projects plus `cargo audit` on the shell; every finding
 either fixed or recorded with a reason. Re-run the CI secret guards against the
@@ -1271,7 +1271,7 @@ metadata address.
 
 ## PHASE 19 — RELEASE, EVIDENCE, AND AN HONEST ENDING
 
-### 19.1 The full gate, in one run
+### 19.1 The full gate, in one run · DONE — and it found that `--volume 20000` measured nothing
 
 ```bash
 npm run doctor
@@ -1293,7 +1293,7 @@ npm run build:desktop         # four installers + checksums
 Every one exits 0. **Paste the real output into the final report.** Not a
 summary — the output.
 
-### 19.2 The evidence pack
+### 19.2 The evidence pack · DONE — phase12_to_19_final_report.md
 
 `docs/00_meta/phase12_to_19_final_report.md`, in the house style Phase 11
 established: a table per claim, each cell a command output or a file path.
@@ -1301,20 +1301,20 @@ Include the failures found along the way — G-1 through G-4 were found by runni
 things, and a report that only lists successes is a report nobody can calibrate
 against.
 
-### 19.3 Documentation truth pass
+### 19.3 Documentation truth pass · DONE — the line count was stale by a factor of two
 
 `current_state.md`, `audit.md` and `decisions.md` carry `source_of_truth: true`.
 Re-derive every number in them from a command. `changelog.md` gets one entry per
 phase. `document_inventory.md` is regenerated. `docs:check` is green **because it
 is true**, not because the numbers were edited to match.
 
-### 19.4 Version and tag
+### 19.4 Version and tag · DONE — guard in `doctor --versions`; the tag itself is the founder's to push
 
 `v1.0.0` across `package.json`, the Tauri config and the release manifest. One
 version number, verified by a guard, in the same spirit as the existing
 `doctor --versions` Node check.
 
-### 19.5 The founder checklist, updated
+### 19.5 The founder checklist, updated · DONE — fifteen items, 0 to 14
 
 Move everything §0 excluded into
 [founder_checklist.md](../08_operations/founder_checklist.md) with real costs:
@@ -1322,7 +1322,7 @@ DNS, hosting and the DPA, incorporation, the Shopify Partner account, the
 Authenticode certificate, the Mollie account, and the first supervised live run.
 Order them by what blocks what, the way that document already does.
 
-### 19.6 The ending, written honestly
+### 19.6 The ending, written honestly · DONE
 
 The final report ends with the five sentences from §0. **A green build is not a
 customer.** The most valuable thing this document can leave behind is a repository

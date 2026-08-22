@@ -43,6 +43,10 @@ product.
 | **8** | **Decide website hosting: same host, or a static host** | €0–20/mo | site deployment | E3, subprocessor register |
 | **9** | **Incorporate, or decide to trade as a sole trader** | €50–800 | DPA signing, the first pilot | [DEC-011](../00_meta/decisions.md), OQ-P0-006, B5, LOW-05 |
 | **10** | **Create the Shopify Partner account; decide [DEC-009](../00_meta/decisions.md)** | €0 | Shopify connector distribution | MED-07, B3 |
+| **11** | **Ask Moneybird and Exact whether PKCE is supported** | €0, two emails | nothing — it is defence in depth | [MED-05](../00_meta/audit.md) |
+| **12** | **Open a Mollie account and connect one real shop** | €0 to open; Mollie charges per transaction | item 13, and the only thing that can validate the settlement path | [DEC-027](../00_meta/decisions.md#dec-027), [CON-03](../00_meta/contradictions.md#con-03) |
+| **13** | **Run the first supervised live transaction** | one afternoon, and a real payment | **every claim about the product working end to end** | [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md), HIGH-03 |
+| **14** | **Buy an Authenticode certificate and sign the installers** | €200–700/yr | only the download experience — not the product | [desktop_app.md](../04_technical/desktop_app.md) |
 
 ---
 
@@ -189,6 +193,48 @@ Shopify uses the same code path. Ask developer support directly; do not infer it
 from a silent endpoint that ignores unknown parameters, because ignoring is
 exactly what a server that does not support PKCE also does.
 
+### 12. A Mollie account, and one real shop connected to it
+Free to open; Mollie charges per transaction, so the cost is whatever the first
+real payment costs. This is the item everything about the settlement path waits
+on, and it cannot be substituted.
+
+Mollie's Settlements API has **no test mode — for anyone**, not just for a company
+that does not exist yet ([DEC-027](../00_meta/decisions.md#dec-027)). The
+simulator in `tools/simulator/` was built to Mollie's published OpenAPI spec and
+proves our side handles the documented shapes, including the ugly ones: four
+decimals inside `periods`, HAL pagination, a settlement that is nothing but costs,
+a currency difference between `amount` and `settlementAmount`. What it cannot do
+is contradict the specification it was built from.
+
+### 13. The first supervised live transaction
+One afternoon, one real payment, and somebody watching.
+[first_end_to_end_run.md](../04_testing/first_end_to_end_run.md) is the assertion
+checklist, and every assertion in it is already executable against the simulator —
+so this is a **re-run**, not a first run, and a failure means one of them is wrong
+about reality rather than that nobody thought about it.
+
+This is the item that changes the sentence at the bottom of every report in this
+repository. Until it happens, *no real transaction has ever been processed* stays
+true, and no amount of green changes that.
+
+Blocked by: 6 (DNS), 7 (hosting), 9 (a legal entity that can sign a DPA), 10
+(Shopify), 12 (Mollie).
+
+### 14. An Authenticode certificate
+€200–700 a year, depending on OV versus EV and whether a hardware token is
+included. Deliberately **last**, because it blocks nothing about whether the
+product works.
+
+Without it Windows shows *"De pc is beschermd door Windows"* and hides the
+continue button behind **Meer informatie**. The download page says so on the page
+rather than in the small print, and explains it means no certificate has been
+bought — not that the download is broken. That is an acceptable state for a
+product with no customers and an unacceptable one for a product with them.
+
+An EV certificate additionally builds SmartScreen reputation immediately; an OV
+one accumulates it over downloads. If the first pilot customers are being walked
+through installation anyway, OV is enough.
+
 ---
 
 ## What is NOT on this list, and why
@@ -208,6 +254,9 @@ exactly what a server that does not support PKCE also does.
 > **nothing deployed**. It has **never processed a real transaction**. **None** of
 > the ten G0 discovery interviews has taken place.
 
-Twelve items, numbered 0 to 11. Two of them cost under €100 and about a week
+Fifteen items, numbered 0 to 14. Two of them cost under €100 and about a week
 together, and they are the two that could stop everything else from being worth
 doing.
+
+Item **13** is the one that changes what this repository is allowed to claim.
+Everything before it is preparation; everything after it is polish.
