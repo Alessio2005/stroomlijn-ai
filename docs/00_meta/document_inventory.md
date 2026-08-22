@@ -2,7 +2,7 @@
 title: Document Inventory
 status: generated
 owner: documentation
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 ---
 
 # Document Inventory
@@ -14,7 +14,7 @@ last_updated: 2026-08-21
 > have to remember to update, so it ends up pointing at documents that no longer
 > exist while new ones are missing. This one is derived from what is actually there.
 
-**128 documents**, generated on 2026-08-21.
+**129 documents**, generated on 2026-08-22.
 
 ## 00_meta
 
@@ -25,12 +25,12 @@ last_updated: 2026-08-21
 | [`adr_phase4.md`](../00_meta/adr_phase4.md) | Phase 4 Architecture Decision Records | active | engineering | 2026-08-21 |
 | [`assumptions.md`](../00_meta/assumptions.md) | Assumption Register | active | founder | 2026-08-21 |
 | [`audit_2026_08_13_readiness.md`](../00_meta/audit_2026_08_13_readiness.md) | Repository audit and readiness sign-off — 2026-08-13 | active | engineering | 2026-08-21 |
-| [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-08-21 |
-| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-21 |
+| [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-08-22 |
+| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-22 |
 | [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | active | founder | 2026-08-21 |
-| [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-21 |
-| [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-21 |
-| [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-08-21 |
+| [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-22 |
+| [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-22 |
+| [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-08-22 |
 | [`documentation_audit_report.md`](../00_meta/documentation_audit_report.md) | Documentation Audit Report | active | founder | 2026-08-21 |
 | [`glossary.md`](../00_meta/glossary.md) | Glossary | active | documentation | 2026-08-21 |
 | [`MASTER_PROMPT_PHASE_11.md`](../00_meta/MASTER_PROMPT_PHASE_11.md) | Master Prompt — Phase 11 - Finished | active | founder | 2026-08-20 |
@@ -42,6 +42,7 @@ last_updated: 2026-08-21
 | [`MASTER_PROMPT_WEBSITE.md`](../00_meta/MASTER_PROMPT_WEBSITE.md) | 00_meta/MASTER_PROMPT_WEBSITE.md | — | — | — |
 | [`open_questions.md`](../00_meta/open_questions.md) | Open Questions | active | founder | 2026-08-21 |
 | [`phase11_final_report.md`](../00_meta/phase11_final_report.md) | Phase 11 Final Report — Finished | active | founder | 2026-08-21 |
+| [`phase12_to_19_final_report.md`](../00_meta/phase12_to_19_final_report.md) | Phase 12–19 Final Report | active | founder | 2026-08-22 |
 | [`phase3_final_report.md`](../00_meta/phase3_final_report.md) | Phase 3 — Final Report | active | founder | 2026-08-21 |
 | [`phase3_gap_analysis.md`](../00_meta/phase3_gap_analysis.md) | Phase 3 — Gap Analysis & Architecture Health Report | active | founder | 2026-08-21 |
 | [`phase4_final_report.md`](../00_meta/phase4_final_report.md) | Phase 4 Final Report | active | engineering | 2026-08-21 |
@@ -105,16 +106,16 @@ last_updated: 2026-08-21
 |---|---|---|---|---|
 | [`api.md`](../04_technical/api.md) | API | active | engineering | 2026-08-21 |
 | [`architecture.md`](../04_technical/architecture.md) | Architecture | active | engineering | 2026-08-21 |
-| [`authentication.md`](../04_technical/authentication.md) | Authentication | active | engineering | 2026-08-21 |
+| [`authentication.md`](../04_technical/authentication.md) | Authentication | active | engineering | 2026-08-22 |
 | [`authorization.md`](../04_technical/authorization.md) | Authorization | active | engineering | 2026-08-21 |
-| [`database.md`](../04_technical/database.md) | Database | active | engineering | 2026-08-21 |
+| [`database.md`](../04_technical/database.md) | Database | active | engineering | 2026-08-22 |
 | [`desktop_app.md`](../04_technical/desktop_app.md) | Desktop application — a window and an icon | active | engineering | 2026-08-21 |
 | [`disaster_recovery.md`](../04_technical/disaster_recovery.md) | Disaster Recovery | draft | engineering | 2026-08-21 |
 | [`infrastructure.md`](../04_technical/infrastructure.md) | Infrastructure | draft | engineering | 2026-08-21 |
 | [`integration_layer.md`](../04_technical/integration_layer.md) | Integration Layer — sync engine, job queue, execution engine | active | engineering | 2026-08-21 |
 | [`multi_tenancy.md`](../04_technical/multi_tenancy.md) | Multi-Tenancy | active | engineering | 2026-08-21 |
 | [`observability.md`](../04_technical/observability.md) | Observability | active | engineering | 2026-08-21 |
-| [`reconciliation_engine.md`](../04_technical/reconciliation_engine.md) | Reconciliation Engine | active | founder | 2026-08-21 |
+| [`reconciliation_engine.md`](../04_technical/reconciliation_engine.md) | Reconciliation Engine | active | founder | 2026-08-22 |
 | [`security.md`](../04_technical/security.md) | Security | active | engineering | 2026-08-21 |
 | [`tech_stack.md`](../04_technical/tech_stack.md) | Tech Stack | active | engineering | 2026-08-21 |
 
@@ -167,7 +168,7 @@ last_updated: 2026-08-21
 | [`connector_failures.md`](../08_operations/connector_failures.md) | Runbook — connector failures and stuck financial work | active | engineering | 2026-08-21 |
 | [`customer_onboarding.md`](../08_operations/customer_onboarding.md) | Customer Onboarding | draft | founder | 2026-08-21 |
 | [`failure_modes.md`](../08_operations/failure_modes.md) | Failure Modes of the Reconciliation Chain | active | engineering | 2026-08-21 |
-| [`founder_checklist.md`](../08_operations/founder_checklist.md) | Founder Checklist — everything no agent can do | active | founder | 2026-08-21 |
+| [`founder_checklist.md`](../08_operations/founder_checklist.md) | Founder Checklist — everything no agent can do | active | founder | 2026-08-22 |
 | [`implementation.md`](../08_operations/implementation.md) | Implementation / Deployment Runbook | active | engineering | 2026-08-21 |
 | [`incident_management.md`](../08_operations/incident_management.md) | Incident Management (operational) | draft | founder | 2026-08-21 |
 | [`monitoring.md`](../08_operations/monitoring.md) | Monitoring (operational) | draft | engineering | 2026-08-21 |

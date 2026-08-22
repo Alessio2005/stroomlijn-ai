@@ -84,8 +84,17 @@ export default class CountReporter {
      */
     const full = projecten.size >= 2;
 
+    /**
+     * Een deelmeting gaat naar een ander bestand.
+     *
+     * `.vitest-count.json` is wat `docs-check` gelooft. Een gefilterde run
+     * hoort dat niet te overschrijven: `npm run test:corpus` deed dat wel, en
+     * omdat die stap in de poort vóór `docs:check` staat, kon die daarna nooit
+     * nog een testaantal controleren. De bewaker was dan niet stuk maar blind,
+     * en dat is hetzelfde probleem in een net iets ander jasje.
+     */
     writeFileSync(
-      join(ROOT, '.vitest-count.json'),
+      join(ROOT, full ? '.vitest-count.json' : '.vitest-count.partial.json'),
       `${JSON.stringify(
         {
           tests,

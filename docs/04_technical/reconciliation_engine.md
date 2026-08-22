@@ -2,7 +2,7 @@
 title: Reconciliation Engine
 status: active
 owner: founder
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 source_of_truth: true
 ---
 
@@ -329,8 +329,20 @@ into a real PostgreSQL 18.4 with RLS on the non-superuser role.
 
 **A month of ingestion is just over a minute.** That is the number; it was never
 a concern, and now it is not a guess either. The default run size is 500 (about
-15 s) so the suite stays fast; `STROOMLIJN_SIMULATIE_VOLUME=20000` reproduces the
-table above.
+15 s) so the suite stays fast. Either of these reproduces the table above:
+
+```bash
+npm run simulate -- --volume 20000
+```
+
+```bash
+STROOMLIJN_SIMULATIE_VOLUME=20000 npm test -- --project server apps/server/test/simulation-volume.test.ts
+```
+
+The first form did nothing at all until 2026-08-22 — `simulate.mjs` received the
+flag as a reporter and ignored it, so the command ran the default 500 orders and
+exited 0. It now drives the run itself and rejects a flag it does not know;
+`test/simulate-flags.test.ts` keeps it that way.
 
 **What this does not measure, and HIGH-03 stays open because of it.** The ceiling
 that finding is really about — Exact Online's 60 calls/minute and 5,000/day per

@@ -105,6 +105,118 @@ function checkVersieAfspraak() {
   ok(`.nvmrc en de drie engines-velden zijn het eens: Node ${nvmrc}`);
 }
 
+/**
+ * Zeggen alle plekken die een productversie noemen hetzelfde?
+ *
+ * Er zijn er tien: acht `package.json`-bestanden, `tauri.conf.json` en de
+ * `Cargo.toml` van de schil. Tauri zet zijn versie in de bestandsnaam van elke
+ * installer en in het Windows-versieblok; de downloadpagina van de website
+ * leest die naam uit het release-manifest. Loopt er één uit de pas, dan wijst
+ * de pagina naar een bestand dat niet bestaat — en dat merkt niemand vóór de
+ * eerste download, want geen enkele compiler ziet dit.
+ *
+ * Dezelfde vorm als de Node-afspraak hierboven: geen mening over welk nummer
+ * juist is, alleen de eis dat het er één is.
+ */
+function checkProductversie() {
+  const pakketten = [
+    'stroomlijn-platform/package.json',
+    'stroomlijn-platform/apps/server/package.json',
+    'stroomlijn-platform/apps/web/package.json',
+    'stroomlijn-platform/apps/desktop/package.json',
+    'stroomlijn-platform/packages/connectors/package.json',
+    'stroomlijn-platform/packages/engine/package.json',
+    'stroomlijn-platform/packages/finance/package.json',
+    'stroomlijn-website/package.json',
+  ];
+
+  /** @type {Map<string, string[]>} versie -> de plekken waar hij staat */
+  const gevonden = new Map();
+  const noteer = (versie, waar) => {
+    if (typeof versie !== 'string' || versie === '') return;
+    gevonden.set(versie, [...(gevonden.get(versie) ?? []), waar]);
+  };
+
+  for (const relatiefPad of pakketten) {
+    const pad = join(REPO, relatiefPad);
+    if (!existsSync(pad)) continue;
+    try {
+      noteer(JSON.parse(readFileSync(pad, 'utf8')).version, relatiefPad);
+    } catch {
+      // Een onleesbaar package.json is een ander probleem dan een verkeerde
+      // versie, en daar staat elders al een controle op.
+    }
+  }
+
+  const tauriConf = join(REPO, 'stroomlijn-platform/apps/desktop/src-tauri/tauri.conf.json');
+  if (existsSync(tauriConf)) {
+    try {
+      noteer(JSON.parse(readFileSync(tauriConf, 'utf8')).version, 'tauri.conf.json');
+    } catch {
+      /* zie boven */
+    }
+  }
+
+  const cargo = join(REPO, 'stroomlijn-platform/apps/desktop/src-tauri/Cargo.toml');
+  if (existsSync(cargo)) {
+    // Alleen de versie van het pakket zelf, niet die van een afhankelijkheid —
+    // vandaar dat de [package]-sectie eerst wordt afgebakend.
+    const sectie = /\[package\]([\s\S]*?)(?:\n\[|$)/.exec(readFileSync(cargo, 'utf8'))?.[1] ?? '';
+    noteer(/^\s*version\s*=\s*"([^"]+)"/m.exec(sectie)?.[1], 'src-tauri/Cargo.toml');
+  }
+
+  if (gevonden.size === 0) {
+    warn('geen enkele productversie gevonden om te vergelijken');
+    return;
+  }
+
+  if (gevonden.size > 1) {
+    const regels = [...gevonden.entries()].map(([versie, waar]) => `${versie}: ${waar.join(', ')}`);
+    problem(
+      'Niet elke plek noemt dezelfde productversie.',
+      `${regels.join(' | ')}. Tauri zet de versie in de bestandsnaam van elke installer, en de ` +
+        'downloadpagina bouwt haar links uit het release-manifest. Loopt er één uit de pas, dan ' +
+        'biedt de pagina een bestand aan dat niet bestaat.',
+      'Zet ze allemaal op hetzelfde nummer.',
+    );
+    return;
+  }
+
+  const [versie] = [...gevonden.keys()];
+  const aantal = [...gevonden.values()][0].length;
+
+  /**
+   * Het release-manifest mag leeg zijn — dat is een geldige toestand, en de
+   * downloadpagina zegt dan dat er nog geen release is. Staat er wél een versie
+   * in, dan hoort die te kloppen: een manifest dat een oudere versie noemt,
+   * laat de pagina naar de vorige build wijzen.
+   */
+  const manifest = join(REPO, 'stroomlijn-website/client/src/releases.json');
+  if (existsSync(manifest)) {
+    try {
+      const uitgebracht = JSON.parse(readFileSync(manifest, 'utf8')).versie ?? null;
+      if (uitgebracht !== null && uitgebracht !== versie) {
+        problem(
+          `Het release-manifest noemt ${uitgebracht}, de broncode ${versie}.`,
+          'De downloadpagina bouwt haar links uit het manifest, dus zij biedt een andere versie aan dan er gebouwd is.',
+          'Draai scripts/write-releases.mjs opnieuw tegen de gebouwde installers.',
+        );
+        return;
+      }
+      ok(
+        uitgebracht === null
+          ? `${aantal} plekken noemen productversie ${versie}; het release-manifest is nog leeg`
+          : `${aantal} plekken en het release-manifest noemen productversie ${versie}`,
+      );
+      return;
+    } catch {
+      warn('release-manifest is onleesbaar');
+    }
+  }
+
+  ok(`${aantal} plekken noemen productversie ${versie}`);
+}
+
 function checkNode() {
   step('Node');
   const wanted = existsSync(join(REPO, '.nvmrc'))
@@ -328,6 +440,7 @@ process.stdout.write(`\n${paint('bold', 'Stroomlijn doctor')} ${paint('gray', '�
 if (process.argv.includes('--versions')) {
   step('Versie-afspraak');
   checkVersieAfspraak();
+  checkProductversie();
   process.exitCode = blocking === 0 ? 0 : 1;
   process.stdout.write('\n');
 } else {

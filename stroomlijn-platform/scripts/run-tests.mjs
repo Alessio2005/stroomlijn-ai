@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -44,6 +44,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const METING = join(ROOT, '.vitest-count.json');
+/** Waar een gefilterde run zijn uitslag kwijt kan zonder de volledige te wissen. */
+const DEELMETING = join(ROOT, '.vitest-count.partial.json');
 const isWindows = process.platform === 'win32';
 
 /**
@@ -61,15 +63,31 @@ function fout(regels) {
 }
 
 /**
- * Eerst de oude meting weg.
+ * Draait dit de hele suite, of een selectie?
+ *
+ * Elk argument is een filter -- een bestandspad, `--project`, `-t`. Zonder
+ * argumenten draait alles.
+ */
+const GEFILTERD = process.argv.slice(2).length > 0;
+
+/**
+ * Eerst de oude meting weg -- maar alleen bij een volledige run.
  *
  * Zonder dit leest de controle hieronder de uitslag van de vórige run zodra
  * vitest omvalt vóórdat zijn reporters draaien -- een crash bij het opstarten,
  * een OOM, een ctrl-C. Dan zou een groene meting van een uur geleden een run
  * redden die nooit iets getoetst heeft. Precies dezelfde fout als degene die
  * dit script bestrijdt, één laag hoger.
+ *
+ * **Bij een gefilterde run juist niet weggooien.** `npm run test:corpus` draait
+ * drie bestanden en overschreef daarmee de volledige meting met `{ tests: 6,
+ * full: false }`. In de poortvolgorde van fase 19 staat `test:corpus` vóór
+ * `docs:check`, dus die kon daarna nooit meer een testaantal controleren -- de
+ * bewaker uit fase 12 was blind gemaakt door een andere stap in dezelfde poort.
+ * De reporter schrijft een deelmeting nu naar `.vitest-count.partial.json`; dit
+ * script laat de volledige meting met rust.
  */
-rmSync(METING, { force: true });
+if (!GEFILTERD) rmSync(METING, { force: true });
 
 const kind = spawn(process.execPath, [vitestCli, 'run', ...process.argv.slice(2)], {
   cwd: ROOT,
@@ -83,9 +101,13 @@ kind.on('exit', (vitestCode, signaal) => {
     process.exit(1);
   }
 
-  if (!existsSync(METING)) {
+  // Bij een gefilterde run staat de uitslag in de deelmeting; de volledige
+  // meting is met opzet niet aangeraakt.
+  const bestand = GEFILTERD ? DEELMETING : METING;
+
+  if (!existsSync(bestand)) {
     fout([
-      'De testrunner heeft geen .vitest-count.json weggeschreven.',
+      `De testrunner heeft geen ${basename(bestand)} weggeschreven.`,
       'Dat betekent dat hij niet tot het einde is gekomen; de uitslag is onbekend.',
       `Exitcode van vitest zelf: ${vitestCode}.`,
     ]);
@@ -94,9 +116,9 @@ kind.on('exit', (vitestCode, signaal) => {
 
   let meting;
   try {
-    meting = JSON.parse(readFileSync(METING, 'utf8'));
+    meting = JSON.parse(readFileSync(bestand, 'utf8'));
   } catch (oorzaak) {
-    fout(['.vitest-count.json is onleesbaar:', String(oorzaak)]);
+    fout([`${basename(bestand)} is onleesbaar:`, String(oorzaak)]);
     process.exit(1);
   }
 

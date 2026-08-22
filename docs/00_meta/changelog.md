@@ -29,7 +29,55 @@ claim comes from the `OR` in its row-level-security policy. Fixing it means
 touching the security boundary, and `AGENTS.md` says that is a decision rather
 than a refactor. Named rather than quietly worked around.
 
-**Frontend budgets green**, and `npm run simulate -- --volume 20000` still passes.
+**Frontend budgets green.** The volume measurement was re-run at package size —
+20,000 orders, 265 HTTP requests, **71.3 s at 281 payments/s**, measured with
+`STROOMLIJN_SIMULATIE_VOLUME=20000`. Not with `npm run simulate -- --volume
+20000`, which this line originally cited: that command ignored its own flag. See
+the Phase 19 entry.
+
+---
+
+## 2026-08-22 — Phase 19: the gate, run in one go, and a command that measured nothing
+
+**Every gate step executed and pasted into**
+[phase12_to_19_final_report.md](phase12_to_19_final_report.md) — output, not a
+summary. Nineteen commands, all exit 0.
+
+**`npm run simulate -- --volume 20000` had never measured anything.** `npm run
+simulate` was a chain in `package.json`, so arguments arrived at the *reporter*,
+which ignored them. The command ran the default 500 orders, exited 0, and printed
+a convincing report — and it stood as a gate step in the phase 12–19 brief and as
+an evidence line in the Phase 17 changelog entry written earlier the same day.
+The 20,000-order figure itself was real, measured with
+`STROOMLIJN_SIMULATIE_VOLUME=20000`; only the command citing it was empty.
+`simulate.mjs` now drives the run and rejects a flag it does not know, guarded by
+five tests. Re-measured for real: **20,000 orders, 265 HTTP requests, 71.3 s at
+281 payments/s.** This is the Phase 12 defect one layer up — a command that
+appears to measure and does not is worse than one that is missing, because it
+answers.
+
+**`test:corpus` was blinding `docs:check`.** A filtered run overwrote
+`.vitest-count.json` with `{ tests: 6, full: false }`, and `test:corpus` sits
+before `docs:check` in the gate — so the guard that exists to stop documentation
+lying about test counts could never check them. A partial run now writes
+`.vitest-count.partial.json` and leaves the authoritative measurement alone.
+
+**The line count was stale by a factor of two.** `current_state.md` said
+`~38,500 lines of source` and had said so for ten phases; counted with
+`git ls-files` it is **76,929**, broken down by part so the next reader can
+re-derive it rather than trust it.
+
+**A product-version guard.** Ten places name a version — eight `package.json`
+files, `tauri.conf.json` and the shell’s `Cargo.toml` — and Tauri puts that
+version in the filename of every installer, which the download page reads from the
+release manifest. One drifting number means the page offers a file that does not
+exist, and no compiler sees it. `doctor --versions` now checks all ten plus the
+manifest; three mutations tried, three caught.
+
+**Not done, and said plainly:** AppImage and `.deb` were not built (Linux targets,
+Windows machine), CI has still never run, and the intermittent
+“close timed out” message on the embedded-database path is recorded rather than
+guessed at.
 
 ---
 
