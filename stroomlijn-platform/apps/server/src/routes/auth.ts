@@ -45,6 +45,12 @@ import {
   updateTenantName,
   writeAudit,
 } from '../repositories/identity.js';
+import {
+  leesRefreshCookie,
+  origineIsToegestaan,
+  wisRefreshCookie,
+  zetRefreshCookie,
+} from '../auth/refreshCookie.js';
 import type { Services } from '../services.js';
 
 /**
@@ -232,10 +238,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         }),
       });
 
+      zetRefreshCookie(reply, config, refresh.token);
       return reply.code(201).send({
         accessToken: access.token,
         expiresIn: access.expiresIn,
-        refreshToken: refresh.token,
         refreshExpiresIn: config.refreshTokenTtlSeconds,
         user: { id: created.owner.id, email: created.owner.email, role: created.owner.role },
         tenant: { id: created.tenant.id, slug: created.tenant.slug, name: created.tenant.name },
@@ -335,10 +341,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         sessionId: result.session.id,
       });
 
+      zetRefreshCookie(reply, config, refresh.token);
       return reply.code(200).send({
         accessToken: access.token,
         expiresIn: access.expiresIn,
-        refreshToken: refresh.token,
         refreshExpiresIn: config.refreshTokenTtlSeconds,
         user: { id: login.id, email: login.email, role: login.role },
         tenant:
@@ -431,10 +437,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         sessionId: result.session.id,
       });
 
+      zetRefreshCookie(reply, config, refresh.token);
       return reply.code(200).send({
         accessToken: access.token,
         expiresIn: access.expiresIn,
-        refreshToken: refresh.token,
         refreshExpiresIn: config.refreshTokenTtlSeconds,
         usedRecoveryCode: outcome.viaRecovery,
         user: { id: claims.sub, email: outcome.security.email, role: outcome.security.role },
@@ -449,14 +455,38 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
   app.post('/api/auth/refresh', {
     config: { rateLimit: { max: config.authRateLimitPerMinute * 3, timeWindow: '1 minute' } },
     handler: async (request, reply) => {
-      const body = asObject(request.body);
-      const presented = requireString(body, 'refreshToken', { maxLength: 512 });
+      /**
+       * CSRF, en waarom hier.
+       *
+       * Sinds de token in een cookie zit, stuurt de browser hem vanzelf mee —
+       * ook wanneer een vreemde pagina dit endpoint aanroept. De nieuwe
+       * access-token kan die pagina niet lezen (CORS), maar de verversing
+       * **roteert** wel: het echte tabblad biedt daarna een ingeleverde token
+       * aan, de diefstaldetectie slaat toe, en alle sessies van de gebruiker
+       * gaan eruit. Zonder deze controle kan iedere website de gebruiker
+       * uitloggen.
+       *
+       * De afweging tussen een origin-controle en een double-submit-token staat
+       * bij `refreshCookie.ts` en in DEC-029.
+       */
+      if (!origineIsToegestaan(request, config)) {
+        throw ApiError.forbidden('Dit verzoek komt niet van een bekende pagina');
+      }
+
+      const presented = leesRefreshCookie(request);
+      if (presented === undefined) throw ApiError.unauthorized('Geen refresh-token meegestuurd');
       const hash = hashSecret(presented);
 
       // De refresh-token wijst zelf de tenant aan; die lookup kan niet binnen
       // een tenant-context omdat we die nog niet kennen.
       const session = await database.withSystem((tx) => findSessionByRefreshHash(tx, hash));
-      if (session === undefined) throw ApiError.unauthorized('Onbekende refresh-token');
+      if (session === undefined) {
+        // Het cookie meteen weg. Anders blijft de browser bij elke poging
+        // dezelfde dode token aanbieden en ziet de gebruiker een fout die hij
+        // niet kan wegklikken.
+        wisRefreshCookie(reply, config);
+        throw ApiError.unauthorized('Onbekende refresh-token');
+      }
 
       if (session.revoked_at !== null) {
         // Hergebruik van een ingeleverde token: alles van deze gebruiker eruit.
@@ -474,11 +504,21 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
           return count;
         });
         request.log.warn({ userId: session.user_id, revoked }, 'hergebruik van refresh-token gedetecteerd');
+        wisRefreshCookie(reply, config);
         throw ApiError.unauthorized('Deze sessie is beëindigd. Log opnieuw in.');
       }
 
-      if (session.expires_at.getTime() <= Date.now()) throw ApiError.unauthorized('Refresh-token is verlopen');
-      if (session.user_status !== 'active') throw ApiError.forbidden('Dit account is gedeactiveerd');
+      // Bij elke definitieve afwijzing gaat het cookie weg: een token die nooit
+      // meer werkt, hoort niet bij elke pagina-lading opnieuw aangeboden te
+      // worden.
+      if (session.expires_at.getTime() <= Date.now()) {
+        wisRefreshCookie(reply, config);
+        throw ApiError.unauthorized('Refresh-token is verlopen');
+      }
+      if (session.user_status !== 'active') {
+        wisRefreshCookie(reply, config);
+        throw ApiError.forbidden('Dit account is gedeactiveerd');
+      }
 
       const next = generateRefreshToken();
       const created = await database.withTenant(session.tenant_id, async (tx) => {
@@ -501,10 +541,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
         sessionId: created.id,
       });
 
+      zetRefreshCookie(reply, config, next.token);
       return reply.send({
         accessToken: access.token,
         expiresIn: access.expiresIn,
-        refreshToken: next.token,
         refreshExpiresIn: config.refreshTokenTtlSeconds,
       });
     },
@@ -527,6 +567,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services): vo
           });
         });
       }
+      wisRefreshCookie(reply, config);
       return reply.code(204).send();
     },
   });

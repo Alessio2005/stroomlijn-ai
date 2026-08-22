@@ -3,7 +3,6 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   api,
   clearSession,
-  hasStoredSession,
   logout,
   restoreSession,
   setUnauthenticatedHandler,
@@ -227,7 +226,17 @@ type Phase = 'restoring' | 'offline' | 'anonymous' | 'authenticated';
 export function App(): JSX.Element {
   const queryClient = useQueryClient();
   const { path, navigate } = useRoute();
-  const [phase, setPhase] = useState<Phase>(hasStoredSession() ? 'restoring' : 'anonymous');
+  /**
+   * Altijd eerst proberen te herstellen.
+   *
+   * Sinds de refresh-token in een `HttpOnly`-cookie zit, kan deze code niet
+   * meer zien óf er een sessie is — en dat is precies het punt van dat cookie.
+   * De server weet het wel, dus die vragen we het: één POST die of een sessie
+   * teruggeeft of een 401. Een anonieme bezoeker ziet daardoor kort de
+   * laadstand in plaats van meteen het inlogscherm. Dat is de prijs, en hij is
+   * één verzoek van een paar milliseconden groot.
+   */
+  const [phase, setPhase] = useState<Phase>('restoring');
   const [session, setSession] = useState<MeResponse | null>(null);
   const [showStatusWhileOffline, setShowStatusWhileOffline] = useState(false);
   const [railOpen, setRailOpen] = useState(false);

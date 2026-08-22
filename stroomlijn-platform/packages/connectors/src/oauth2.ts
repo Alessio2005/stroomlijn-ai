@@ -28,14 +28,43 @@ export interface OAuth2ProviderDefinition {
   /**
    * Gebruikt deze provider PKCE (RFC 7636)?
    *
-   * `false` bij Moneybird en Exact Online: die kennen het niet, en een
-   * `code_challenge` meesturen naar een server die hem niet verwacht is
-   * onvoorspelbaar — sommige implementaties negeren onbekende parameters,
-   * andere weigeren het hele verzoek.
+   * ==========================================================================
+   * GEMETEN, NIET AANGENOMEN — 2026-08-21
+   * ==========================================================================
    *
-   * `true` bij Shopify. MED-05 in `audit.md` zegt: bouw het één keer in de
-   * declaratieve laag terwijl er nog maar twee providers zijn. Er waren er nog
-   * steeds twee; dit is de derde, en dus het moment.
+   * Hier stond eerder "die kennen het niet" zonder bron. Dat is precies de vorm
+   * van bewering die MED-05 in `audit.md` de vorige keer de mist in liet gaan.
+   * Daarom nu per provider nagekeken in de documentatie van de leverancier zelf:
+   *
+   * - **Moneybird — niet gedocumenteerd.** `developer.moneybird.com/authentication/`
+   *   noemt voor het autorisatieverzoek `client_id`, `redirect_uri`,
+   *   `response_type` en optioneel `scope`. `code_challenge`,
+   *   `code_challenge_method`, `code_verifier` en het woord PKCE komen er niet
+   *   in voor.
+   * - **Exact Online — niet gedocumenteerd.** De knowledge base ("Step 2. Set up
+   *   authorization requests") noemt precies vier parameters: `client_id`,
+   *   `redirect_uri`, `response_type` en `force_login`. Stap 3 noemt voor het
+   *   tokenverzoek `code`, `redirect_uri`, `grant_type`, `client_id` en
+   *   `client_secret` — geen `code_verifier`.
+   * - **Shopify — wel.** Zie `SHOPIFY_OAUTH` hieronder.
+   *
+   * ==========================================================================
+   * WAAROM "NIET GEDOCUMENTEERD" HIER "UIT" BETEKENT
+   * ==========================================================================
+   *
+   * Omdat aanzetten een gok is met de koppeling van een klant als inzet. Negeert
+   * de server `code_challenge`, dan hebben we niets gewonnen; weigert hij het
+   * verzoek, dan kan niemand meer koppelen. En de winst zou hoe dan ook klein
+   * zijn: PKCE beschermt in de eerste plaats **publieke** clients tegen het
+   * onderscheppen van de autorisatiecode op het apparaat. Stroomlijn is een
+   * vertrouwelijke client — de code komt binnen op onze eigen redirect-URI en de
+   * tokenruil draagt een client secret. Dat is geen reden om PKCE te laten
+   * liggen waar het kán (Shopify doet het), maar het is wel de reden dat het
+   * ontbreken ervan bij de andere twee geen open deur is.
+   *
+   * Navragen bij beide leveranciers of PKCE ondersteund wordt zonder dat het
+   * gedocumenteerd is, staat op de founder-checklist. Dat is een vraag die een
+   * mens moet stellen, geen aanname die code mag maken.
    */
   readonly usesPkce: boolean;
   /**
@@ -82,7 +111,32 @@ export const EXACT_ONLINE_OAUTH: OAuth2ProviderDefinition = {
   clientAuth: 'body',
   // Exact roteert de refresh-token bij élke refresh: de oude is daarna dood.
   rotatesRefreshToken: true,
-  refreshSkewSeconds: 60,
+  /**
+   * Nul, en dat is geen slordigheid maar Exact's eigen regel.
+   *
+   * ==========================================================================
+   * HIER STOND 60, EN DAT BRAK ELKE VERVERSING
+   * ==========================================================================
+   *
+   * Exact's knowledge base, "Step 3. Get/use access tokens", zegt het in twee
+   * zinnen die samen een venster van dertig seconden opleveren:
+   *
+   *   *"You can only request a new access token 9 minutes and 30 seconds after
+   *   you received it. If you request an access token before the 9 minutes and
+   *   30 seconds have passed, your call will be rejected with response code 401
+   *   and reason Access Token not expired."*
+   *
+   * Een token leeft 600 seconden. Verversen mag dus pas vanaf seconde 570. Met
+   * een skew van 60 vroeg `needsRefresh` om seconde 540 een nieuwe — dertig
+   * seconden te vroeg, en dus **elke keer** een 401. En omdat een mislukte
+   * verversing de koppeling op `expired` zet, was het gevolg niet een keurige
+   * herhaling maar een klant die Exact Online opnieuw moet koppelen.
+   *
+   * Met nul valt de ondergrens `MIN_REMAINING_SECONDS` (30) terug op precies wat
+   * Exact zelf adviseert: *"request a new access token not earlier than 30
+   * seconds before it expires."*
+   */
+  refreshSkewSeconds: 0,
   fallbackExpiresInSeconds: 600,
   usesPkce: false,
   requiresShop: false,

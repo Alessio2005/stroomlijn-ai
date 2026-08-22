@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App.js';
 import { renderWithProviders, stubFetch, type RouteMap } from './harness.js';
 
@@ -15,7 +15,18 @@ import { renderWithProviders, stubFetch, type RouteMap } from './harness.js';
  * overslaan en precies niets bewijzen over de fout die hier hersteld is.
  */
 
-const REFRESH_KEY = 'stroomlijn.refresh';
+/**
+ * Wie vraagt of er een sessie is, vraagt het de server.
+ *
+ * De refresh-token zit in een `HttpOnly`-cookie, dus `App` kan niet meer in
+ * `localStorage` kijken of er iets ligt. Hij begint altijd in `restoring` en
+ * laat `POST /api/auth/refresh` beslissen. Voor deze tests betekent dat: een
+ * anonieme bezoeker is een 401 op die route, een ingelogde een 200.
+ */
+const GEEN_SESSIE = new Response(
+  JSON.stringify({ error: { code: 'unauthorized', message: 'Geen refresh-token meegestuurd' } }),
+  { status: 401, headers: { 'content-type': 'application/json' } },
+);
 
 /** Een sessie zoals `/api/auth/me` hem teruggeeft, met net genoeg erin. */
 const SESSIE = {
@@ -27,19 +38,29 @@ const SESSIE = {
 
 const GEZOND = { ok: true, components: [] };
 
+/** Routes voor een bezoeker zonder sessie: de verversing wordt afgewezen. */
 function routes(extra: RouteMap = {}): RouteMap {
   return {
     'GET /api/health/deep': GEZOND,
     'GET /api/auth/me': SESSIE,
+    // Een nieuwe `Response` per aanroep: een `Response` kan maar één keer
+    // gelezen worden, en `restoreSession` probeert het meer dan eens.
+    'POST /api/auth/refresh': () => GEEN_SESSIE.clone(),
+    ...extra,
+  };
+}
+
+/** Routes voor iemand die al ingelogd is: de verversing slaagt. */
+function routesMetSessie(extra: RouteMap = {}): RouteMap {
+  return routes({
     'POST /api/auth/refresh': {
       accessToken: 'toegang',
-      refreshToken: 'ververs',
       expiresIn: 900,
       user: SESSIE.user,
       tenant: SESSIE.tenant,
     },
     ...extra,
-  };
+  });
 }
 
 /** Zet het adres zonder de router te hoeven starten. */
@@ -48,12 +69,7 @@ function op(pad: string): void {
 }
 
 beforeEach(() => {
-  localStorage.clear();
   op('/');
-});
-
-afterEach(() => {
-  localStorage.clear();
 });
 
 describe('Zonder sessie', () => {
@@ -85,7 +101,6 @@ describe('Zonder sessie', () => {
       routes({
         'POST /api/auth/login': {
           accessToken: 'toegang',
-          refreshToken: 'ververs',
           expiresIn: 900,
           user: SESSIE.user,
           tenant: SESSIE.tenant,
@@ -151,18 +166,22 @@ describe('Met een opgeslagen sessie', () => {
     /*
      * De meest waarschijnlijke fout in dit hele werkstuk.
      *
-     * `hasStoredSession()` zet de fase op `restoring`, en pas als de
-     * verversing rond is op `authenticated`. Zou het beginscherm ergens vóór
-     * die controle gerenderd worden, dan ziet iemand met een geldige sessie
-     * elke ochtend een flits van "Inloggen · Omgeving aanmaken" voordat zijn
-     * overzicht verschijnt. Dat is precies het soort defect dat je in een
-     * screenshot niet ziet.
+     * De fase begint op `restoring` en gaat pas op `authenticated` staan als
+     * de verversing rond is. Zou het beginscherm ergens vóór die uitkomst
+     * gerenderd worden, dan ziet iemand met een geldige sessie elke ochtend een
+     * flits van "Inloggen · Omgeving aanmaken" voordat zijn overzicht
+     * verschijnt. Dat is precies het soort defect dat je in een screenshot niet
+     * ziet.
+     *
+     * Sinds de token in een cookie zit, is er geen `localStorage`-vlag meer om
+     * te zetten: de server beslist. Dat maakt deze garantie strenger, want er is
+     * geen pad meer waarin de app dénkt dat er geen sessie is terwijl die er wel
+     * is.
      *
      * Vandaar: elke render vanaf het eerste beeld nakijken, niet alleen de
      * eindtoestand.
      */
-    localStorage.setItem(REFRESH_KEY, 'een-bewaarde-sessie');
-    stubFetch(routes({ 'GET /api/approvals?limit=100&status=pending': [] }));
+    stubFetch(routesMetSessie({ 'GET /api/approvals?limit=100&status=pending': [] }));
 
     const gezien: string[] = [];
     const kijk = (): void => {

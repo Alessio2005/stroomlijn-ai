@@ -549,3 +549,124 @@ suite('Eigen motor in het Control Plane', () => {
     });
   });
 });
+
+/**
+ * De tweede helft van MED-02, in het echte platform.
+ *
+ * ============================================================================
+ * WAAROM DIT EEN EIGEN SUITE IS EN GEEN TEST ERBIJ
+ * ============================================================================
+ *
+ * Omdat de allowlist hier gevuld moet zijn en hierboven juist leeg. Die twee
+ * kunnen niet in dezelfde opstelling: de test hierboven bewijst dat de node
+ * uitstaat zolang er niets op de lijst staat, en deze bewijst wat er gebeurt
+ * zódra er wel iets op staat.
+ *
+ * En dat is de kern van MED-02. `isAllowedHttpTarget` keurt een **naam**. Wie
+ * een naam op de lijst krijgt en daarna zijn A-record naar `169.254.169.254`
+ * verzet, laat onze motor het metadata-endpoint van de cloudleverancier bellen
+ * — en dat geeft inloggegevens terug. De naam blijft al die tijd keurig op de
+ * allowlist staan.
+ *
+ * `localhost` is hier de goedkoopste eerlijke proef: hij staat in elke
+ * hosts-file op `127.0.0.1`, dus hij is precies "een toegestane naam die naar
+ * binnen wijst", zonder dat er een netwerk of een DNS-truc aan te pas komt.
+ */
+suite('Uitgaand verkeer met een gevulde allowlist', () => {
+  let context: TestContext;
+  let tenant: TestTenant;
+  let token: string;
+  const gepind: { url: string; method: string }[] = [];
+
+  beforeAll(async () => {
+    context = await createTestContext(
+      { engineHttpAllowlist: ['localhost', '1.1.1.1'] },
+      {
+        // De gepinde weg loopt niet via `fetch`, dus de neptegenpartij van de
+        // testopstelling ziet hem niet. Zonder deze onderschepping zou de test
+        // het echte net op gaan.
+        pinnedFetch: async (url, _doel, verzoek) => {
+          gepind.push({ url, method: verzoek.method });
+          return new Response(JSON.stringify({ bereikt: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      },
+    );
+    tenant = await context.createTenant();
+    token = await context.login(tenant);
+  });
+
+  afterAll(async () => {
+    await context.close();
+  });
+
+  async function draai(url: string): Promise<{ status: string; errorMessage: string | null }> {
+    const workflow = await context.app.inject({
+      method: 'POST',
+      url: '/api/workflows',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: `Bellen naar ${url}`,
+        graph: {
+          version: 1,
+          nodes: [
+            { id: 'start', type: 'trigger.webhook', name: 'Webhook', parameters: {} },
+            { id: 'call', type: 'http.request', name: 'Externe API', parameters: { method: 'GET', url } },
+          ],
+          edges: [{ from: 'start', to: 'call' }],
+        },
+      },
+    });
+    expect(workflow.statusCode).toBe(201);
+    const workflowId = (JSON.parse(workflow.body) as { id: string }).id;
+
+    const endpoint = await context.app.inject({
+      method: 'POST',
+      url: '/api/webhook-endpoints',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { source: 'generic', workflowId, requireSignature: false },
+    });
+    const slug = (JSON.parse(endpoint.body) as { slug: string }).slug;
+
+    await context.app.inject({ method: 'POST', url: `/api/webhooks/${slug}`, payload: {} });
+
+    const stand = async (): Promise<{ status: string; error_message: string | null }> => {
+      const row = await context.database.withTenant(tenant.id, (tx) =>
+        tx.queryOne<{ status: string; error_message: string | null }>(
+          'SELECT status, error_message FROM executions WHERE workflow_id = $1 ORDER BY started_at DESC LIMIT 1',
+          [workflowId],
+        ),
+      );
+      return row ?? { status: 'onbekend', error_message: null };
+    };
+    await waitFor(async () => ['success', 'error'].includes((await stand()).status), {
+      description: `executie van ${workflowId} is klaar`,
+    });
+    const eind = await stand();
+    return { status: eind.status, errorMessage: eind.error_message };
+  }
+
+  it('weigert een toegestane naam die naar binnen wijst', async () => {
+    const uitkomst = await draai('https://localhost/latest/meta-data/');
+
+    expect(uitkomst.status).toBe('error');
+    expect(uitkomst.errorMessage).toContain('intern adres');
+    // En er is niets gebeld. Een weigering die het verzoek toch doet, is geen
+    // weigering.
+    expect(gepind).toEqual([]);
+  });
+
+  it('laat een toegestaan publiek doel wél door, via de gepinde weg', async () => {
+    // De andere helft: een guard die alles tegenhoudt is net zo kapot als een
+    // guard die niets tegenhoudt. En dat het verzoek in `gepind` terechtkomt,
+    // bewijst dat de motor de gepinde client gebruikt en niet het gewone
+    // `fetch` — waarmee de pin verloren zou gaan.
+    const uitkomst = await draai('https://1.1.1.1/data');
+
+    expect(uitkomst.errorMessage).toBeNull();
+    expect(uitkomst.status).toBe('success');
+    expect(gepind).toEqual([{ url: 'https://1.1.1.1/data', method: 'GET' }]);
+  });
+});

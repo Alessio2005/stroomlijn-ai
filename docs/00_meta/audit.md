@@ -2,7 +2,7 @@
 title: Audit — findings against documentation, code and external reality
 status: active
 owner: founder
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 source_of_truth: true
 ---
 
@@ -21,7 +21,7 @@ Severity: **CRITICAL** = can kill the company or make it illegal ·
 
 ---
 
-## Status of every finding — walked 2026-08-20
+## Status of every finding — walked 2026-08-22
 
 Added in Phase 11 because CRIT-02 sat here marked CRITICAL for two days after it
 was resolved, and `master_roadmap.md` kept gating on it. **A finding with no
@@ -43,18 +43,21 @@ the honest state and not a placeholder.
 | HIGH-05 | **PARTIALLY RESOLVED** 2026-08-12 | [competitive_analysis.md](../02_strategy/competitive_analysis.md) now names ZioSync, xCore and Combidesk with SRC references, and [DEC-015](decisions.md#dec-015) makes exception resolution the claim. **Still open:** nobody has trialled a single incumbent, so the exception gap is inferred from their marketing pages. Founder checklist item 7, under €100. |
 | HIGH-06 | **OPEN** | Unchanged and structural. One founder, and the plan still names more tracks than one person runs at once. [growth_strategy.md](../02_strategy/growth_strategy.md) states the weekly budget; nothing enforces it. |
 | MED-01 | **RESOLVED** 2026-08-13 | PostgreSQL `FOR UPDATE SKIP LOCKED` job queue with lease reclaim — migrations 009/010, `finance/worker.ts`, `finance/scheduler.ts`. Covered by tests including contention. |
-| MED-02 | **OPEN** | Still true and still documented honestly, now in `apps/server/src/engine/stroomlijnEngine.ts` itself: a hostname allowlist resolves at request time, so an attacker-controlled DNS record can point an allowed host at an internal address. Closing it needs an egress proxy with IP-level checks, or resolve-then-connect-to-the-resolved-IP. Not done. |
-| MED-03 | **RESOLVED (code)** 2026-08-12, **OPEN (operations)** | `purge_expired_audit_log()` exists and is tested since migration 007. **It is still not scheduled anywhere**, and an unscheduled purge function purges nothing. It is a step in the runbook — [implementation.md](../08_operations/implementation.md) — and it stays open until something runs it. |
-| MED-04 | **RESOLVED (code)** 2026-08-12, **OPEN (operations)** | Same shape as MED-03: `expire_stale_approvals()` exists and is tested; scheduling it is a runbook step. The second line of defence (revalidation after approval in `GuardedExecutionEngine`) *is* live and needs no scheduler. |
-| MED-05 | **OPEN** | Verified 2026-08-20: `grep -rn "code_challenge" packages/connectors/src apps/server/src` returns nothing. There are still only two providers, so the advice — build it once in the declarative layer — is still the cheap moment, and Shopify is the third. Carried into Workstream F. |
+| MED-02 | **RESOLVED** 2026-08-22 | Resolve-then-connect-to-the-resolved-IP, the second of the two routes this finding named. `apps/server/src/engine/outbound.ts`: `keurUitgaandDoel()` resolves the name and rejects if **any** returned address is internal — including `::ffff:169.254.169.254` and `64:ff9b::a9fe:a9fe`, the two forms that reach the cloud-metadata endpoint without the string `169.254.169.254` appearing in the URL. `pinnedFetch()` then connects to that vetted address over `node:https` with a pinned `lookup`, keeping `servername` on the original host so SNI and certificate validation still hold; redirects are not followed, because the vetted address applies to *this* request. 27 tests across `test/outbound.test.ts` and `test/engine.test.ts`, 14 mutations tried and 14 caught. Two runtime defects surfaced during the work that the typecheck could not see: a `require('undici')` in an ESM package, and Node's `{ all: true }` lookup shape. |
+| MED-03 | **RESOLVED** 2026-08-22 | `Housekeeper` (`apps/server/src/finance/housekeeping.ts`) runs `purge_expired_audit_log()` hourly, wired in `services.ts` and started in `index.ts`. **Per tenant**, and that detail is the finding: the function is `SECURITY INVOKER`, so the first version — called under the queue role — deleted nothing and reported `0` without an error, which looks exactly like a tidy database. Tests in `test/housekeeping.test.ts`, mutation-verified. |
+| MED-04 | **RESOLVED** 2026-08-22 | Same `Housekeeper` round, same per-tenant reason as MED-03. The second line of defence (revalidation after approval in `GuardedExecutionEngine`) was already live and needs no scheduler. |
+| MED-05 | **RESOLVED — restated first** 2026-08-22 | **The old row was measured against a tree the connector was not in.** `grep -rn "code_challenge"` now returns `packages/connectors/src/oauth2.ts:327-328`; PKCE landed with Shopify in `837b062` as a declarative `usesPkce` flag, exactly as this finding advised. What was left: the other two. Checked on 2026-08-21 in the vendors' own documentation — **Moneybird** ([developer.moneybird.com/authentication](https://developer.moneybird.com/authentication/)) documents `client_id`, `redirect_uri`, `response_type` and optional `scope`, no PKCE; **Exact Online** (KB *"Step 2. Set up authorization requests"*) documents exactly four parameters — `client_id`, `redirect_uri`, `response_type`, `force_login` — and step 3's token request has no `code_verifier`. Both stay `usesPkce: false`, recorded with that evidence at the field's definition. Sending an undocumented parameter is a gamble with a customer's connection as the stake, and Stroomlijn is a confidential client, which is not PKCE's threat model. Asking both vendors whether it is supported but undocumented is **founder checklist item 11**. Pinned by `test/oauth-refresh-window.test.ts`. |
 | MED-06 | **RESOLVED** 2026-08-12 | `packages/finance/src/money.ts` is integer minor units + ISO-4217 and the reconciliation subsystem uses nothing else. The `numeric(n,2)` columns in the ROI/billing tables are exact decimal and were never the finding's real target. |
 | MED-07 | **OPEN** | This is [DEC-009](decisions.md), and it is a founder decision, not an engineering one. Workstream F builds for the **custom-app** path per the brief's recommendation and says so in the code; the OAuth flow is the only part that differs. |
 | MED-08 | **RESOLVED** 2026-08-19 | `cases.html` no longer exists — the site was rebuilt with 11 routes and no case studies. Rule 2 in [website.md](../10_sales_marketing/website.md) now forbids an unlabelled product image, and rule 1 forbids a claim without a source. |
 | LOW-01 | **SUPERSEDED** | The file this finding is about — `docs/README.md` — no longer exists; the knowledge base was restructured under [DEC-007](decisions.md) and the entry point is now [current_state.md](current_state.md), which states the ICP from [icp.md](../02_strategy/icp.md). Verified 2026-08-20: `find docs -name README.md` returns only two integration/feature index files, neither of which describes the product. |
-| LOW-02 | **OPEN** | `routes/approvals.ts` still returns `actorId` as a raw UUID. Cosmetic until a second person uses the same tenant, which has not happened, because there are no tenants. |
+| LOW-02 | **RESOLVED** 2026-08-22 | `listApprovals` left-joins `users`, so `/api/approvals` returns `decidedByName` and `decidedByEmail` beside the id, and `views/Approvals.tsx` renders *"besloten &lt;datum&gt; door &lt;naam&gt;"*. `LEFT`, not inner: an inner join would have dropped every undecided approval from the list the customer actually works in — which is what the second test checks, and what mutation L1 proves it catches. |
 | LOW-03 | **RESOLVED (by naming it)** | The two Mollie relationships are named explicitly in [mollie.md](../05_integrations/mollie.md). Nothing else can be done about a genuine ambiguity except to write it down where people read it. |
-| LOW-04 | **OPEN** | `workflow.update` audit metadata still logs only `{ active }`. ROI parameters and names still change without an audit trail, and those affect billing. Small, real, and cheap to fix in the phase that next touches that route. |
+| LOW-04 | **RESOLVED** 2026-08-22 | `workflow.update` audit metadata now records the name and the ROI parameters that changed, with numeric normalisation so `"12"` and `12` do not read as a change. Those two fields drive billing, which is why a LOW label was the wrong size for it. |
 | LOW-05 | **OPEN — founder** | SBI code choice at incorporation. Founder checklist item 1. |
+| [MED-09](#med-09) | **RESOLVED** 2026-08-22 | *New, found in Phase 18 while re-measuring MED-05.* Exact Online rejects a refresh that arrives before the token is 9 min 30 s old, with `401 Access Token not expired`. `refreshSkewSeconds` was **60** against a 600-second token, so every scheduled refresh fired at second 540 — thirty seconds inside the forbidden window. And a failed refresh marks the connection `expired`, so the customer would have had to reconnect Exact Online by hand. Now `0`, which the `MIN_REMAINING_SECONDS` floor turns into exactly what Exact advises. `test/oauth-refresh-window.test.ts` pins both edges of the 30-second window; mutations on the skew and on the floor are both caught. |
+| [MED-10](#med-10) | **RESOLVED** 2026-08-22 | *New in Phase 18 — carried in from finding G-3 of the phase 12–19 prompt, where it also gated the desktop release.* The refresh token lived in `localStorage`: a multi-day key in a store any script can read. It is now an `HttpOnly; Secure; SameSite=Strict` cookie on `Path=/api/auth`, with the `__Secure-` prefix over TLS and no `Domain`; it appears in no response body and `apps/web` stores nothing. CSRF is answered with an origin check rather than a double-submit token — [DEC-029](decisions.md#dec-029) sets out why. Rotation and reuse detection are unchanged and still tested. 37 tests in `test/auth.test.ts`; eight mutations tried, eight caught, two of which exposed tests that claimed more than they proved. |
+| [LOW-06](#low-06) | **OPEN — accepted, with a reason** | *New, found in Phase 18.* `cargo audit` reports **0 vulnerabilities** and **17 warnings** over 471 crates: `atk`, `atk-sys`, `gdk`, `gdk-sys`, `gdkwayland-sys`, `gdkx11`, `gdkx11-sys`, `gtk`, `gtk-sys`, `gtk3-macros`, `proc-macro-error`, `unic-char-property`, `unic-char-range`, `unic-common`, `unic-ucd-ident`, `unic-ucd-version` (unmaintained) and `glib` (unsound iterator impls). Every one is transitive through Tauri's Linux GTK3 backend; `Cargo.toml` names exactly two crates, both Tauri. They clear when Tauri moves to GTK4, and not before. Now checked on every CI run so the count cannot grow unnoticed. |
 
 ---
 
@@ -373,10 +376,22 @@ retry. Acceptable at zero customers; unacceptable for financial writes. The port
 was designed to accept a queue without touching the engine — do that before the
 first paying tenant.
 
-### MED-02 — `http.request` allowlist does not stop DNS rebinding
+### MED-02 — `http.request` allowlist does not stop DNS rebinding — **RESOLVED 2026-08-22** {#med-02}
 Documented honestly in D-09. A hostname allowlist resolves at request time; an
 attacker-controlled DNS record can point an allowed host at an internal IP.
 Needs an egress proxy with IP-level checks, or resolve-then-connect-to-resolved-IP.
+
+> Closed with the second route. `engine/outbound.ts` resolves the name, rejects
+> if **any** address is internal, and then connects to that vetted address with a
+> pinned `lookup` — because checking and then letting `fetch` resolve again is a
+> TOCTOU with exactly the window rebinding needs. `servername` stays on the
+> original host, so TLS still validates against the name. Redirects are not
+> followed: the vetted address applies to this request only, and a 302 would be
+> resolved outside the check.
+>
+> The tests cover `169.254.169.254` in three shapes — plain, `::ffff:`-mapped and
+> NAT64 — because the last two reach the metadata endpoint without that string
+> appearing anywhere in the URL.
 
 ### MED-03 — No retention policy on `audit_log` — **RESOLVED 2026-08-12**
 > Migration 007 adds `retain_until` (default 24 months, backfilled) and
@@ -398,10 +413,18 @@ requires a defined retention period. 24 months is defensible. See
 that is later clicked would execute against a state that has moved on — exactly
 the failure the roadmap §16 warns about.
 
-### MED-05 — No PKCE in the OAuth2 flow
+### MED-05 — No PKCE in the OAuth2 flow — **RESOLVED 2026-08-22** {#med-05}
 `buildAuthorizationUrl` has no `code_challenge`. Not required by Moneybird or
 Exact today. Shopify and future providers will want it. Build it once in the
 declarative layer while there are only two providers.
+
+> The advice was taken and then the finding was not re-read. PKCE went in with
+> Shopify as a declarative `usesPkce` flag; the row above kept quoting a `grep`
+> from before that commit. Re-measured, then finished: Moneybird and Exact both
+> document their authorization parameters exhaustively and neither list includes
+> PKCE, so both stay off — with the vendor page and the date written at the
+> field, not in a commit message. Whether either supports it undocumented is a
+> question for a human to ask, and it is on the founder checklist.
 
 ### MED-06 — Money is integer cents in billing, `numeric` elsewhere
 `plans`/`subscriptions` correctly use integer cents. `minutes_saved_per_run`,
@@ -421,6 +444,54 @@ go-to-market. Unanswered: OQ-P0-004.
 "Content-motor" as cases with hours and euros. With zero customers these are
 illustrations. If they read as case studies, that is misleading.
 
+### MED-10 — The refresh token was readable by any script on the page — **RESOLVED 2026-08-22** {#med-10}
+Recorded here in Phase 18; it entered as finding G-3 of the phase 12–19 prompt,
+where it was also named as the thing blocking the desktop release. That framing
+was right: shipping an installable application around a credential any script can
+read makes the problem worse, because the window looks more trustworthy than a
+browser tab.
+
+`localStorage` holds a key with a lifetime measured in days, in a store shared
+with every script on the page — including one that arrives through a dependency
+update nobody read. The rotation and reuse detection already in place are good,
+and they detect theft *after* it has happened. This removes the theft.
+
+The cookie, the four attributes and the CSRF reasoning are in
+[DEC-029](decisions.md#dec-029) and
+[authentication.md](../04_technical/authentication.md).
+
+Two of the eight mutations run against this work failed to be caught on the first
+attempt, and both were the test's fault rather than the code's:
+
+- `expect(regel).toContain('Secure')` passed with the `Secure` attribute removed,
+  because the cookie is **named** `__Secure-stroomlijn_refresh`. The assertion now
+  splits the header and checks the attribute.
+- The cross-site test passed with the endpoint's allowlist check disabled, because
+  the CORS layer refuses an unknown `Origin` before the handler runs. The test now
+  says which layer answers, and a second test shows the gap the endpoint check
+  actually closes: CORS deliberately lets a request with no `Origin` through.
+
+### MED-09 — Exact Online refuses a refresh that comes too early — **RESOLVED 2026-08-22** {#med-09}
+Found on 2026-08-22 while re-measuring MED-05 against Exact's own documentation.
+Exact's KB, *"Step 3. Get/use access tokens"*:
+
+> *"You can only request a new access token 9 minutes and 30 seconds after you
+> received it. If you request an access token before the 9 minutes and 30 seconds
+> have passed, your call will be rejected with response code 401 and reason
+> Access Token not expired."*
+
+An Exact access token lives 600 seconds, so refreshing is permitted only between
+second 570 and second 600 — a window thirty seconds wide. `refreshSkewSeconds`
+was 60, which asks at second 540. Every scheduled refresh would have been
+rejected, and because `refreshLocked` marks a failed refresh as `expired`, the
+result would not have been a retry but a customer having to reconnect Exact
+Online by hand.
+
+This is the same class as the Shopify API version and Mollie's four decimals: a
+vendor fact that was assumed rather than read. It is fixed and it is pinned by a
+test that walks the whole lifetime second by second, so neither edge of the
+window can drift.
+
 ---
 
 ## LOW
@@ -430,6 +501,77 @@ illustrations. If they read as case studies, that is misleading.
 - **LOW-03** — Two Mollie relationships exist (Mollie as a customer connector; Mollie/Stripe as Stroomlijn's own biller). Easy to confuse in code and in conversation; named explicitly in [mollie.md](../05_integrations/mollie.md).
 - **LOW-04** — `workflow.update` audit metadata logs only `{ active }`; ROI parameters and names change silently, and those affect billing.
 - **LOW-05** — SBI code 62020 in D-01 is plausible for consultancy; a SaaS product may fit 62010/63111 better. Check with the KvK at incorporation.
+- **LOW-06** — {#low-06} `cargo audit`: 0 vulnerabilities, 17 unmaintained/unsound warnings across 471 crates, all transitive through Tauri's Linux GTK3 backend. Accepted, because there is nothing to act on from a `Cargo.toml` with two Tauri crates in it; now measured on every CI run so the number cannot creep. Revisit when Tauri ships a GTK4 backend.
+
+---
+
+## Phase 17 findings — measured 2026-08-21
+
+`EXPLAIN (ANALYZE, BUFFERS)` on the hot queries, with enough rows for the planner
+to have an opinion. On an empty table PostgreSQL picks a sequential scan and is
+right to; a plan assertion on an empty database measures its own fixture.
+
+| # | Finding | Status |
+|---|---|---|
+| **G-14** | **The job-queue claim reads the whole queue on every claim.** Measured with 100,000 queued jobs: `Seq Scan on job_queue (rows=100000)` followed by a top-N sort, **52 ms per claim**, by every worker, every round. That is precisely what `FOR UPDATE SKIP LOCKED` exists to avoid. Two causes, and only one of them was fixable here. | **PARTIALLY RESOLVED / OPEN — needs a decision** |
+| **G-15** | `job_queue_claim_idx` is `(state, run_after, priority)` while the claim orders by `priority, run_after, created_at`. After the equality on `state`, `priority` has to be the first sort column and it was last, so the index could never satisfy the ordering. | **RESOLVED** 2026-08-21 — migration 013 adds `(state, priority, run_after, created_at)`, partial on the two claimable states. The old index stays: it covers the statistics and cleanup queries, which filter without ordering |
+
+### Why G-14 is not closed, and why that is not a shrug
+
+The index is now correct and still unused, because the index is not the binding
+constraint. **The RLS policy is.** `job_queue` carries two permissive policies,
+and PostgreSQL combines those with `OR`:
+
+```
+(tenant_id = current_setting('app.tenant_id'))
+OR (coalesce(current_setting('app.queue_worker'), 'off') = 'on')
+```
+
+`current_setting` is `STABLE`, not `IMMUTABLE`, so the planner cannot fold either
+branch away and must evaluate the disjunction per row. No index defeats that.
+
+The way forward touches the security boundary — a `SECURITY DEFINER` function
+allowed to do the claim and nothing else — and `AGENTS.md` is explicit that a
+change to RLS is a decision, not a refactor. It is written up rather than made.
+
+**It is not urgent yet and the reason is worth stating:** with no customers the
+queue is empty, and at 4,000 jobs the claim costs 5.9 ms. It becomes urgent at
+the first backfill, which puts tens of thousands of jobs in at once — and that is
+the *first* thing a new customer triggers.
+
+`performance.test.ts` pins the plan as it is measured today rather than as we
+would like it. If the shape changes in either direction, it goes red and somebody
+finds out.
+
+### What was already right
+
+- `listUnreconciledPayouts` — index scan on `canonical_payouts_date_idx`, nested
+  loop anti join, no sequential scan. (Its first red flag was a false positive of
+  the test's own fixture: `canonical_payout_lines` was empty.)
+- Payment lookup by channel reference — `canonical_payments_lookup_idx`, no scan,
+  no sort.
+- Every tenant-scoped table already carries a `(tenant_id, …)` composite index.
+  This phase found nothing missing there.
+
+### Frontend budgets — unchanged, byte for byte
+
+| | Phase 11 | Now | Budget |
+|---|---|---|---|
+| First-load JS, gzip | 76,768 B | **76,768 B** | ≤ 79,000 |
+| First-load CSS, gzip | 8,578 B | **8,578 B** | ≤ 9,000 |
+
+Identical. The desktop shell adds nothing to the web bundle, which is what
+"renders `apps/web` over the network" is supposed to mean.
+
+### A tooling limitation found on the way
+
+`CREATE INDEX CONCURRENTLY` cannot run inside a transaction block, and the
+migration runner wrapped every migration in one. `AGENTS.md` forbids a single
+locking migration on financial records, so the capability was missing exactly
+where the rule needs it. Migrations can now opt out with `-- @zonder-transactie`
+on the first line, which trades the rollback for the ability to build an index
+without locking — so such a migration should contain one statement, and the error
+message says so when it fails.
 
 ---
 

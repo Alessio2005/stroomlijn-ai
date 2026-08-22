@@ -105,6 +105,9 @@ export function Approvals(): JSX.Element {
         <p className="small muted">
           Aangevraagd {formatDateTime(current.requestedAt)}
           {current.decidedAt !== null && ` · besloten ${formatDateTime(current.decidedAt)}`}
+          {/* De naam erbij, niet de UUID: zie LOW-02. Ontbreekt de naam, dan is
+              de gebruiker verwijderd — dan liever niets dan een lege "door". */}
+          {current.decidedByName !== null && ` door ${current.decidedByName}`}
           {current.decisionNote !== null && current.decisionNote !== '' && ` · "${current.decisionNote}"`}
         </p>
       </div>

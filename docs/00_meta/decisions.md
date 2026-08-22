@@ -2,7 +2,7 @@
 title: Decision Log
 status: active
 owner: founder
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 source_of_truth: true
 ---
 
@@ -734,6 +734,94 @@ Status values: `DECIDED` · `OPEN` · `SUPERSEDED`
   appears only in the vendor's examples **warns** — it exists and we depend on it,
   but the vendor does not formally promise it (`settlementAmount` is exactly
   this). A field that appears nowhere **fails**: we invented it.
+
+---
+
+## DEC-029 — The refresh token lives in an `HttpOnly` cookie, and CSRF is answered with an origin check {#dec-029}
+- **Date:** 2026-08-22 · **Status:** DECIDED · **Decided by:** founder
+- **Context:** finding G-3. The refresh token sat in `localStorage` — a key with
+  a lifetime measured in days, in a store any script on the page can read,
+  including one that arrives through a dependency. One XSS and an attacker holds
+  not a fifteen-minute session but the means to renew it indefinitely, after the
+  user has closed the browser. The rotation and reuse-detection that already
+  existed are good, but they detect theft *after* it happened.
+- **Decided:** the token moves to a cookie with `HttpOnly; Secure;
+  SameSite=Strict`, `Path=/api/auth`, and no `Domain`. It no longer appears in
+  any response body. `apps/web` stores nothing at all.
+
+### Why `Path=/api/auth` and not `/api/auth/refresh`
+Tighter is better right up to the point where it breaks something. A `Set-Cookie`
+only deletes a cookie on the **same path**, so a cookie scoped to the refresh
+endpoint alone cannot be cleared by `/api/auth/logout`. `/api/auth` is the
+smallest path both routes sit under. The cookie still travels with a handful of
+auth calls and with nothing else in the API.
+
+### Why no `Domain` attribute
+Without it the cookie belongs to exactly the host that set it. With
+`Domain=stroomlijn.ai` every subdomain would receive it — including the marketing
+site and anything temporary anyone ever parks there.
+
+### Why `__Secure-` and not `__Host-`
+`__Host-` is the stronger prefix, and it requires `Path=/`. That is one
+requirement too many: we want the narrow path. `__Secure-` enforces the part we
+do want — the browser rejects the cookie if `Secure` is missing — and leaves the
+path alone. Over plain HTTP (local development) the prefix is not allowed at all,
+so the name falls back to the bare form; both names are read, so switching TLS on
+does not log everyone out.
+
+### CSRF: origin check, not double-submit
+A cookie is sent automatically, which makes `/api/auth/refresh` reachable from
+any page. The attacker cannot **read** the new access token — CORS stops that —
+but they do not need to. Every refresh **rotates**: force one, and the legitimate
+tab then presents a surrendered token, reuse-detection fires, and every session
+that user has is revoked. Any website could log a Stroomlijn customer out.
+
+Two defensible answers:
+
+| | Double-submit token | Origin check |
+|---|---|---|
+| New secret to manage | yes | no |
+| Requires a JS-readable cookie | **yes** | no |
+| Reuses something already deployed | no | `STROOMLIJN_CORS_ORIGINS` |
+| Extra plumbing through the desktop shell | yes | no |
+
+**Chosen: the origin check.** A double-submit token needs a second cookie that
+JavaScript *can* read, which is the exact category of value this decision is
+removing. The origin allowlist already exists, is already enforced as non-loopback
+in production, and is already correct in every environment.
+
+The endpoint requires an `Origin` header on the allowlist and rejects the request
+otherwise — including when the header is absent. That last part is the half the
+CORS layer does not cover: `app.ts` deliberately lets a request with no `Origin`
+through, because that is server-to-server traffic and falls outside the CORS
+model. For this endpoint there is no such caller — the credential is a browser
+cookie — so the rule is stricter here than it is anywhere else in the API.
+
+`SameSite=Strict` does much the same work. That is not a reason to pick one: the
+cookie attribute depends on the browser honouring it, the origin check is enforced
+by the server. Two locks of different make.
+
+### What this costs
+`hasStoredSession()` is gone: the client can no longer tell whether a session
+exists, which is the point of `HttpOnly`. The dashboard now always starts in its
+restoring state and asks the server — one POST that returns a session or a 401.
+An anonymous visitor sees the loading state for the length of one request instead
+of the login screen immediately. That is the whole price.
+
+### The desktop shell
+Inherits it and stores nothing. The shell loads the real origin
+(`WebviewUrl::External`), so the WebView is a browser and the cookie behaves
+exactly as it does in one. That the shell *cannot* store anything is checked
+structurally by `scripts/desktop-guard.mjs`: no storage plugin in `Cargo.toml`,
+no storage permission in `capabilities/`, `withGlobalTauri` and `assetProtocol`
+both off. Absence of behaviour cannot be shown by sampling; absence of an API can.
+
+### Breaking change
+`/api/auth/register`, `/api/auth/login`, `/api/auth/login/totp` and
+`/api/auth/refresh` no longer return `refreshToken` in the body, and
+`/api/auth/refresh` no longer accepts one. Keeping a body fallback would have
+left the original vulnerability reachable by any client that chose it. There are
+no customers, so the cost of the break is zero today and would not stay that way.
 
 ---
 

@@ -197,7 +197,53 @@ export async function teardown(): Promise<void> {
     postgres = undefined;
   }
   if (dataDirectory !== undefined) {
-    rmSync(dataDirectory, { recursive: true, force: true });
+    await verwijderMetGeduld(dataDirectory);
     dataDirectory = undefined;
   }
+}
+
+/**
+ * De datamap weggooien, en niet omvallen als Windows hem nog vasthoudt.
+ *
+ * ============================================================================
+ * WAAROM HIER EEN LUS STAAT EN GEEN `rmSync`
+ * ============================================================================
+ *
+ * `postgres.stop()` keert terug zodra het hoofdproces weg is. Op Windows leeft
+ * de checkpointer soms nog een fractie langer, en zolang die een bestand open
+ * heeft, geeft `rmdir` `EBUSY`. Dat kwam er in de uitvoer uit als:
+ *
+ *   `[Error: EBUSY: resource busy or locked, rmdir 'C:...stroomlijn-pg-14IFRb']`
+ *
+ * gevolgd door *"Tests closed successfully but something prevents the main
+ * process from exiting"* — een groene suite met een rode staart. Op een
+ * bouwmachine is dat geen schoonheidsfoutje: de job blijft hangen tot zijn
+ * time-out.
+ *
+ * Vandaar: een paar korte pogingen, en daarna opgeven **met een melding**. Een
+ * achtergebleven map in `%TEMP%` is geen testfout — de tests zijn al gedraaid en
+ * al beoordeeld — maar hem stilzwijgend laten staan is hoe een tijdelijke map
+ * een permanente wordt. Wie het ziet, kan hem weggooien.
+ */
+async function verwijderMetGeduld(map: string): Promise<void> {
+  const pogingen = [0, 100, 250, 500, 1000];
+  for (const wachten of pogingen) {
+    if (wachten > 0) await new Promise((klaar) => setTimeout(klaar, wachten));
+    try {
+      rmSync(map, { recursive: true, force: true });
+      return;
+    } catch (fout) {
+      const code = (fout as NodeJS.ErrnoException).code;
+      // Alleen "hij is nog bezig" is het wachten waard. Een rechtenprobleem of
+      // een kapot pad lost zich met tijd niet op.
+      if (code !== 'EBUSY' && code !== 'ENOTEMPTY' && code !== 'EPERM') throw fout;
+    }
+  }
+  process.stdout.write(
+    [
+      `! tijdelijke databasemap kon niet worden opgeruimd en blijft staan: ${map}`,
+      '  (de tests zijn wel gedraaid; dit is opruiming, geen uitslag)',
+      '',
+    ].join('\n'),
+  );
 }

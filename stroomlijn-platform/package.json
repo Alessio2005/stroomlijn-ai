@@ -36,6 +36,7 @@
     "key:generate": "tsx apps/server/src/security/rotate-cli.ts generate",
     "key:rotate": "tsx apps/server/src/security/rotate-cli.ts rotate",
     "licence:audit": "node scripts/licence-audit.mjs",
+    "desktop:guard": "node scripts/desktop-guard.mjs",
     "licence:audit:cargo": "node scripts/licence-audit-cargo.mjs",
     "links:check": "node scripts/cross-links.mjs",
     "migrate": "npm run migrate -w @stroomlijn/control-plane",

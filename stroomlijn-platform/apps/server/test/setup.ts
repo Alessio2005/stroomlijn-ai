@@ -7,7 +7,7 @@ import { loadEnvFile } from '../src/env.js';
 import { RecordingMailer } from '../src/mail/mailer.js';
 import { hashPassword } from '../src/security/password.js';
 import { createTenantWithOwner } from '../src/repositories/identity.js';
-import type { Services } from '../src/services.js';
+import type { ServiceOverrides, Services } from '../src/services.js';
 
 /**
  * Testopstelling.
@@ -149,7 +149,17 @@ export interface TestContext {
   close(): Promise<void>;
 }
 
-export async function createTestContext(configOverrides: Partial<Config> = {}): Promise<TestContext> {
+export async function createTestContext(
+  configOverrides: Partial<Config> = {},
+  /**
+   * Doorgeefluik naar `createServices`, voor de paden die niet via `fetch` lopen.
+   *
+   * Op dit moment is dat er precies één: `pinnedFetch`, de uitgaande weg van de
+   * `http.request`-node. Die gaat bewust niet via `fetch` — zie `outbound.ts` —
+   * dus de neptegenpartij hierboven onderschept hem niet.
+   */
+  serviceOverrides: Pick<ServiceOverrides, 'pinnedFetch'> = {},
+): Promise<TestContext> {
   const config = testConfig(configOverrides);
   const upstream = createFakeUpstream();
   const database = new Database({
@@ -159,7 +169,7 @@ export async function createTestContext(configOverrides: Partial<Config> = {}): 
   });
 
   const mailer = new RecordingMailer();
-  const { app, services } = await buildApp(config, { database, fetch: upstream.fetch, mailer });
+  const { app, services } = await buildApp(config, { database, fetch: upstream.fetch, mailer, ...serviceOverrides });
   const createdTenants: string[] = [];
 
   return {

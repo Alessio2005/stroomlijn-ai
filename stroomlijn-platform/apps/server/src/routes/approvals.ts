@@ -46,6 +46,10 @@ export function registerCollaborationRoutes(app: FastifyInstance, services: Serv
         requestedAt: row.requested_at,
         decidedAt: row.decided_at,
         decidedBy: row.decided_by,
+        // LOW-02: de UUID alleen zei niemand iets. Naam en e-mailadres komen uit
+        // dezelfde tenant en zijn `null` als de gebruiker verwijderd is.
+        decidedByName: row.decided_by_name,
+        decidedByEmail: row.decided_by_email,
         decisionNote: row.decision_note,
       }));
     },

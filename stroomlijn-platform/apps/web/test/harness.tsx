@@ -46,6 +46,15 @@ export function stubFetch(routes: RouteMap): FetchStub {
       });
     }
     const payload = typeof handler === 'function' ? (handler as (input: unknown) => unknown)(body) : handler;
+    /*
+     * Een route mag een kant-en-klare `Response` teruggeven.
+     *
+     * Nodig sinds de refresh-token in een `HttpOnly`-cookie zit: de vraag "is er
+     * een sessie?" wordt nu beantwoord door `POST /api/auth/refresh` met 200 of
+     * 401, en zonder deze tak kan een stub geen 401 uitdrukken. Dan zou elke
+     * test met een anonieme bezoeker stilzwijgend als ingelogd tellen.
+     */
+    if (payload instanceof Response) return payload;
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
   });
 

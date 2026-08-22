@@ -70,6 +70,31 @@ jobs:
           fi
           echo "✓ geen ingevulde sleutels gevonden"
 
+      - name: Geen leveranciersleutels in de broncode
+        # De guard hierboven kent precies drie namen: onze eigen
+        # STROOMLIJN_-variabelen. Een geplakte sleutel van een leverancier komt
+        # daar niet doorheen, en dat is nu juist de sleutel die geld kost.
+        #
+        # De patronen zijn strak gekozen zodat testfixtures er niet in vallen.
+        # `shpat_geheim` en `sk_test_stroomlijn` staan in de tests en horen daar
+        # ook — een fixture is per definitie geen productiegeheim. Een écht
+        # Shopify-token is `shpat_` plus 32 hex; dat is het verschil.
+        #
+        # Mollie is de uitzondering: een live-sleutel is `live_` plus dertig
+        # alfanumerieke tekens, en een placeholder in een test ziet er precies zo
+        # uit. Daar zijn testbestanden dus uitgesloten, en dat staat hier zodat
+        # niemand hoeft te raden waarom.
+        run: |
+          hits="$(git grep -nIE '(sk_live_[A-Za-z0-9]{20,}|rk_live_[A-Za-z0-9]{20,}|shpat_[a-f0-9]{32}|shpss_[a-f0-9]{32}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----|untrusted comment: minisign)' -- . ':!*.example' ':!.github/**' || true)"
+          mollie="$(git grep -nIE 'live_[A-Za-z0-9]{30,}' -- . ':!*.example' ':!.github/**' ':!*/test/*' ':!*.test.ts' || true)"
+          if [ -n "$hits" ] || [ -n "$mollie" ]; then
+            echo "::error::Er staat een leveranciersleutel in de broncode:"
+            echo "$hits"
+            echo "$mollie"
+            exit 1
+          fi
+          echo "OK geen leveranciersleutels gevonden"
+
       - name: Geen externe motor meer in de broncode
         # De externe executiemotor stond onder de Sustainable Use License: gebruik
         # mag alleen "for your own internal business purposes or for non-commercial
@@ -91,7 +116,7 @@ jobs:
         #    zijn eigen configuratie.
         #  - docs/** en CHANGELOG  Daar hoort de geschiedenis juist wel te staan.
         run: |
-          hits="$(git grep -nI -i -e 'n8n' --             'stroomlijn-platform/apps'             'stroomlijn-platform/packages'             'stroomlijn-platform/infra'             'stroomlijn-platform/scripts'             ':!stroomlijn-platform/infra/db/migrations/*'             ':!stroomlijn-platform/apps/server/test/migrations.test.ts'             ':!stroomlijn-platform/scripts/docs-check.mjs'             ':!*/dist/*' || true)"
+          hits="$(git grep -nI -i -e 'n8n' --             'stroomlijn-platform/apps'             'stroomlijn-platform/packages'             'stroomlijn-platform/infra'             'stroomlijn-platform/scripts'             'stroomlijn-platform/tools'             ':!stroomlijn-platform/infra/db/migrations/*'             ':!stroomlijn-platform/apps/server/test/migrations.test.ts'             ':!stroomlijn-platform/scripts/docs-check.mjs'             ':!*/dist/*' || true)"
           if [ -n "$hits" ]; then
             echo "::error::De verwijderde executiemotor wordt weer genoemd in de broncode:"
             echo "$hits"
@@ -106,6 +131,17 @@ jobs:
             exit 1
           fi
           echo "OK vendor/ is uitgesloten"
+
+      - name: De desktopschil bewaart niets
+        # Structureel te controleren, en daarom hier en niet in de desktop-job:
+        # dit heeft geen Rust-toolchain nodig, alleen de manifesten.
+        #
+        # De refresh-token verhuisde uit `localStorage` naar een HttpOnly-cookie.
+        # Die verhuizing is niets waard als de schil eromheen alsnog een kopie op
+        # schijf zet, en Tauri maakt dat controleerbaar: zonder opslagplugin en
+        # zonder opslagrecht is er geen pad naar schijf.
+        working-directory: stroomlijn-platform
+        run: node scripts/desktop-guard.mjs
 
       - name: Geen restrictieve licenties
         # Faalt op elk pakket met een licentie buiten de allowlist in
@@ -722,6 +758,26 @@ jobs:
         # helemaal niet, controleert het makkelijke deel.
         working-directory: stroomlijn-platform
         run: node scripts/licence-audit-cargo.mjs
+
+      - name: Cargo-kwetsbaarheden
+        # `npm audit` draait al voor beide JavaScript-projecten. Zonder dit
+        # draaide er niets over de 471 crates die met Tauri meekomen, en dat is
+        # de helft van de installer die de klant uitvoert.
+        #
+        # Alleen op Linux: de advisory-database is platformonafhankelijk, dus hem
+        # tweemaal ophalen levert twee keer hetzelfde antwoord op.
+        #
+        # `cargo audit` eindigt op 0 zolang er geen **kwetsbaarheid** is; de
+        # unmaintained-waarschuwingen tellen daar niet in mee. Dat is hier de
+        # bedoeling: alle zeventien komen uit Tauri's GTK3-laag op Linux (`atk`,
+        # `gdk`, `gtk`, `glib`, `unic-*`, `proc-macro-error`) en er zit geen
+        # enkele directe afhankelijkheid van ons tussen — Cargo.toml noemt precies
+        # twee crates, allebei van Tauri. Ze verdwijnen wanneer Tauri naar GTK4
+        # gaat en niet eerder. Ze staan met naam en reden in `audit.md`.
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-audit --locked --version ^0.22
+          cargo audit --file src-tauri/Cargo.lock
 
       - name: De schil compileert en zijn eigen tests slagen
         # `cargo test` draait onder meer de navigatiegrens: de webview mag alleen

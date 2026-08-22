@@ -2,10 +2,133 @@
 title: Documentation Changelog
 status: active
 owner: documentation
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 ---
 
 # Changelog
+
+## 2026-08-21 — Phase 17: the plans, measured against rows that make the planner think
+
+**`EXPLAIN (ANALYZE, BUFFERS)` on the hot queries, with enough rows to mean
+something.** On an empty table PostgreSQL picks a sequential scan and is right to.
+A plan assertion against an empty database measures its own fixture and nothing
+else, so the measurements were taken against enough rows for the planner to have
+an opinion. The numbers are in [audit.md](audit.md) under *Phase 17 findings* and
+in [database.md](../04_technical/database.md).
+
+**One index, and it needed a migration mechanism that did not exist.** The job
+queue's claim query — `state, priority, run_after, created_at` filtered on
+`queued`/`retrying` — got a partial index in `013_job_queue_claim_order.sql`.
+`CREATE INDEX CONCURRENTLY` cannot run inside a transaction block, and the
+migration runner wrapped every file in one. Migrations now honour a
+`@zonder-transactie` marker; without it the file fails loudly rather than locking
+the table it is trying to speed up.
+
+**G-14 stays open, deliberately.** The remaining sequential scan on the job-queue
+claim comes from the `OR` in its row-level-security policy. Fixing it means
+touching the security boundary, and `AGENTS.md` says that is a decision rather
+than a refactor. Named rather than quietly worked around.
+
+**Frontend budgets green**, and `npm run simulate -- --volume 20000` still passes.
+
+---
+
+## 2026-08-22 — Phase 18: the security close-out, and two bugs the typecheck could not see
+
+**The refresh token left `localStorage`.** It had been sitting there since the
+dashboard was built: a key valid for thirty days, in a store every script on the
+page can read, including one arriving through a dependency nobody reviewed. One
+XSS and an attacker holds not a fifteen-minute session but the means to renew one
+indefinitely, long after the user has closed the browser. It is now an
+`HttpOnly; Secure; SameSite=Strict` cookie on `Path=/api/auth`, with the
+`__Secure-` prefix over TLS and no `Domain`, and it appears in no response body
+at all. Verified in a real browser: registered, logged in, `document.cookie`
+empty, `localStorage` empty, reload restored the session from the cookie alone,
+logout cleared it and the next refresh returned 401.
+
+**The CSRF question that created, and the answer.** A cookie is sent
+automatically, so `/api/auth/refresh` became reachable from any page. The
+attacker cannot read the new access token — CORS stops that — but reading it was
+never the prize. Every refresh **rotates**: force one and the real tab then
+presents a surrendered token, reuse detection fires, and every session that user
+has is revoked. Any website could have logged a customer out. Answered with an
+origin check rather than a double-submit token, because double-submit needs a
+second cookie that JavaScript *can* read — the exact thing being removed.
+[DEC-029](decisions.md#dec-029) writes out both options and why.
+
+**Two mutations caught tests that claimed more than they proved.**
+`expect(cookie).toContain('Secure')` passed with the `Secure` attribute deleted,
+because the cookie is *named* `__Secure-stroomlijn_refresh`. And the cross-site
+test passed with the endpoint's allowlist check disabled, because CORS refuses an
+unknown `Origin` before the handler runs — the endpoint check earns its place on
+the *missing*-Origin case, which CORS deliberately allows through as
+server-to-server traffic. Both tests now say what they actually test.
+
+**SSRF (MED-02) is closed, and the first attempt would have crashed on the first
+call.** `keurUitgaandDoel()` resolves an allowlisted hostname and rejects if
+**any** returned address is internal — including `::ffff:169.254.169.254` and
+`64:ff9b::a9fe:a9fe`, both of which reach the cloud metadata endpoint without
+that string appearing in the URL. `pinnedFetch()` then connects to the vetted
+address, because checking and letting `fetch` resolve again is a TOCTOU with
+exactly the window rebinding needs.
+
+The first version used undici's dispatcher, obtained with `require('undici')`.
+`npm run typecheck` was silent — `require` is in the Node types — but this is an
+ESM package, so `require` does not exist, and `undici` is not in `node_modules`
+at all. Every `http.request` node in a customer workflow would have thrown
+`ReferenceError`. The second defect surfaced the same way: Node calls a custom
+`lookup` with `{ all: true }` since `autoSelectFamily` became the default and
+expects an array back, not a string. Both were found by a test running against a
+real HTTP server on the loopback, and neither was visible to any static check.
+
+**Exact Online's refresh window (MED-09, new).** Found while re-measuring MED-05
+against Exact's own documentation. Exact rejects a refresh that arrives before the
+token is 9 min 30 s old, with `401 Access Token not expired`. `refreshSkewSeconds`
+was 60 against a 600-second token, so every scheduled refresh fired at second 540
+— thirty seconds inside the forbidden window. A failed refresh marks the
+connection `expired`, so the outcome would not have been a retry but a customer
+reconnecting Exact Online by hand. Same class as the Shopify API version and
+Mollie's four decimals: a vendor fact assumed rather than read.
+
+**MED-05 was restated before it was closed.** The finding claimed
+`grep -rn "code_challenge"` returned nothing; it had returned something since
+Shopify landed. Re-measured, then finished: Moneybird and Exact both document
+their authorization parameters exhaustively and neither list includes PKCE, so
+both stay off — with the vendor page and the date recorded at the field. Asking
+whether either supports it undocumented is founder checklist item 11.
+
+**The purge functions now run.** `purge_expired_audit_log()` and
+`expire_stale_approvals()` had existed and been tested since migration 007, and
+nothing called them. Per tenant, because they are `SECURITY INVOKER`: the first
+version, called under the queue role, deleted nothing and returned `0` without an
+error — which looks exactly like a tidy database.
+
+**Sweep.** `npm audit` clean on both projects. `cargo audit`: 0 vulnerabilities,
+17 unmaintained/unsound warnings across 471 crates, every one transitive through
+Tauri's Linux GTK3 backend, recorded as LOW-06 and now measured on every CI run.
+The engine-name guard did not cover `tools/`, which did not exist when it was
+written. A second key guard was added for vendor credentials, with patterns tight
+enough that the existing test fixtures do not trip it. And a structural guard on
+the desktop shell: absence of behaviour cannot be shown by sampling, but absence
+of an API can — no storage plugin, no storage permission, `withGlobalTauri` and
+`assetProtocol` both off.
+
+**Also fixed:** `decidedBy` on `/api/approvals` resolves to a name (LOW-02) — a
+`LEFT` join, because an inner one drops every undecided approval from the list the
+customer works in. And the embedded-PostgreSQL teardown no longer leaves the
+process hanging on Windows with `EBUSY` on its own temp directory.
+
+**Tests:** 1122 → 1140. Fourteen mutations on the SSRF work, eight on the cookie,
+six on the desktop guard, two on the join, five on the refresh window — all
+caught, after the two test corrections above.
+
+**Decisions recorded:** [DEC-029](decisions.md#dec-029).
+
+**Findings:** MED-02, MED-03, MED-04, MED-05, LOW-02, LOW-04 resolved. MED-09 and
+MED-10 opened and resolved in the same phase; LOW-06 opened and accepted with a
+reason. Founder checklist grew to twelve items.
+
+---
 
 ## 2026-08-21 — Phase 16: the download page, and a clean clone that could not start
 

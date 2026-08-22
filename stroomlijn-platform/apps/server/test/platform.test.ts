@@ -271,6 +271,65 @@ describe.skipIf(!DATABASE_AVAILABLE)('Control Plane — werking en isolatie', ()
       expect(approvals.find((approval) => approval.id === id)?.title).toBe('Betaling van € 4.500 vrijgeven');
     });
 
+    it('noemt wie besloot bij naam, niet met een UUID', async () => {
+      /**
+       * LOW-02 in `audit.md`. De lijst gaf `decidedBy` terug als kale UUID, en
+       * dat is geen verantwoording maar een sleutel die je alleen kunt nazoeken
+       * als je bij de database kunt. Een goedkeuring is precies de plek waar dat
+       * telt: het is de enige handeling in het product waarbij een mens zijn
+       * naam onder een financieel besluit zet.
+       */
+      const id = await requestApproval(tenantA.id, 'Wie drukte er op de knop');
+
+      const besluit = await context.app.inject({
+        method: 'POST',
+        url: `/api/approvals/${id}/decide`,
+        headers: { authorization: `Bearer ${tokenA}` },
+        payload: { decision: 'approved', note: 'Gecontroleerd' },
+      });
+      expect(besluit.statusCode).toBe(200);
+
+      const list = await context.app.inject({
+        method: 'GET',
+        url: '/api/approvals?limit=100',
+        headers: { authorization: `Bearer ${tokenA}` },
+      });
+      const rij = (
+        JSON.parse(list.body) as {
+          id: string;
+          decidedBy: string | null;
+          decidedByName: string | null;
+          decidedByEmail: string | null;
+        }[]
+      ).find((approval) => approval.id === id);
+
+      expect(rij?.decidedByName).toBe('Test Eigenaar');
+      expect(rij?.decidedByEmail).toBe(tenantA.email);
+      // De UUID blijft staan: een integratie die erop filtert mag niet omvallen
+      // omdat we er een naam bij zijn gaan zetten.
+      expect(rij?.decidedBy).toBe(tenantA.userId);
+    });
+
+    it('laat een openstaande goedkeuring zonder beslisser leeg', async () => {
+      // De andere kant: een `LEFT JOIN` die per ongeluk een `INNER JOIN` wordt,
+      // laat elke nog niet besloten aanvraag uit de lijst verdwijnen — en dat is
+      // precies de lijst waar de klant op werkt.
+      const id = await requestApproval(tenantA.id, 'Nog niemand');
+
+      const list = await context.app.inject({
+        method: 'GET',
+        url: '/api/approvals?status=pending',
+        headers: { authorization: `Bearer ${tokenA}` },
+      });
+      const rij = (
+        JSON.parse(list.body) as { id: string; decidedBy: string | null; decidedByName: string | null }[]
+      ).find((approval) => approval.id === id);
+
+      expect(rij).toBeDefined();
+      expect(rij?.decidedBy).toBeNull();
+      expect(rij?.decidedByName).toBeNull();
+    });
+
     it('weigert een aanvraag zonder servicetoken', async () => {
       const response = await context.app.inject({
         method: 'POST',

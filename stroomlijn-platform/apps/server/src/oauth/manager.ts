@@ -436,7 +436,15 @@ async function lockConnection(tx: Tx, id: string): Promise<OAuthConnectionRow | 
   return locked ?? (await getOAuthConnection(tx, id));
 }
 
-function needsRefresh(connection: OAuthConnectionRow, provider: OAuth2ProviderDefinition): boolean {
+/**
+ * Moet deze koppeling nu ververst worden?
+ *
+ * Geëxporteerd omdat het antwoord per leverancier een **venster** is en geen
+ * gevoel: Exact accepteert een verversing pas in de laatste dertig seconden.
+ * Dat is te toetsen, en zonder export zou het alleen via een echte koppeling
+ * met een echte klok te toetsen zijn — en dus in de praktijk niet.
+ */
+export function needsRefresh(connection: OAuthConnectionRow, provider: OAuth2ProviderDefinition): boolean {
   if (connection.status === 'expired' || connection.status === 'error') return true;
   if (connection.expires_at === null) return false;
   const remainingSeconds = (connection.expires_at.getTime() - Date.now()) / 1000;

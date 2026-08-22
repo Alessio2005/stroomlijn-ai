@@ -3,6 +3,7 @@ import { Database } from './db/pool.js';
 import { BillingScheduler } from './billing/scheduler.js';
 import { StripeClient } from './billing/stripe.js';
 import { Engines, StroomlijnEngine, type EngineLogger } from './engine/index.js';
+import type { pinnedFetch } from './engine/outbound.js';
 import { LoggingMailer, PostmarkMailer, type Mailer } from './mail/mailer.js';
 import { SmtpMailer } from './mail/smtp.js';
 import { MailService } from './mail/service.js';
@@ -10,6 +11,7 @@ import { OAuthManager } from './oauth/manager.js';
 import { Authenticator } from './auth/context.js';
 import { CredentialVault } from './security/vault.js';
 import { DatabaseConnectorFactory } from './finance/connectorFactory.js';
+import { Housekeeper } from './finance/housekeeping.js';
 import { SyncScheduler } from './finance/scheduler.js';
 import { Worker } from './finance/worker.js';
 import { financeHandlers } from './finance/jobs.js';
@@ -35,6 +37,8 @@ export interface Services {
   readonly connectors: DatabaseConnectorFactory;
   /** Zet periodiek synchronisatiewerk klaar; zie `finance/scheduler.ts`. */
   readonly syncScheduler: SyncScheduler;
+  /** Ruimt periodiek op: bewaartermijn en verlopen goedkeuringen. Zie `finance/housekeeping.ts`. */
+  readonly housekeeper: Housekeeper;
   /** Voert het financiële werk uit. Het enige pad dat naar buiten schrijft. */
   readonly worker: Worker;
   readonly oauth: OAuthManager;
@@ -51,6 +55,15 @@ export interface ServiceOverrides {
   readonly database?: Database;
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
   readonly engineLogger?: EngineLogger;
+  /**
+   * De gepinde uitgaande weg van de motor, apart van `fetch`.
+   *
+   * `http.request` is de enige node waar de **klant** de URL bepaalt, en die
+   * loopt daarom niet via `fetch` maar via een client die op het gekeurde IP
+   * pint. Een test die dat pad wil zien zonder het net op te gaan, zet hier zijn
+   * eigen implementatie neer.
+   */
+  readonly pinnedFetch?: typeof pinnedFetch;
   /** Tests zetten hier een `RecordingMailer` neer om op de inhoud te toetsen. */
   readonly mailer?: Mailer;
 }
@@ -109,6 +122,7 @@ ${message.textBody}
       oauth,
       vault,
       fetch: fetchImpl,
+      ...(overrides.pinnedFetch === undefined ? {} : { pinnedFetch: overrides.pinnedFetch }),
       ...(overrides.engineLogger === undefined ? {} : { logger: overrides.engineLogger }),
     }),
   );
@@ -134,6 +148,12 @@ ${message.textBody}
   // dat was tot nu toe precies het gat tussen "getest" en "draaiend".
   const connectors = new DatabaseConnectorFactory({ database, vault, oauth, fetch: fetchImpl });
   const syncScheduler = new SyncScheduler({ database });
+  /**
+   * De opruimer. Hoort hier omdat hij dezelfde levensduur heeft als de rest van
+   * de keten, en niet in de sync-scheduler omdat het een andere vraag is met
+   * een ander ritme. MED-03 en MED-04 stonden open omdat deze regel ontbrak.
+   */
+  const housekeeper = new Housekeeper({ database });
   const worker = new Worker({
     db: database,
     handlers: financeHandlers({ db: database, connectors }),
@@ -149,6 +169,7 @@ ${message.textBody}
     scheduler,
     connectors,
     syncScheduler,
+    housekeeper,
     worker,
     oauth,
     authenticator,

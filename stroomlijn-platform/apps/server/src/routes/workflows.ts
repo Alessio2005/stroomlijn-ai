@@ -182,13 +182,52 @@ export function registerWorkflowRoutes(app: FastifyInstance, services: Services)
           ...(minutesSavedPerRun === undefined ? {} : { minutesSavedPerRun }),
           ...(hourlyRateEur === undefined ? {} : { hourlyRateEur }),
         });
+        /**
+         * Wat er veranderde, en wat het wás — [LOW-04](../../../../docs/00_meta/audit.md).
+         *
+         * Hier stond alleen `{ active }`. Elke andere wijziging verdween
+         * spoorloos, en twee daarvan zijn geen cosmetiek:
+         * `minutes_saved_per_run` en `hourly_rate_eur` voeden de ROI-berekening
+         * die de klant op zijn facturatiescherm ziet. Iemand die die getallen
+         * verhoogt, verandert wat het product over zichzelf beweert — en tot nu
+         * toe was daar geen enkel spoor van.
+         *
+         * Oude én nieuwe waarde, want "gewijzigd naar 45" zonder te weten wat
+         * het was, beantwoordt de vraag niet die iemand achteraf stelt. Alleen
+         * de velden die werkelijk meekwamen: een audit vol `undefined` leest
+         * niemand meer.
+         */
+        const gewijzigd: Record<string, { van: unknown; naar: unknown }> = {};
+        const noteer = (veld: string, nieuw: unknown, oud: unknown): void => {
+          if (nieuw === undefined || nieuw === oud) return;
+          gewijzigd[veld] = { van: oud, naar: nieuw };
+        };
+        /**
+         * Getallen komen als string uit `pg` (numeric), en als number uit de
+         * body. Zonder deze omzetting is `45 !== '45'` en meldt de audit een
+         * wijziging bij elk verzoek dat het veld gewoon meestuurt. Een spoor vol
+         * niet-wijzigingen is een spoor dat niemand meer leest, en dan is LOW-04
+         * alleen van vorm veranderd.
+         */
+        const alsGetal = (waarde: unknown): number | undefined => {
+          const n = Number(waarde);
+          return Number.isFinite(n) ? n : undefined;
+        };
+
+        noteer('name', name, existing.name);
+        noteer('description', description, existing.description);
+        noteer('active', active, existing.active);
+        noteer('archived', archived, existing.archived);
+        noteer('minutesSavedPerRun', minutesSavedPerRun, alsGetal(existing.minutes_saved_per_run));
+        noteer('hourlyRateEur', hourlyRateEur, alsGetal(existing.hourly_rate_eur));
+
         await writeAudit(tx, {
           tenantId: auth.tenantId,
           actorType: auth.actorType,
           actorId: auth.actorId,
           action: 'workflow.update',
           subject: id,
-          metadata: { active },
+          metadata: { gewijzigd, velden: Object.keys(gewijzigd) },
         });
         return row;
       });

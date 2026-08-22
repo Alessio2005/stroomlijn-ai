@@ -2,7 +2,7 @@
 title: Founder Checklist — everything no agent can do
 status: active
 owner: founder
-last_updated: 2026-08-21
+last_updated: 2026-08-22
 source_of_truth: true
 ---
 
@@ -174,6 +174,21 @@ install, no distribution) — is [DEC-009](../00_meta/decisions.md), still OPEN.
 code and in [shopify.md](../05_integrations/shopify.md); only the OAuth
 installation flow differs, so deciding late costs little.
 
+### 11. Ask Moneybird and Exact whether PKCE is supported
+Two emails, no cost, and the answer is either "yes" or "no" — both useful.
+
+Neither vendor documents PKCE. Moneybird's authentication page lists `client_id`,
+`redirect_uri`, `response_type` and optional `scope`; Exact's KB lists exactly
+four parameters and its token request has no `code_verifier`. So the connector
+leaves it off for both (MED-05), because sending an undocumented parameter to a
+production OAuth endpoint is a gamble with a customer's connection as the stake.
+
+Undocumented is not the same as unsupported. If either says yes, turning it on is
+one boolean in `packages/connectors/src/oauth2.ts` and the tests already exist —
+Shopify uses the same code path. Ask developer support directly; do not infer it
+from a silent endpoint that ignores unknown parameters, because ignoring is
+exactly what a server that does not support PKCE also does.
+
 ---
 
 ## What is NOT on this list, and why
@@ -193,5 +208,6 @@ installation flow differs, so deciding late costs little.
 > **nothing deployed**. It has **never processed a real transaction**. **None** of
 > the ten G0 discovery interviews has taken place.
 
-Ten items. Two of them cost under €100 and about a week together, and they are
-the two that could stop everything else from being worth doing.
+Twelve items, numbered 0 to 11. Two of them cost under €100 and about a week
+together, and they are the two that could stop everything else from being worth
+doing.

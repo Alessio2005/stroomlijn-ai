@@ -528,6 +528,21 @@ export interface ApprovalRow {
   expires_at: Date | null;
   decided_at: Date | null;
   decided_by: string | null;
+  /**
+   * De naam en het e-mailadres van wie besloot, opgezocht bij het uitlezen.
+   *
+   * LOW-02 in `audit.md`: de API gaf hier een kale UUID terug. Een goedkeuring
+   * is de enige plek in het product waar een mens verantwoordelijkheid neemt
+   * voor een financiële handeling, en "besloten door
+   * `8f14e45f-ceea-467a-9f4b-0b3d2a1c9e77`" is geen verantwoording — het is een
+   * sleutel die je pas kunt nazoeken als je bij de database kunt.
+   *
+   * `null` wanneer de gebruiker verwijderd is: `decided_by` is
+   * `ON DELETE SET NULL`, en dan is er niets meer op te zoeken. Het besluit
+   * blijft staan; alleen de naam is weg.
+   */
+  decided_by_name: string | null;
+  decided_by_email: string | null;
   decision_note: string | null;
 }
 
@@ -565,9 +580,14 @@ export async function createApproval(
 
 export async function listApprovals(tx: Tx, status: string | undefined, limit: number): Promise<readonly ApprovalRow[]> {
   return tx.query<ApprovalRow>(
-    `SELECT * FROM approvals
-      WHERE ($1::text IS NULL OR status = $1::text)
-      ORDER BY requested_at DESC LIMIT $2`,
+    // De join staat binnen de tenant-transactie, dus row level security op
+    // `users` geldt gewoon: een beslisser van een andere klant is hier
+    // onzichtbaar, en dat is precies goed.
+    `SELECT a.*, u.display_name AS decided_by_name, u.email AS decided_by_email
+       FROM approvals a
+       LEFT JOIN users u ON u.id = a.decided_by
+      WHERE ($1::text IS NULL OR a.status = $1::text)
+      ORDER BY a.requested_at DESC LIMIT $2`,
     [status ?? null, limit],
   );
 }

@@ -61,7 +61,21 @@ async function main(): Promise<void> {
   if (config.schedulerEnabled) {
     services.syncScheduler.start();
     services.worker.start();
-    app.log.info('reconciliatie actief — synchronisatie ingepland en de worker draait');
+    /**
+     * De opruimer hoort bij dezelfde schakelaar.
+     *
+     * MED-03 en MED-04 stonden open met de opmerking dat een opruimfunctie die
+     * nergens gepland is, niets opruimt. Dit is die planning. Meteen één ronde
+     * bij het opstarten: na een herstart hoort de achterstand niet nog een uur
+     * te blijven liggen, en het is de goedkoopste manier om te zien dát het
+     * werkt in plaats van het te hopen.
+     */
+    services.housekeeper.start();
+    void services.housekeeper.runOnce().then((ronde) => {
+      if (ronde.errors.length > 0) app.log.warn({ errors: ronde.errors }, 'opruimen deels mislukt');
+      else app.log.info(ronde, 'opruimronde bij opstarten');
+    });
+    app.log.info('reconciliatie actief — synchronisatie ingepland, opruimen gepland en de worker draait');
   } else {
     app.log.warn('reconciliatie staat uit; er wordt niets gesynchroniseerd of geboekt');
   }
@@ -70,6 +84,7 @@ async function main(): Promise<void> {
     app.log.info({ signal }, 'afsluiten');
     services.scheduler.stop();
     services.syncScheduler.stop();
+    services.housekeeper.stop();
     // Wachten tot de lopende job klaar is. Een worker die middenin een boeking
     // wordt afgekapt laat een onbekende toestand achter bij de leverancier —
     // precies wat `indeterminate` moet voorkomen, dus dat wil je niet zelf

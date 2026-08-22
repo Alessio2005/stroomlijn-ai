@@ -23,6 +23,7 @@ import { executionSteps, executions } from '../observability/metrics.js';
 import type { OAuthManager } from '../oauth/manager.js';
 import type { CredentialVault } from '../security/vault.js';
 import { resolveRequestTarget } from '../oauth/outbound.js';
+import { keurUitgaandDoel, pinnedFetch } from './outbound.js';
 import {
   appendExecutionSteps,
   countExecutionSteps,
@@ -70,6 +71,17 @@ export interface StroomlijnEngineDependencies {
   /** Voor koppelingen zonder OAuth2 — e-Boekhouden en SnelStart. */
   readonly vault: CredentialVault;
   readonly fetch: (input: string, init: RequestInit) => Promise<Response>;
+  /**
+   * De uitgaande weg voor `http.request`, apart van `fetch`.
+   *
+   * Alleen bij deze node bepaalt de **klant** de URL; alle andere uitgaande
+   * verkeer gaat naar een leverancier die wij kennen. Daarom loopt deze ene weg
+   * via een client die op het gekeurde IP pint (zie `outbound.ts`) in plaats van
+   * via `fetch`, dat de naam zelf opnieuw zou opzoeken.
+   *
+   * Injecteerbaar zodat een test hem kan onderscheppen zonder het net op te gaan.
+   */
+  readonly pinnedFetch?: typeof pinnedFetch;
   readonly registry?: NodeRegistry;
   readonly logger?: EngineLogger;
 }
@@ -94,9 +106,11 @@ export function truncateOutput(value: JsonValue): JsonValue {
  * netwerk en kan bij `127.0.0.1:4000` en bij de metadata-endpoints van de
  * cloudleverancier. Een lege lijst betekent daarom: deze node doet niets.
  *
- * De allowlist gaat op hostnaam. Wie een hostnaam toestaat die hij niet
- * beheert, kan nog steeds door DNS-rebinding omgeleid worden; dat sluit je pas
- * echt af met een uitgaande proxy. Zet er dus alleen hosts op die je kent.
+ * Deze functie keurt alleen de **naam**. Waar die naam heen wijst is een tweede
+ * vraag, en het antwoord daarop staat in `outbound.ts`: `keurUitgaandDoel` zoekt
+ * hem op, weigert élk intern adres, en `pinnedFetch` verbindt daarna met precies
+ * dat gekeurde adres. Zonder die tweede helft is een naam op de lijst die zijn
+ * A-record naar `169.254.169.254` verzet nog steeds een geldige aanval.
  */
 export function isAllowedHttpTarget(rawUrl: string, allowlist: readonly string[]): { ok: boolean; reason: string } {
   if (allowlist.length === 0) {
@@ -358,6 +372,20 @@ export class StroomlijnEngine implements WorkflowEngine {
         const verdict = isAllowedHttpTarget(url, config.engineHttpAllowlist);
         if (!verdict.ok) throw new Error(verdict.reason);
 
+        /**
+         * De tweede helft van MED-02: de naam staat op de allowlist, maar waar
+         * wijst hij heen?
+         *
+         * `isAllowedHttpTarget` keurt een **naam**. Wie een naam op de lijst
+         * krijgt en daarna zijn A-record naar `169.254.169.254` zet, belt via
+         * onze motor het metadata-endpoint van de cloudleverancier. `keurUitgaand-
+         * Doel` zoekt de naam op, weigert élk intern adres, en geeft een `lookup`
+         * terug die het gekeurde adres vastpint — zodat de HTTP-client niet
+         * opnieuw kan opzoeken en iets anders kan krijgen.
+         */
+        const doel = await keurUitgaandDoel(new URL(url).hostname);
+        if (!doel.ok) throw new Error(doel.reason);
+
         const outgoing: Record<string, string> = { accept: 'application/json' };
         for (const [key, value] of Object.entries(headers ?? {})) {
           // Autorisatie hoort via een koppeling te lopen, niet als los veld in
@@ -367,11 +395,21 @@ export class StroomlijnEngine implements WorkflowEngine {
         }
 
         const hasBody = method !== 'GET' && method !== 'HEAD' && body !== undefined;
-        const response = await httpFetch(url, {
+        /**
+         * Niet via `httpFetch`, maar via de gepinde weg.
+         *
+         * `fetch` zoekt de naam zelf nog een keer op; dan is de keuring
+         * hierboven een TOCTOU met precies het venster dat rebinding nodig
+         * heeft. `pinnedFetch` verbindt met het adres dat wij hebben gekeurd,
+         * volgt geen omleidingen — het gekeurde adres geldt voor dít verzoek —
+         * en houdt de naam aan voor SNI en certificaatcontrole.
+         */
+        const uitgaand = this.dependencies.pinnedFetch ?? pinnedFetch;
+        const response = await uitgaand(url, doel, {
           method,
           headers: { ...outgoing, ...(hasBody ? { 'content-type': 'application/json' } : {}) },
           ...(hasBody ? { body: JSON.stringify(body) } : {}),
-          signal: AbortSignal.timeout(config.outboundRequestTimeoutMs),
+          timeoutMs: config.outboundRequestTimeoutMs,
         });
         return { status: response.status, body: await readJson(response) };
       },

@@ -3,13 +3,32 @@ import type { GraphIssue, NodeField, WorkflowGraph } from '@stroomlijn/engine';
 /**
  * Toegang tot het Control Plane.
  *
- * Het access-token blijft in het geheugen; alleen de refresh-token overleeft een
- * herlaadbeurt. Verloopt het access-token midden in een handeling, dan wordt
- * precies één keer ververst en het oorspronkelijke verzoek herhaald — de
- * gebruiker merkt daar niets van.
+ * Het access-token blijft in het geheugen. De refresh-token staat in een
+ * `HttpOnly`-cookie en komt hier **niet** voor: deze code kan hem niet lezen, en
+ * dat is precies de bedoeling. Verloopt het access-token midden in een
+ * handeling, dan wordt precies één keer ververst en het oorspronkelijke verzoek
+ * herhaald — de gebruiker merkt daar niets van.
+ *
+ * ============================================================================
+ * WAAROM HIER NIETS MEER IN `localStorage` STAAT
+ * ============================================================================
+ *
+ * Er stond een refresh-token in, dagenlang geldig, leesbaar voor élk stukje
+ * JavaScript op de pagina — ook voor een script dat via een afhankelijkheid
+ * binnenkomt. Eén XSS en de aanvaller had geen sessie van een kwartier maar een
+ * sleutel om die eindeloos te verlengen. Dat is bevinding G-3 en het blokkeerde
+ * de desktop-release.
+ *
+ * De token zit nu in een cookie met `HttpOnly; Secure; SameSite=Strict` en
+ * `Path=/api/auth`. De browser stuurt hem mee naar de auth-endpoints en nergens
+ * anders, en `document.cookie` laat hem niet zien.
+ *
+ * **Gevolg voor deze laag:** we kunnen niet meer nakijken óf er een sessie is.
+ * Dat is geen verlies maar een verplaatsing — de enige die het antwoord kent, is
+ * de server, en die weet het altijd. Bij het openen van het dashboard vragen we
+ * het dus gewoon: één POST naar `/api/auth/refresh`, die of een sessie oplevert
+ * of een 401.
  */
-
-const REFRESH_STORAGE_KEY = 'stroomlijn.refresh';
 
 export class ApiError extends Error {
   constructor(
@@ -37,7 +56,6 @@ export interface SessionTenant {
 
 interface LoginPayload {
   readonly accessToken: string;
-  readonly refreshToken: string;
   readonly expiresIn: number;
   readonly user: SessionUser;
   readonly tenant: SessionTenant | null;
@@ -52,19 +70,25 @@ export function setUnauthenticatedHandler(handler: () => void): void {
   onUnauthenticated = handler;
 }
 
-export function hasStoredSession(): boolean {
-  return localStorage.getItem(REFRESH_STORAGE_KEY) !== null;
-}
+/**
+ * Denken we dat er een sessie is?
+ *
+ * Geen geheim en geen bewijs — een vlag in het geheugen, alleen om te bepalen of
+ * een 401 een verversing waard is. Het echte antwoord staat in het cookie, en
+ * dat kunnen we niet lezen. Bij het openen van de pagina staat hij dus op
+ * `false` en beslist de server.
+ */
+let vermoedelijkIngelogd = false;
 
-function storeSession(payload: { accessToken: string; refreshToken: string }): void {
+function storeSession(payload: { accessToken: string }): void {
   accessToken = payload.accessToken;
-  localStorage.setItem(REFRESH_STORAGE_KEY, payload.refreshToken);
+  vermoedelijkIngelogd = true;
 }
 
 export function clearSession(): void {
   accessToken = null;
   inFlightRefresh = null;
-  localStorage.removeItem(REFRESH_STORAGE_KEY);
+  vermoedelijkIngelogd = false;
 }
 
 async function readError(response: Response): Promise<ApiError> {
@@ -103,18 +127,17 @@ type RefreshOutcome = 'vernieuwd' | 'afgewezen' | 'offline' | 'geen-sessie';
 function refreshSession(): Promise<RefreshOutcome> {
   if (inFlightRefresh !== null) return inFlightRefresh;
 
-  const refreshToken = localStorage.getItem(REFRESH_STORAGE_KEY);
-  if (refreshToken === null) return Promise.resolve('geen-sessie');
-
   inFlightRefresh = (async () => {
     try {
+      // Geen body: de token zit in het cookie. `credentials` staat er expliciet
+      // bij — het is de standaard voor dezelfde oorsprong, maar dit is precies de
+      // aanroep waar niemand mag hoeven raden of het cookie meegaat.
       const response = await fetch('/api/auth/refresh', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        credentials: 'same-origin',
       });
       if (response.ok) {
-        storeSession((await response.json()) as { accessToken: string; refreshToken: string });
+        storeSession((await response.json()) as { accessToken: string });
         return 'vernieuwd';
       }
       // 5xx betekent dat de server in de war is, niet dat de token ongeldig is.
@@ -147,13 +170,14 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     return fetch(path, {
       method: options.method ?? 'GET',
       headers,
+      credentials: 'same-origin',
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   };
 
   let response = await send();
-  if (response.status === 401 && localStorage.getItem(REFRESH_STORAGE_KEY) !== null) {
+  if (response.status === 401 && vermoedelijkIngelogd) {
     const outcome = await refreshSession();
     if (outcome === 'vernieuwd') response = await send();
     // Bij 'offline' laten we de 401 staan zonder de sessie op te ruimen: de
@@ -758,6 +782,14 @@ export interface Approval {
   readonly status: string;
   readonly requestedAt: string;
   readonly decidedAt: string | null;
+  /**
+   * Wie besloot, bij naam.
+   *
+   * `null` zolang er niets besloten is, en ook wanneer de gebruiker sindsdien
+   * verwijderd is — `decided_by` is `ON DELETE SET NULL`. Het besluit blijft
+   * staan, alleen de naam is dan weg.
+   */
+  readonly decidedByName: string | null;
   readonly decisionNote: string | null;
 }
 
