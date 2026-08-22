@@ -1,0 +1,43 @@
+-- @zonder-transactie  (CREATE INDEX CONCURRENTLY kan niet in een transactieblok)
+-- =============================================================================
+--  De claim-index volgt de sorteervolgorde van de claim
+--
+--  WAAROM DEZE MIGRATIE BESTAAT
+--
+--  `job_queue_claim_idx` uit migratie 008 staat op (state, run_after, priority).
+--  De claim in `repositories/integration.ts` sorteert op:
+--
+--      ORDER BY priority ASC, run_after ASC, created_at ASC
+--
+--  Na de gelijkheid op `state` moet `priority` dus de eerste sorteerkolom zijn,
+--  en die stond achteraan. PostgreSQL kan de index dan niet voor de volgorde
+--  gebruiken, en doet iets anders — gemeten op 2026-08-21 met 4.000 taken:
+--
+--      Seq Scan on job_queue (rows=2000, Rows Removed by Filter: 2000)
+--        -> Sort (top-N heapsort)
+--      Execution Time: 5.870 ms
+--
+--  Dat is een volledige tabelscan plus een sortering, **bij elke claim, door
+--  elke worker**. Op een lege wachtrij ziet niemand het; bij een backfill die er
+--  duizenden in zet, is het precies het moment waarop je het niet kunt hebben.
+--
+--  WAT DEZE INDEX ANDERS DOET
+--
+--  (state, priority, run_after, created_at) laat de planner de rijen al in de
+--  gevraagde volgorde teruggeven. De `LIMIT 1` stopt dan bij de eerste rij in
+--  plaats van na het sorteren van alles.
+--
+--  Partieel op de twee claimbare toestanden: `done` en `failed` zijn het gros
+--  van een oude wachtrij en horen niet in een index die alleen gebruikt wordt om
+--  werk te vinden. Dat scheelt zowel ruimte als schrijfwerk bij elke afronding.
+--
+--  DE OUDE INDEX BLIJFT STAAN
+--
+--  Hij dekt `WHERE state = ... AND run_after <= ...` zonder ORDER BY, en dat
+--  patroon staat in de statistiek- en opruimqueries. Twee indexen op één tabel
+--  van deze omvang is goedkoper dan één query die het zonder moet doen.
+-- =============================================================================
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS job_queue_claim_order_idx
+    ON job_queue (state, priority, run_after, created_at)
+ WHERE state IN ('queued', 'retrying');

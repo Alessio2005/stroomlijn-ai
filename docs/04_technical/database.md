@@ -84,3 +84,58 @@ targets, not marketing claims, and unproven until a restore has been performed.
 > key inside it is a breach waiting to happen. Keys live in a password manager
 > with shared emergency access **and** on paper. See
 > [disaster_recovery.md](disaster_recovery.md).
+
+## Query plans, measured — 2026-08-21
+
+`EXPLAIN (ANALYZE, BUFFERS)` on the hot queries, under enough rows for the
+planner to have an opinion. `apps/server/test/performance.test.ts` runs it in
+every suite and pins the **shape** of each plan — not a millisecond threshold,
+because those depend on the machine and a test that goes red on a slow runner
+gets switched off.
+
+| Query | Plan | Verdict |
+|---|---|---|
+| `listUnreconciledPayouts` | Index scan on `canonical_payouts_date_idx`, nested loop anti join | fine |
+| Payment by channel reference | `canonical_payments_lookup_idx` | fine |
+| **Job-queue claim** | **Seq scan + top-N sort** | **see below** |
+
+### The job-queue claim reads the whole queue
+
+Measured with 100,000 queued jobs: a sequential scan over all of them followed by
+a sort, **52 ms per claim**, by every worker, on every round. That is what
+`FOR UPDATE SKIP LOCKED` exists to avoid.
+
+Two causes. One is fixed: `job_queue_claim_idx` was `(state, run_after,
+priority)` while the claim orders by `priority, run_after, created_at`, so the
+index could never satisfy the ordering. Migration 013 adds
+`(state, priority, run_after, created_at)`, partial on the claimable states.
+
+The other is not, and it is the binding one. **The RLS policy makes the predicate
+unindexable.** `job_queue` carries two permissive policies, OR'd together by
+PostgreSQL:
+
+```
+(tenant_id = current_setting('app.tenant_id'))
+OR (coalesce(current_setting('app.queue_worker'), 'off') = 'on')
+```
+
+`current_setting` is `STABLE`, not `IMMUTABLE`, so neither branch folds away at
+plan time and the disjunction is evaluated per row. No index changes that.
+
+The fix touches the security boundary — a `SECURITY DEFINER` function permitted
+to perform the claim and nothing else — and that is a decision, not a refactor
+(`AGENTS.md`). It is [audit.md](../00_meta/audit.md) finding **G-14**, open.
+
+**Not urgent, and the reason matters:** with no customers the queue is empty, and
+at 4,000 jobs the claim costs 5.9 ms. It becomes urgent at the first backfill,
+which inserts tens of thousands of jobs at once — and a backfill is the first
+thing a new customer triggers.
+
+### Migrations that cannot run in a transaction
+
+`CREATE INDEX CONCURRENTLY` is rejected inside a transaction block, and the
+runner wrapped every migration in one — so the capability was missing exactly
+where `AGENTS.md`'s rule against locking migrations needs it. A migration can now
+opt out with `-- @zonder-transactie` on its first line. What that trades away is
+the rollback, so such a migration should hold a single statement; the failure
+message says so.

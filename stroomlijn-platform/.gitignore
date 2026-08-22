@@ -29,3 +29,4 @@ apps/desktop/src-tauri/gen/
 # zonder hem faalt de build met een foutmelding die naar de verkeerde plek wijst.
 !apps/desktop/dist/
 !apps/desktop/dist/index.html
+.performance-rapport.json

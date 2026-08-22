@@ -104,6 +104,43 @@ export async function runMigrations(
       }
 
       log(`→ ${migration.name}`);
+
+      /**
+       * Sommige opdrachten kunnen niet in een transactie.
+       *
+       * `CREATE INDEX CONCURRENTLY` is de belangrijkste: PostgreSQL weigert hem
+       * binnen een transactieblok, en het is precies de vorm die je nodig hebt
+       * op een tabel waar tegelijk op geschreven wordt. `AGENTS.md` zegt: nooit
+       * één vergrendelende migratie op financiële records — en een gewone
+       * `CREATE INDEX` op een grote tabel is precies dat.
+       *
+       * Een migratie kiest daar zelf voor met `-- @zonder-transactie` op de
+       * eerste regels. Wat je daarmee opgeeft is de terugrol: valt hij halverwege
+       * om, dan staat de helft er. Daarom is dit een uitzondering die de
+       * migratie expliciet aanvraagt en niet de standaard, en daarom hoort zo'n
+       * migratie **één opdracht** te bevatten.
+       */
+      const zonderTransactie = /^\s*--\s*@zonder-transactie/m.test(migration.sql);
+
+      if (zonderTransactie) {
+        try {
+          await client.query(migration.sql);
+          await client.query('INSERT INTO schema_migrations (name, checksum) VALUES ($1, $2)', [
+            migration.name,
+            migration.checksum,
+          ]);
+          applied.push(migration.name);
+        } catch (error) {
+          throw new Error(
+            `Migratie ${migration.name} mislukte: ${(error as Error).message}. ` +
+              'Deze migratie draaide ZONDER transactie (@zonder-transactie), dus er is niets ' +
+              'teruggedraaid — controleer de staat voordat u opnieuw draait.',
+            { cause: error },
+          );
+        }
+        continue;
+      }
+
       await client.query('BEGIN');
       try {
         await client.query(migration.sql);
