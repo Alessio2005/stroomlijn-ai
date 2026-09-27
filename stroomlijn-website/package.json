@@ -19,17 +19,17 @@
     "check:budget": "node scripts/check-budget.mjs"
   },
   "dependencies": {
-    "react": "^19.2.1",
-    "react-dom": "^19.2.1",
-    "wouter": "^3.7.1"
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "wouter": "^3.11.0"
   },
   "devDependencies": {
     "@types/node": "^24.7.0",
-    "@types/react": "^19.2.1",
-    "@types/react-dom": "^19.2.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.4",
-    "prettier": "^3.6.2",
-    "sharp": "^0.35.3",
+    "prettier": "^3.9.9",
+    "sharp": "^0.35.4",
     "typescript": "^5.6.3",
     "vite": "^7.1.7"
   },
