@@ -214,8 +214,28 @@ export async function createTestContext(
     async close(): Promise<void> {
       // Tenants weggooien ruimt via ON DELETE CASCADE alles op wat de test
       // heeft aangemaakt; er blijft niets achter in de gedeelde database.
+      //
+      // Met een herhaling bij een deadlock (40P01), en alleen dan. Een webhook
+      // wordt ná het 202-antwoord doorgezet (routes/webhooks.ts); `app.inject`
+      // keert dan al terug. Een test die niet op dat staartje wacht, komt hier
+      // aan terwijl het nog schrijft, en beide transacties raken tenant,
+      // executie en gebeurtenis in een andere volgorde. PostgreSQL breekt er
+      // dan één af. Op 2026-09-27 viel CI daarop om, onder de belasting van
+      // veertien gelijktijdige runs. Omdat de tenant daardoor bleef staan,
+      // faalde verderop ook de migratietest die een lege workflowtabel
+      // verwacht: zijn endpoint verloor bij DELETE FROM workflows zijn doel.
+      // PostgreSQL's eigen advies bij een deadlock is de transactie opnieuw
+      // proberen; de andere is dan klaar.
       for (const tenantId of createdTenants) {
-        await database.withSystem((tx) => tx.execute('DELETE FROM tenants WHERE id = $1', [tenantId]));
+        for (let poging = 1; ; poging += 1) {
+          try {
+            await database.withSystem((tx) => tx.execute('DELETE FROM tenants WHERE id = $1', [tenantId]));
+            break;
+          } catch (error) {
+            if ((error as { code?: string }).code !== '40P01' || poging >= 5) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 100 * poging));
+          }
+        }
       }
       await app.close();
       await database.close();
