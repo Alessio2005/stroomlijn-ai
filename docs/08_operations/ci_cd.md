@@ -113,15 +113,43 @@ recorded reason.
   than the pipeline's own fingerprint. Any change to sources, recipe or `sharp`
   re-renders from zero, so the pipeline is still tested whenever it can change.
   `schone-kloon` restores the same cache, and its step comment explains why that
-  does not hollow out the test.
+  does not hollow out the test. GitHub scopes caches by branch: a PR can read
+  what `main` saved, but not what another PR saved. So the first run on `main`
+  after a cache-key change renders once, and every PR after it hits.
 - **Desktop only when touched.** The desktop job (Rust from scratch, one of two
-  runners on Windows) runs only when a PR or push changes
-  `apps/desktop/`, the platform's `package.json` or lockfile, the Cargo licence
-  audit, `write-releases.mjs`, a workflow, or `.nvmrc`. It always runs for a
-  release and for a manual run. The guard job logs the decision and the paths
-  that triggered it.
+  runners on Windows) runs only when a PR or push changes `apps/desktop/`, the
+  Cargo licence audit, `write-releases.mjs`, a workflow, or `.nvmrc`, or when
+  the platform's `package.json` or lockfile changes **`@tauri-apps`**, the
+  shell's only npm dependency. It always runs for a release and for a manual
+  run. The guard job logs the decision and the paths that triggered it. The
+  trade-off, stated in the workflow: an install failure that only happens on
+  Windows surfaces at the next release rather than on the PR. The release
+  still catches it before anything is published.
 - **Artefacts kept three days**, down from seven to fourteen. The release reads
   them within the same run.
+
+### What one run costs — measured 2026-09-27
+
+Job wall-clock time on GitHub-hosted runners, from the first run that got all
+the way through (`36339408709`).
+
+| Job | Runner | Time |
+|---|---|---|
+| Poortwachter geheimen | Linux | 15 s |
+| Typecheck, tests en build | Linux | 164 s (tests 85 s) |
+| Het harnas valt hard om | Linux | 19 s |
+| Marketingsite bouwen en meten | Linux | 21 s with the image cache; 589 s without |
+| Schone kloon start zonder container | Linux | 29 s |
+| Docker-images bouwen | Linux | 139 s |
+| Desktopinstallers bouwen | Linux | 540 s |
+| Desktopinstallers bouwen | **Windows** | 837 s (Rust tests 275 s, installers 501 s) |
+
+Without the desktop job, the Linux jobs add up to **387 seconds, about 6½
+minutes** of runner time. GitHub's current billing page does not say whether
+jobs are rounded up to whole minutes, or how Windows minutes count against the
+included 2,000. It only says Windows *"cost[s] more to run"*. Treat these figures
+as a lower bound. The desktop job is most of the rest, which is why it only
+runs when the shell is touched.
 
 ---
 
@@ -129,9 +157,12 @@ recorded reason.
 
 ### Releasing a version
 
-1. Raise the version in the three places the installers take it from:
-   `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json` and
-   `apps/desktop/src-tauri/Cargo.toml`.
+1. Raise the product version in **all ten places**:
+   `node scripts/doctor.mjs --versions` (in `stroomlijn-platform/`) lists them.
+   They are eight `package.json` files, `tauri.conf.json` and the shell's
+   `Cargo.toml`. CI runs that check, so a partial bump fails before anything
+   is built. `release.yml` then checks the tag against the three the
+   installers take their name from.
 2. Merge that to `main`.
 3. Tag the commit on `main` and push the tag:
 
@@ -144,7 +175,7 @@ Windows build), so a trial is a *dry run*, not a tag.
 
 ### What a tag produces
 
-1. **Preconditions, before anything is built.** The three version files agree;
+1. **Preconditions, before anything is built.** The three desktop version files agree (CI checks all ten);
    the tag equals that version; the tagged commit is on `main`; no release with
    that name exists yet.
 2. **The full CI on that exact commit.** `ci.yml` is called, not re-implemented,
@@ -167,7 +198,14 @@ Before this change, it reported that signing was happening.
 
 *Actions → Release → Run workflow* runs everything except the two publishing
 actions. No image is pushed and no release is created. What would have been
-published is attached to the run as an artefact. Do one after any change to
+published is attached to the run as an artefact.
+
+The first dry run (`36340523366`, 2026-09-27) passed. It ran the full CI, all
+four installers and both images, and produced checksums, the manifest (four
+files, none marked signed) and the notes. It also showed what a dry run cannot
+prove: without a push, the image digests are empty. A real release now
+**fails** if either digest is empty, rather than publishing notes that say
+"deploy by digest" with nothing to deploy by. Do one after any change to
 `release.yml`. There is deliberately no PR trigger, because it would start a
 second full CI run on every push to such a PR.
 
@@ -194,12 +232,28 @@ the installers from the website (`/downloads` does not exist yet).
 ## Dependabot
 
 `.github/dependabot.yml`: monthly version updates for both npm projects, Cargo,
-the workflow actions and the Dockerfiles. Minor and patch updates are grouped
-into one PR per ecosystem, and majors come separately. All workflow actions move
-together, because `ci.yml` and `release.yml` pass artefacts to each other.
+the workflow actions and the Dockerfiles. **At most two PRs per ecosystem per
+month:** one with every minor and patch update, one with every major. All
+workflow actions move together, because `ci.yml` and `release.yml` pass
+artefacts to each other. Node majors in the Docker images are ignored: they
+move together with `.nvmrc` and the `engines` fields (F-14), as a decision.
 Security updates are separate and immediate.
 
 Every Dependabot PR goes through the same CI, including the licence audit.
+
+**Why majors are grouped.** The first configuration gave each major its own PR.
+The first round, on 2026-09-27, opened fourteen PRs between 18:24:55 and
+18:27:07 UTC, on top of the security PRs already open. Nine were single majors:
+
+- TypeScript 7, Vite 8 and `@types/node` 26 on the site;
+- React 19, `@sentry/node` 11 and jest-dom 7 on the platform;
+- plugin-react 6 twice, once per project;
+- Node 26 for the images only.
+
+Every one started a full CI run. Every platform PR also started a Windows
+build, because the lockfile counted as a desktop path. The runs of the nine
+major PRs were cancelled by hand. They can be re-run from the Actions tab, and
+Dependabot regroups them on its next run.
 
 The actions are pinned at `@v4`/`@v3`/`@v6`, several majors behind (checkout is
 at v7 on 2026-09-27). The runner already warns that they target Node 20 and

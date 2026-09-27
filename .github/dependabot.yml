@@ -1,9 +1,17 @@
 # Dependabot: versie-updates. Beveiligingsupdates staan los hiervan aan in de
 # repository-instellingen en komen meteen, ongeacht dit schema.
 #
-# Maandelijks en gegroepeerd, omdat één persoon elke PR moet lezen. Minor- en
-# patchupdates komen per ecosysteem in één PR; een major komt apart, want die
-# kan iets breken en verdient een eigen CI-run en een eigen beslissing.
+# Maandelijks en gegroepeerd, omdat één persoon elke PR moet lezen en omdat
+# elke PR een volledige CI-run kost van een maandbudget dat op GitHub Free een
+# harde grens is (zie docs/08_operations/ci_cd.md).
+#
+# Per ecosysteem hooguit twee PR's per maand: één met alle minor- en
+# patchupdates, en één met alle majors. De eerste configuratie gaf elke major
+# een eigen PR. Bij de eerste ronde (2026-09-27) stonden er binnen twee minuten
+# zeventien PR's open, met zeven losse majors: TypeScript 7, Vite 8, React en
+# nog vier. Een major is een bewuste upgrade en geen maandelijkse klus. De
+# gegroepeerde PR zegt wát er uit is; hij hoeft niet groen te worden om nuttig
+# te zijn.
 #
 # Elke PR loopt door dezelfde CI als handwerk, inclusief de licentie-audit: een
 # update naar een pakket met een licentie buiten de allowlist valt daar om.
@@ -21,6 +29,8 @@ updates:
     groups:
       platform-minor-patch:
         update-types: [minor, patch]
+      platform-major:
+        update-types: [major]
 
   - package-ecosystem: npm
     directory: /stroomlijn-website
@@ -32,6 +42,8 @@ updates:
     groups:
       website-minor-patch:
         update-types: [minor, patch]
+      website-major:
+        update-types: [major]
 
   - package-ecosystem: cargo
     directory: /stroomlijn-platform/apps/desktop/src-tauri
@@ -43,6 +55,8 @@ updates:
     groups:
       desktop-minor-patch:
         update-types: [minor, patch]
+      desktop-major:
+        update-types: [major]
 
   # De acties in de workflows. Alle majors samen in één PR: ci.yml en
   # release.yml geven artefacten aan elkaar door, en upload- en
@@ -64,3 +78,11 @@ updates:
       interval: monthly
     commit-message:
       prefix: "chore(docker)"
+    ignore:
+      # Eén Node-versie overal (F-14): .nvmrc, de drie engines-velden en de
+      # images. Een Node-major in alleen de images zou productie op een andere
+      # runtime zetten dan CI en ontwikkeling. Die stap is een besluit dat al
+      # die plekken tegelijk verzet, geen maandelijkse PR. De eerste ronde
+      # stelde node 22 → 26 voor, alleen in de Dockerfiles.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

@@ -2,7 +2,7 @@
 title: Current State
 status: active
 owner: founder
-last_updated: 2026-08-22
+last_updated: 2026-09-27
 source_of_truth: true
 read_time: 2 minutes
 ---
@@ -36,6 +36,7 @@ as of 2026-08-11.
 | Dimension | State |
 |---|---|
 | Code | **77,096 lines**, counted 2026-08-22 with `git ls-files`, not estimated: 43,931 application source (`apps/*/src`, `packages/*/src`) · 19,587 tests · 7,227 scripts and the simulator · 2,546 SQL migrations · 3,620 website · 185 Rust in the desktop shell. The figure read `~38,500` until this count; it had not been re-derived in ten phases. **1145 test cases across 65 files — all passing, 0 skipped** (read from `.vitest-count.json`, never typed; this figure has been wrong five times, most recently in the platform README — and since 2026-08-21 `npm test` derives its own exit code from that measurement, so a run that skipped a quarter of the suite can no longer report success). Six npm workspaces, of which **five run `typecheck`** — the desktop shell is Rust and is checked by `cargo test` and `cargo audit` instead. Executed against a real **PostgreSQL 18.4** with the application connecting as the non-superuser role `stroomlijn_cp`, so RLS is genuinely enforced rather than merely present. Re-verified 2026-08-13, see [first_end_to_end_run.md](../04_testing/first_end_to_end_run.md) |
+| Source control and CI | Private GitHub repository since 2026-09-27. CI runs on GitHub on every PR and push to `main`; tagged releases publish images and installers. **Nothing deploys.** See [ci_cd.md](../08_operations/ci_cd.md) |
 | Production environment | **Does not exist.** No server, no DNS for `app.stroomlijn.ai` |
 | Marketing site | Built (7 pages), **not deployed** |
 | Customers | **0** |

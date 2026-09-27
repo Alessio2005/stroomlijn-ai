@@ -75,13 +75,21 @@ jobs:
         # frontendDist, geen buildhook). Hij bouwt dus alleen opnieuw als één
         # van deze paden verandert. Een release, een handmatige run of een
         # onbekende basis bouwt altijd.
+        #
+        # De lockfile telt alleen mee als de diff `@tauri-apps` raakt: dat is
+        # de enige npm-afhankelijkheid van de schil. Eerst telde elke
+        # lockfilewijziging mee, en bij de eerste Dependabot-ronde (2026-09-27)
+        # startte daardoor elke platform-PR een Windows-build. Wat dat mist: een
+        # installatiefout die alleen op Windows optreedt. Die komt dan bij de
+        # release boven, die altijd bouwt, en nog steeds vóór publicatie. Dat
+        # `npm ci` voor de hele workspace werkt, toetst build-test al.
         id: desktop
         env:
           BASIS: ${{ github.event.pull_request.base.sha || github.event.before }}
           GEBEURTENIS: ${{ github.event_name }}
           WORKFLOW: ${{ github.workflow }}
         run: |
-          paden='^(stroomlijn-platform/apps/desktop/|stroomlijn-platform/package(-lock)?\.json$|stroomlijn-platform/scripts/licence-audit-cargo\.mjs$|stroomlijn-website/scripts/write-releases\.mjs$|\.github/workflows/|\.nvmrc$)'
+          paden='^(stroomlijn-platform/apps/desktop/|stroomlijn-platform/scripts/licence-audit-cargo\.mjs$|stroomlijn-website/scripts/write-releases\.mjs$|\.github/workflows/|\.nvmrc$)'
           if [ "$WORKFLOW" != "CI" ] || [ "$GEBEURTENIS" = "workflow_dispatch" ]; then
             reden="aangeroepen door $WORKFLOW / $GEBEURTENIS"; bouwen=true
           elif [ -z "$BASIS" ] || [ "$BASIS" = "0000000000000000000000000000000000000000" ] \
@@ -89,6 +97,9 @@ jobs:
             reden="geen bruikbare basis"; bouwen=true
           elif git diff --name-only "$BASIS" HEAD | grep -qE "$paden"; then
             reden="$(git diff --name-only "$BASIS" HEAD | grep -E "$paden" | head -5 | tr '\n' ' ')"; bouwen=true
+          elif git diff "$BASIS" HEAD -- stroomlijn-platform/package.json stroomlijn-platform/package-lock.json \
+               | grep -qE '^[+-].*@tauri-apps'; then
+            reden="de platform-lockfile verandert @tauri-apps"; bouwen=true
           else
             reden="geen van de desktoppaden gewijzigd"; bouwen=false
           fi

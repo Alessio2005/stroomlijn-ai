@@ -2,7 +2,7 @@
 title: Desktop application — a window and an icon
 status: active
 owner: engineering
-last_updated: 2026-08-21
+last_updated: 2026-09-27
 ---
 
 # Desktop application
@@ -195,11 +195,18 @@ npm run build:desktop      # the installers, needs a full toolchain
 > | `cargo test` | 2 passed — the origin guard |
 > | `licence-audit-cargo.mjs` | 231 crates, none restrictive |
 >
-> **What has not happened locally is the link-and-bundle step**, so no `.exe`,
-> `.msi`, `.AppImage` or `.deb` exists yet. The CI matrix produces them on
-> `windows-latest` and `ubuntu-22.04`, where both toolchains are present — and CI
-> has never run, because there is no remote (finding G-0b). Both are on the
-> founder checklist.
+> **What has not happened locally is the link-and-bundle step.** It has
+> happened in CI. On 2026-09-27 the matrix ran on GitHub for the first time
+> (run `36339408709`):
+>
+> | Runner | Result |
+> |---|---|
+> | `ubuntu-22.04` | `.deb` 1.8 MB and `.AppImage` 77 MB built; `cargo test` 2 passed; `cargo audit` 0 vulnerabilities over 471 crates (7 warnings, see LOW-06); the window stayed open 15 s under `xvfb`. 540 s |
+> | `windows-latest` | NSIS `.exe` 1.1 MB and `.msi` 1.5 MB built; `cargo test` 2 passed; 260 crates, none restrictive; unsigned, and the step says so. 837 s. The MSI came out as `en-US`, the WiX default, while the NSIS installer carries Dutch and English. Whether that matters under DEC-006 is open |
+>
+> These are CI artefacts, kept three days, not a release. A release is a
+> `vX.Y.Z` tag; see [ci_cd.md](../08_operations/ci_cd.md). The Windows
+> installers remain **unsigned** (founder checklist item 14).
 >
 > One local quirk worth knowing: `windres` fails on a path containing a space,
 > and this repository lives in `…\Ai Automate\…`. Setting `CARGO_TARGET_DIR` to

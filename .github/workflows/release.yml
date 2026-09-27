@@ -232,6 +232,17 @@ jobs:
           SERVER_DIGEST: ${{ needs.images.outputs.server-digest }}
           WEB_DIGEST: ${{ needs.images.outputs.web-digest }}
         run: |
+          # De notes zeggen "rol uit op digest". Een echte release met een lege
+          # digest is dus kapot, ook als hij groen is. De eerste proefrun
+          # (2026-09-27) liet zien dat de digests leeg zijn als er niet gepusht
+          # wordt. Of ze bij een echte push gevuld zijn, kan een proefrun niet
+          # bewijzen, dus dat wordt hier afgedwongen in plaats van aangenomen.
+          if [ "$PUBLICEREN" = "true" ] && { [ -z "$SERVER_DIGEST" ] || [ -z "$WEB_DIGEST" ]; }; then
+            echo "::error::Een image-digest ontbreekt (server: '$SERVER_DIGEST', web: '$WEB_DIGEST'). Zonder digest is deze release niet reproduceerbaar uit te rollen."
+            exit 1
+          fi
+          SERVER_DIGEST="${SERVER_DIGEST:-proefrun, niet gepusht}"
+          WEB_DIGEST="${WEB_DIGEST:-proefrun, niet gepusht}"
           cat > notes.md <<EOF
           ## Images (GHCR, privé)
 
