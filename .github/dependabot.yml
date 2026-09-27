@@ -1,0 +1,66 @@
+# Dependabot: versie-updates. Beveiligingsupdates staan los hiervan aan in de
+# repository-instellingen en komen meteen, ongeacht dit schema.
+#
+# Maandelijks en gegroepeerd, omdat één persoon elke PR moet lezen. Minor- en
+# patchupdates komen per ecosysteem in één PR; een major komt apart, want die
+# kan iets breken en verdient een eigen CI-run en een eigen beslissing.
+#
+# Elke PR loopt door dezelfde CI als handwerk, inclusief de licentie-audit: een
+# update naar een pakket met een licentie buiten de allowlist valt daar om.
+
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /stroomlijn-platform
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      platform-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /stroomlijn-website
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      website-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /stroomlijn-platform/apps/desktop/src-tauri
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      desktop-minor-patch:
+        update-types: [minor, patch]
+
+  # De acties in de workflows. Alle majors samen in één PR: ci.yml en
+  # release.yml geven artefacten aan elkaar door, en upload- en
+  # download-artifact horen dezelfde generatie te zijn.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # De basisimages in Dockerfile.server en Dockerfile.web.
+  - package-ecosystem: docker
+    directory: /stroomlijn-platform
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore(docker)"
