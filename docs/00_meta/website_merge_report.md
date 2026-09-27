@@ -325,7 +325,7 @@ uitbetaling, "Good morning" → verwijderd met het paneel).
 **11. Het woord "AI" komt precies één keer voor.** §4 regel 4 staat één
 vermelding toe, in een feitelijke zin over wat er *niet* door AI wordt beslist.
 Dat is de zin op `/beveiliging`; overal elders staat "taalmodel". Geteld:
-`grep -roh "AI" client/src/pages/` geeft 1.
+`grep -roh "\bAI\b" client/src/pages/` geeft 1.
 
 **10. De teller telt 21, niet een percentage.** Er moest een teller komen (§2),
 maar elk getal dat een resultaat beschrijft is verboden (§4 regel 1). 21 is het
