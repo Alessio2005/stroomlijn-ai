@@ -218,9 +218,11 @@ step by step, but never parsed by GitHub. The first push found:
 | 1 | **The whole workflow was unparseable.** Line 89 held a literal backspace (0x08) where the regex word boundary belonged. YAML forbids C0 control characters. GitHub rejected the file; the local Node parser accepted it silently. It was introduced in `6c4f23e` (2026-08-22), a day after the steps had last been run by hand. The same damage sat in `website_merge_report.md` | Both restored. A guard now fails on control characters in any text file |
 | 2 | The harness step read `.vitest-count.json`, but a filtered run has written `.vitest-count.partial.json` since phase 19 | It reads the partial measurement, and requires it to *record* the failure. `green: false` alone is always true in a partial one |
 | 3 | docs-check reported **122 documents** as changed today. The default checkout is shallow, and the check reads dates from `git log` | `build-test` fetches the full history |
-| 4 | The site in `schone-kloon` was given 60 seconds. A fresh clone first renders the image pipeline, which takes minutes | A longer, watched wait, plus the image cache |
+| 4 | The site in `schone-kloon` was given 60 seconds. A fresh clone first renders the image pipeline, which takes minutes. Once past that, its `<title>` check could never pass: in dev mode the site has no title, because titles come from the prerender | A longer, watched wait, the image cache, and a check for the app shell. Titles are checked against the built output in the website job |
 | 5 | **Latent:** the old key guard used `git grep -n`, which prints the whole matching line. A found key would have been written into the CI log | `secret-scan.mjs` reports the path and the kind of key only |
 | 6 | **Latent:** with a certificate secret present, the signing step would have reported "signing happens" while nothing was signed | It fails in that state |
+| 7 | **Latent, and only on a second day:** the document index was stamped with the clock. CI regenerates it and demands no diff, so from the day after generation it would have failed with nothing changed | The index takes the date of its newest document |
+| 8 | A webhook test raced the worker: green on the first run, red on the second. It waited for "the latest trigger of the workflow", which an earlier test could already satisfy | Each test reads the trigger of its own execution id |
 
 Finding 1 has a cause worth knowing. The tooling agents use to write files here
 converted a typed backslash-b into 0x08 several times on 2026-09-27.
