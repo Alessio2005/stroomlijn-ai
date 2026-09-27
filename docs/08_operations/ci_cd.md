@@ -113,7 +113,9 @@ recorded reason.
   than the pipeline's own fingerprint. Any change to sources, recipe or `sharp`
   re-renders from zero, so the pipeline is still tested whenever it can change.
   `schone-kloon` restores the same cache, and its step comment explains why that
-  does not hollow out the test.
+  does not hollow out the test. GitHub scopes caches by branch: a PR can read
+  what `main` saved, but not what another PR saved. So the first run on `main`
+  after a cache-key change renders once, and every PR after it hits.
 - **Desktop only when touched.** The desktop job (Rust from scratch, one of two
   runners on Windows) runs only when a PR or push changes
   `apps/desktop/`, the platform's `package.json` or lockfile, the Cargo licence
