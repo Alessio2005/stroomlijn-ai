@@ -41,6 +41,12 @@ nothing**, because where the product runs is DEC-010, which is open. Dependabot
 now has a schedule. On the first push it had already opened six security PRs,
 including runtime advisories in `fastify` and `fast-uri` (G-24, open).
 
+**And a correction to our own configuration, the same day.** Dependabot's first
+round opened fourteen PRs in two minutes, nine of them single majors, and
+every platform PR started a Windows build. Majors are now one PR per ecosystem,
+and the desktop build only follows a lockfile change that touches
+`@tauri-apps` (G-26).
+
 Canonical document: [ci_cd.md](../08_operations/ci_cd.md).
 
 ---

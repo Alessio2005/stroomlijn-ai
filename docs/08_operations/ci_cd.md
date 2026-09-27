@@ -117,11 +117,14 @@ recorded reason.
   what `main` saved, but not what another PR saved. So the first run on `main`
   after a cache-key change renders once, and every PR after it hits.
 - **Desktop only when touched.** The desktop job (Rust from scratch, one of two
-  runners on Windows) runs only when a PR or push changes
-  `apps/desktop/`, the platform's `package.json` or lockfile, the Cargo licence
-  audit, `write-releases.mjs`, a workflow, or `.nvmrc`. It always runs for a
-  release and for a manual run. The guard job logs the decision and the paths
-  that triggered it.
+  runners on Windows) runs only when a PR or push changes `apps/desktop/`, the
+  Cargo licence audit, `write-releases.mjs`, a workflow, or `.nvmrc`, or when
+  the platform's `package.json` or lockfile changes **`@tauri-apps`**, the
+  shell's only npm dependency. It always runs for a release and for a manual
+  run. The guard job logs the decision and the paths that triggered it. The
+  trade-off, stated in the workflow: an install failure that only happens on
+  Windows surfaces at the next release rather than on the PR. The release
+  still catches it before anything is published.
 - **Artefacts kept three days**, down from seven to fourteen. The release reads
   them within the same run.
 
@@ -222,12 +225,28 @@ the installers from the website (`/downloads` does not exist yet).
 ## Dependabot
 
 `.github/dependabot.yml`: monthly version updates for both npm projects, Cargo,
-the workflow actions and the Dockerfiles. Minor and patch updates are grouped
-into one PR per ecosystem, and majors come separately. All workflow actions move
-together, because `ci.yml` and `release.yml` pass artefacts to each other.
+the workflow actions and the Dockerfiles. **At most two PRs per ecosystem per
+month:** one with every minor and patch update, one with every major. All
+workflow actions move together, because `ci.yml` and `release.yml` pass
+artefacts to each other. Node majors in the Docker images are ignored: they
+move together with `.nvmrc` and the `engines` fields (F-14), as a decision.
 Security updates are separate and immediate.
 
 Every Dependabot PR goes through the same CI, including the licence audit.
+
+**Why majors are grouped.** The first configuration gave each major its own PR.
+The first round, on 2026-09-27, opened fourteen PRs between 18:24:55 and
+18:27:07 UTC, on top of the security PRs already open. Nine were single majors:
+
+- TypeScript 7, Vite 8 and `@types/node` 26 on the site;
+- React 19, `@sentry/node` 11 and jest-dom 7 on the platform;
+- plugin-react 6 twice, once per project;
+- Node 26 for the images only.
+
+Every one started a full CI run. Every platform PR also started a Windows
+build, because the lockfile counted as a desktop path. The runs of the nine
+major PRs were cancelled by hand. They can be re-run from the Actions tab, and
+Dependabot regroups them on its next run.
 
 The actions are pinned at `@v4`/`@v3`/`@v6`, several majors behind (checkout is
 at v7 on 2026-09-27). The runner already warns that they target Node 20 and
