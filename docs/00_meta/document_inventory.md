@@ -28,7 +28,7 @@ last_updated: 2026-09-27
 | [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-09-27 |
 | [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-09-27 |
 | [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | active | founder | 2026-08-21 |
-| [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-22 |
+| [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-09-27 |
 | [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-22 |
 | [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-09-27 |
 | [`documentation_audit_report.md`](../00_meta/documentation_audit_report.md) | Documentation Audit Report | active | founder | 2026-08-21 |
@@ -109,7 +109,7 @@ last_updated: 2026-09-27
 | [`authentication.md`](../04_technical/authentication.md) | Authentication | active | engineering | 2026-08-22 |
 | [`authorization.md`](../04_technical/authorization.md) | Authorization | active | engineering | 2026-08-21 |
 | [`database.md`](../04_technical/database.md) | Database | active | engineering | 2026-08-22 |
-| [`desktop_app.md`](../04_technical/desktop_app.md) | Desktop application — a window and an icon | active | engineering | 2026-08-21 |
+| [`desktop_app.md`](../04_technical/desktop_app.md) | Desktop application — a window and an icon | active | engineering | 2026-09-27 |
 | [`disaster_recovery.md`](../04_technical/disaster_recovery.md) | Disaster Recovery | draft | engineering | 2026-08-21 |
 | [`infrastructure.md`](../04_technical/infrastructure.md) | Infrastructure | draft | engineering | 2026-08-21 |
 | [`integration_layer.md`](../04_technical/integration_layer.md) | Integration Layer — sync engine, job queue, execution engine | active | engineering | 2026-08-21 |

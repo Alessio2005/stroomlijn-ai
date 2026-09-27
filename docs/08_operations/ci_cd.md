@@ -123,15 +123,41 @@ recorded reason.
 - **Artefacts kept three days**, down from seven to fourteen. The release reads
   them within the same run.
 
+### What one run costs — measured 2026-09-27
+
+Job wall-clock time on GitHub-hosted runners, from the first run that got all
+the way through (`36339408709`).
+
+| Job | Runner | Time |
+|---|---|---|
+| Poortwachter geheimen | Linux | 15 s |
+| Typecheck, tests en build | Linux | 164 s (tests 85 s) |
+| Het harnas valt hard om | Linux | 19 s |
+| Marketingsite bouwen en meten | Linux | 21 s with the image cache; 589 s without |
+| Schone kloon start zonder container | Linux | 29 s |
+| Docker-images bouwen | Linux | 139 s |
+| Desktopinstallers bouwen | Linux | 540 s |
+| Desktopinstallers bouwen | **Windows** | 837 s (Rust tests 275 s, installers 501 s) |
+
+Without the desktop job, the Linux jobs add up to **387 seconds, about 6½
+minutes** of runner time. GitHub's current billing page does not say whether
+jobs are rounded up to whole minutes, or how Windows minutes count against the
+included 2,000. It only says Windows *"cost[s] more to run"*. Treat these figures
+as a lower bound. The desktop job is most of the rest, which is why it only
+runs when the shell is touched.
+
 ---
 
 ## CD — `release.yml`
 
 ### Releasing a version
 
-1. Raise the version in the three places the installers take it from:
-   `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json` and
-   `apps/desktop/src-tauri/Cargo.toml`.
+1. Raise the product version in **all ten places**:
+   `node scripts/doctor.mjs --versions` (in `stroomlijn-platform/`) lists them.
+   They are eight `package.json` files, `tauri.conf.json` and the shell's
+   `Cargo.toml`. CI runs that check, so a partial bump fails before anything
+   is built. `release.yml` then checks the tag against the three the
+   installers take their name from.
 2. Merge that to `main`.
 3. Tag the commit on `main` and push the tag:
 
@@ -144,7 +170,7 @@ Windows build), so a trial is a *dry run*, not a tag.
 
 ### What a tag produces
 
-1. **Preconditions, before anything is built.** The three version files agree;
+1. **Preconditions, before anything is built.** The three desktop version files agree (CI checks all ten);
    the tag equals that version; the tagged commit is on `main`; no release with
    that name exists yet.
 2. **The full CI on that exact commit.** `ci.yml` is called, not re-implemented,
