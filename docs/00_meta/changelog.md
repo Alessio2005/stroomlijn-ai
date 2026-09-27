@@ -16,8 +16,10 @@ report here had to use, *green on the founder's laptop*.
 **The first run found that the workflow had never been runnable since
 2026-08-22.** A literal backspace byte sat where a regex word boundary belonged,
 and GitHub rejected the entire file. The local YAML parser had accepted it
-silently. Six more defects followed that only a clean runner shows (G-17 to
-G-22 in [audit.md](audit.md)). One was a test that raced the worker, green on
+silently. Seven more defects followed that only a clean runner shows (G-17 to
+G-22 and G-25 in [audit.md](audit.md)). One would only have appeared on the
+second day: the document index was stamped with the clock, so CI would have
+failed daily with nothing changed. One was a test that raced the worker, green on
 the first run and red on the second. Two were latent: a key guard that would
 have printed a found key into the log, and a signing step that would have
 reported signing with nothing signed.
