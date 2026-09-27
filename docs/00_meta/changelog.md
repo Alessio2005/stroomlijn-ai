@@ -2,10 +2,46 @@
 title: Documentation Changelog
 status: active
 owner: documentation
-last_updated: 2026-08-22
+last_updated: 2026-09-27
 ---
 
 # Changelog
+
+## 2026-09-27 — The remote, the first CI run, and a release pipeline
+
+**The repository has a remote.** It is private, at `github.com/Alessio2005/stroomlijn-ai`.
+That closes G-0b and founder-checklist item 0. It also ends the phrase every
+report here had to use, *green on the founder's laptop*.
+
+**The first run found that the workflow had never been runnable since
+2026-08-22.** A literal backspace byte sat where a regex word boundary belonged,
+and GitHub rejected the entire file. The local YAML parser had accepted it
+silently. Six more defects followed that only a clean runner shows (G-17 to
+G-22 in [audit.md](audit.md)). One was a test that raced the worker, green on
+the first run and red on the second. Two were latent: a key guard that would
+have printed a found key into the log, and a signing step that would have
+reported signing with nothing signed.
+
+**GitHub Free sets the constraints, and they are sourced rather than assumed.**
+A private repository gets no branch protection and no secret scanning, 2,000
+Actions minutes and 500 MB of shared storage, and Actions stops when the quota
+runs out if there is no payment method. `scripts/secret-scan.mjs` now covers the
+secret-scanning gap, including every added line in incoming commits. The image
+pipeline is cached, the Rust/Windows desktop build runs only when the shell is
+touched, and artefacts live three days. Branch protection cannot be compensated
+for; it is founder-checklist item 0b.
+
+**CD, as far as it can honestly go.** `release.yml` runs on a `vX.Y.Z` tag on
+`main`. It calls the full CI on that commit, pushes both images to GHCR with an
+SBOM and provenance (no `latest`), and creates a GitHub release with the
+installers, checksums, the download manifest and the image digests. **It deploys
+nothing**, because where the product runs is DEC-010, which is open. Dependabot
+now has a schedule. On the first push it had already opened six security PRs,
+including runtime advisories in `fastify` and `fast-uri` (G-24, open).
+
+Canonical document: [ci_cd.md](../08_operations/ci_cd.md).
+
+---
 
 ## 2026-08-21 — Phase 17: the plans, measured against rows that make the planner think
 

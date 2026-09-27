@@ -2,7 +2,7 @@
 title: Document Inventory
 status: generated
 owner: documentation
-last_updated: 2026-08-22
+last_updated: 2026-09-27
 ---
 
 # Document Inventory
@@ -14,7 +14,7 @@ last_updated: 2026-08-22
 > have to remember to update, so it ends up pointing at documents that no longer
 > exist while new ones are missing. This one is derived from what is actually there.
 
-**129 documents**, generated on 2026-08-22.
+**130 documents**, generated on 2026-09-27.
 
 ## 00_meta
 
@@ -25,8 +25,8 @@ last_updated: 2026-08-22
 | [`adr_phase4.md`](../00_meta/adr_phase4.md) | Phase 4 Architecture Decision Records | active | engineering | 2026-08-21 |
 | [`assumptions.md`](../00_meta/assumptions.md) | Assumption Register | active | founder | 2026-08-21 |
 | [`audit_2026_08_13_readiness.md`](../00_meta/audit_2026_08_13_readiness.md) | Repository audit and readiness sign-off — 2026-08-13 | active | engineering | 2026-08-21 |
-| [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-08-22 |
-| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-08-22 |
+| [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-09-27 |
+| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-09-27 |
 | [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | active | founder | 2026-08-21 |
 | [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-22 |
 | [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-22 |
@@ -34,7 +34,7 @@ last_updated: 2026-08-22
 | [`documentation_audit_report.md`](../00_meta/documentation_audit_report.md) | Documentation Audit Report | active | founder | 2026-08-21 |
 | [`glossary.md`](../00_meta/glossary.md) | Glossary | active | documentation | 2026-08-21 |
 | [`MASTER_PROMPT_PHASE_11.md`](../00_meta/MASTER_PROMPT_PHASE_11.md) | Master Prompt — Phase 11 - Finished | active | founder | 2026-08-20 |
-| [`MASTER_PROMPT_PHASE_12_TO_END.md`](../00_meta/MASTER_PROMPT_PHASE_12_TO_END.md) | Master Prompt — Phase 12 to the End | active | founder | 2026-08-21 |
+| [`MASTER_PROMPT_PHASE_12_TO_END.md`](../00_meta/MASTER_PROMPT_PHASE_12_TO_END.md) | Master Prompt — Phase 12 to the End | active | founder | 2026-08-22 |
 | [`MASTER_PROMPT_PHASE_6.md`](../00_meta/MASTER_PROMPT_PHASE_6.md) | 00_meta/MASTER_PROMPT_PHASE_6.md | — | — | — |
 | [`MASTER_PROMPT_PHASE_7.md`](../00_meta/MASTER_PROMPT_PHASE_7.md) | 00_meta/MASTER_PROMPT_PHASE_7.md | — | — | — |
 | [`MASTER_PROMPT_PHASE_8.md`](../00_meta/MASTER_PROMPT_PHASE_8.md) | 00_meta/MASTER_PROMPT_PHASE_8.md | — | — | — |
@@ -57,7 +57,7 @@ last_updated: 2026-08-22
 | [`risk_register.md`](../00_meta/risk_register.md) | Risk Register | active | founder | 2026-08-21 |
 | [`sources.md`](../00_meta/sources.md) | Source Register | active | research | 2026-08-21 |
 | [`stroomlijn_master_prompt.md`](../00_meta/stroomlijn_master_prompt.md) | 00_meta/stroomlijn_master_prompt.md | — | — | — |
-| [`website_merge_report.md`](../00_meta/website_merge_report.md) | Website Merge Report | active | founder | 2026-08-19 |
+| [`website_merge_report.md`](../00_meta/website_merge_report.md) | Website Merge Report | active | founder | 2026-09-27 |
 
 ## 01_company
 
@@ -117,7 +117,7 @@ last_updated: 2026-08-22
 | [`observability.md`](../04_technical/observability.md) | Observability | active | engineering | 2026-08-21 |
 | [`reconciliation_engine.md`](../04_technical/reconciliation_engine.md) | Reconciliation Engine | active | founder | 2026-08-22 |
 | [`security.md`](../04_technical/security.md) | Security | active | engineering | 2026-08-21 |
-| [`tech_stack.md`](../04_technical/tech_stack.md) | Tech Stack | active | engineering | 2026-08-21 |
+| [`tech_stack.md`](../04_technical/tech_stack.md) | Tech Stack | active | engineering | 2026-09-27 |
 
 ## 04_testing
 
@@ -165,10 +165,11 @@ last_updated: 2026-08-22
 
 | Document | Title | Status | Owner | Last updated |
 |---|---|---|---|---|
+| [`ci_cd.md`](../08_operations/ci_cd.md) | CI/CD Pipeline | active | engineering | 2026-09-27 |
 | [`connector_failures.md`](../08_operations/connector_failures.md) | Runbook — connector failures and stuck financial work | active | engineering | 2026-08-21 |
 | [`customer_onboarding.md`](../08_operations/customer_onboarding.md) | Customer Onboarding | draft | founder | 2026-08-21 |
 | [`failure_modes.md`](../08_operations/failure_modes.md) | Failure Modes of the Reconciliation Chain | active | engineering | 2026-08-21 |
-| [`founder_checklist.md`](../08_operations/founder_checklist.md) | Founder Checklist — everything no agent can do | active | founder | 2026-08-22 |
+| [`founder_checklist.md`](../08_operations/founder_checklist.md) | Founder Checklist — everything no agent can do | active | founder | 2026-09-27 |
 | [`implementation.md`](../08_operations/implementation.md) | Implementation / Deployment Runbook | active | engineering | 2026-08-21 |
 | [`incident_management.md`](../08_operations/incident_management.md) | Incident Management (operational) | draft | founder | 2026-08-21 |
 | [`monitoring.md`](../08_operations/monitoring.md) | Monitoring (operational) | draft | engineering | 2026-08-21 |

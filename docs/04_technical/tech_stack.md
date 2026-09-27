@@ -2,7 +2,7 @@
 title: Tech Stack
 status: active
 owner: engineering
-last_updated: 2026-08-21
+last_updated: 2026-09-27
 source_of_truth: true
 ---
 
@@ -26,7 +26,7 @@ Verified against `package.json`, lockfiles and source on 2026-08-11.
 | Errors | Sentry | |
 | Metrics | Prometheus + Grafana | Dashboard JSON in `infra/observability` |
 | Tests | Vitest | 711 server + 17 web, 0 skipped |
-| CI | GitHub Actions | Secrets gate, typecheck, tests with real Postgres, RLS check, image build |
+| CI/CD | GitHub Actions | Secrets gate (tree and incoming commits), typecheck, tests with real Postgres, RLS check, image and installer builds; tagged releases to GHCR and GitHub Releases. See [ci_cd.md](../08_operations/ci_cd.md) |
 | Containers | Docker + Compose | `Dockerfile.server`, `Dockerfile.web` |
 | Proxy | Caddy (TLS) / nginx | `infra/deploy` |
 | Backups | Custom `pg_dump` + WAL archiving, envelope-encrypted | `infra/backup` |
