@@ -39,7 +39,7 @@ import { createHmac } from 'node:crypto';
  * juist die velden moeten meegeteld worden.
  */
 function graphqlIdentifiers(document: string): string[] {
-  const BEWAAR = 'DRIEQUOTE';
+  const BEWAAR = '\u0001DRIEQUOTE\u0001';
   const zonderStrings = document
     .split('"""')
     .join(BEWAAR)

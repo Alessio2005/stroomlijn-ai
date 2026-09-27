@@ -139,20 +139,27 @@ jobs:
       - name: Geen stuurtekens in tekstbestanden
         # Een letterlijk backspace-teken (0x08) waar `\b` hoorde, maakte ci.yml
         # onleesbaar voor GitHub (2026-09-27): de hele workflow viel om vóór er
-        # één job startte. Dezelfde beschadiging zat in een document. YAML en
-        # Markdown hebben voor C0-stuurtekens geen enkel legitiem gebruik.
+        # één job startte. Dezelfde beschadiging zat in een document. Het
+        # gereedschap waarmee agents hier bestanden schrijven, zette die dag
+        # een getypte backslash-b herhaaldelijk om in 0x08.
+        #
+        # In YAML breekt dat luid. In een reguliere expressie in .ts breekt het
+        # stil: een woordgrens wordt een backspace, en de regel matcht gewoon
+        # niets meer. Daarom elk tekstbestand. ESC (0x1B) mag, voor ANSI-kleuren
+        # in de scriptuitvoer; tab, LF en CR ook. Wie een stuurteken nodig
+        # heeft, schrijft de escape (`\u0001`), niet het teken.
         #
         # Deze stap beschermt ci.yml zelf niet (een onleesbare workflow draait
         # geen stappen), wel elk ander bestand. Voor de workflows is een rode
         # run zonder jobs het signaal.
         run: |
-          hits="$(git grep -IlP '[\x00-\x08\x0B\x0C\x0E-\x1F]' -- '*.md' '*.yml' '*.yaml' '*.json' || true)"
+          hits="$(git grep -IlP '[\x00-\x08\x0B\x0C\x0E-\x1A\x1C-\x1F]' || true)"
           if [ -n "$hits" ]; then
             echo "::error::Stuurtekens gevonden in:"
             echo "$hits"
             exit 1
           fi
-          echo "OK geen stuurtekens in Markdown, YAML of JSON"
+          echo "OK geen stuurtekens in de tekstbestanden"
 
       - name: Geen externe motor meer in de broncode
         # De externe executiemotor stond onder de Sustainable Use License: gebruik
@@ -813,13 +820,18 @@ jobs:
             sleep 2
           done
 
-          titel="$(curl -fsS http://127.0.0.1:3000/ | grep -o '<title>[^<]*</title>' || true)"
-          if [ -z "$titel" ]; then
-            echo "::error::De site serveert geen pagina:"
+          # Niet op <title> controleren: client/index.html heeft er bewust geen,
+          # de titels komen per route uit de prerender bij de build. De
+          # dev-server heeft er dus nooit één. Die controle stond hier tot
+          # 2026-09-27 en was nooit bereikt, omdat de stap eerst op de 60
+          # seconden strandde. De titels toetst de websitejob, tegen de
+          # gebouwde uitvoer. Hier is de vraag of de dev-server de app serveert.
+          if ! curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'; then
+            echo "::error::De site serveert geen app-shell:"
             cat site.log
             exit 1
           fi
-          echo "OK site serveert $titel"
+          echo "OK de dev-server serveert de app-shell"
 
           # De downloadpagina hoort te bestaan en te laden, ook zonder release.
           curl -fsS http://127.0.0.1:3000/app >/dev/null             && echo "OK /app is bereikbaar"             || { echo "::error::/app is niet bereikbaar"; exit 1; }
