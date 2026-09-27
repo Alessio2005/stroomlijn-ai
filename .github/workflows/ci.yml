@@ -28,9 +28,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # release.yml roept deze workflow aan, zodat een release precies dezelfde
+  # poort passeert als elke PR en de installers uit déze run komen.
+  workflow_call:
 
+# `github.workflow` staat erin omdat release.yml deze workflow aanroept. Een
+# aangeroepen workflow krijgt de ref van de aanroeper; zonder de naam delen een
+# proefrelease en de gewone CI van dezelfde PR één groep, en annuleert de een
+# de ander.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -48,8 +55,45 @@ jobs:
     defaults:
       run:
         working-directory: .
+    outputs:
+      desktop: ${{ steps.desktop.outputs.bouwen }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # De geschiedenisscan hieronder heeft de commits nodig, niet alleen de
+          # laatste boom.
+          fetch-depth: 0
+
+      - name: Raakt deze wijziging de desktopschil?
+        # De desktopjob is de duurste van de workflow: Rust vanaf nul, twee
+        # runners, waarvan één Windows, en Windows-minuten kosten GitHub meer
+        # dan Linux-minuten. Op GitHub Free is het maandbudget een harde grens:
+        # zonder betaalmethode stopt Actions als het op is, en dan draait ook
+        # deze poortwachter niet meer.
+        #
+        # De schil deelt niets met het dashboard (eigen workspace, statische
+        # frontendDist, geen buildhook). Hij bouwt dus alleen opnieuw als één
+        # van deze paden verandert. Een release, een handmatige run of een
+        # onbekende basis bouwt altijd.
+        id: desktop
+        env:
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GEBEURTENIS: ${{ github.event_name }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          paden='^(stroomlijn-platform/apps/desktop/|stroomlijn-platform/package(-lock)?\.json$|stroomlijn-platform/scripts/licence-audit-cargo\.mjs$|stroomlijn-website/scripts/write-releases\.mjs$|\.github/workflows/|\.nvmrc$)'
+          if [ "$WORKFLOW" != "CI" ] || [ "$GEBEURTENIS" = "workflow_dispatch" ]; then
+            reden="aangeroepen door $WORKFLOW / $GEBEURTENIS"; bouwen=true
+          elif [ -z "$BASIS" ] || [ "$BASIS" = "0000000000000000000000000000000000000000" ] \
+               || ! git cat-file -e "$BASIS^{commit}" 2>/dev/null; then
+            reden="geen bruikbare basis"; bouwen=true
+          elif git diff --name-only "$BASIS" HEAD | grep -qE "$paden"; then
+            reden="$(git diff --name-only "$BASIS" HEAD | grep -E "$paden" | head -5 | tr '\n' ' ')"; bouwen=true
+          else
+            reden="geen van de desktoppaden gewijzigd"; bouwen=false
+          fi
+          echo "bouwen=$bouwen" >> "$GITHUB_OUTPUT"
+          echo "Desktopinstallers bouwen: $bouwen ($reden)"
 
       - name: Geen .env-bestanden in versiebeheer
         run: |
@@ -61,39 +105,54 @@ jobs:
           fi
           echo "✓ geen .env-bestanden getrackt"
 
-      - name: Geen ingevulde sleutels in de broncode
-        run: |
-          if git grep -nIE 'STROOMLIJN_(MASTER_KEY|JWT_SECRET|INTERNAL_TOKEN)=[A-Za-z0-9+/=_-]{16,}' \
-               -- . ':!*.example' ':!.github/**'; then
-            echo "::error::Er staat een ingevulde sleutel in de broncode."
-            exit 1
-          fi
-          echo "✓ geen ingevulde sleutels gevonden"
+      - name: Geen sleutels in de broncode
+        # Onze eigen STROOMLIJN_-sleutels én die van leveranciers: een geplakte
+        # Stripe-, Shopify- of Mollie-sleutel is nu juist de sleutel die geld
+        # kost. De patronen, en waarom testfixtures er niet in vallen, staan in
+        # het script. Tot 2026-09-27 stonden ze hier inline, als `git grep -n`,
+        # en dat print de hele regel: een gevonden sleutel belandde dan
+        # letterlijk in dit log. Het script noemt alleen pad en soort.
+        run: node stroomlijn-platform/scripts/secret-scan.mjs
 
-      - name: Geen leveranciersleutels in de broncode
-        # De guard hierboven kent precies drie namen: onze eigen
-        # STROOMLIJN_-variabelen. Een geplakte sleutel van een leverancier komt
-        # daar niet doorheen, en dat is nu juist de sleutel die geld kost.
+      - name: Geen sleutels in de commits die binnenkomen
+        # GitHub's secret scanning is voor deze privérepository niet
+        # beschikbaar (HTTP 422, 2026-09-27). De stap hierboven ziet alleen de
+        # huidige boom: een sleutel die in de ene commit binnenkomt en in de
+        # volgende weer weg is, staat daar niet in, maar wel voorgoed in de
+        # geschiedenis op GitHub. Deze stap leest elke toegevoegde regel.
         #
-        # De patronen zijn strak gekozen zodat testfixtures er niet in vallen.
-        # `shpat_geheim` en `sk_test_stroomlijn` staan in de tests en horen daar
-        # ook — een fixture is per definitie geen productiegeheim. Een écht
-        # Shopify-token is `shpat_` plus 32 hex; dat is het verschil.
-        #
-        # Mollie is de uitzondering: een live-sleutel is `live_` plus dertig
-        # alfanumerieke tekens, en een placeholder in een test ziet er precies zo
-        # uit. Daar zijn testbestanden dus uitgesloten, en dat staat hier zodat
-        # niemand hoeft te raden waarom.
+        # Het bereik: bij een PR alles sinds de basis, bij een push alles sinds
+        # de vorige stand van de branch. Zonder bruikbare basis (nieuwe branch,
+        # force-push, een release die deze workflow aanroept) de hele
+        # geschiedenis: dat is de strengste lezing, en nog steeds seconden werk.
+        env:
+          BASIS: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          hits="$(git grep -nIE '(sk_live_[A-Za-z0-9]{20,}|rk_live_[A-Za-z0-9]{20,}|shpat_[a-f0-9]{32}|shpss_[a-f0-9]{32}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----|untrusted comment: minisign)' -- . ':!*.example' ':!.github/**' || true)"
-          mollie="$(git grep -nIE '\blive_[A-Za-z0-9]{30,}' -- . ':!*.example' ':!.github/**' ':!*/test/*' ':!*.test.ts' || true)"
-          if [ -n "$hits" ] || [ -n "$mollie" ]; then
-            echo "::error::Er staat een leveranciersleutel in de broncode:"
+          if [ -n "$BASIS" ] && [ "$BASIS" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BASIS^{commit}" 2>/dev/null; then
+            bereik="$BASIS..HEAD"
+          else
+            bereik="HEAD"
+          fi
+          node stroomlijn-platform/scripts/secret-scan.mjs --bereik "$bereik"
+
+      - name: Geen stuurtekens in tekstbestanden
+        # Een letterlijk backspace-teken (0x08) waar `\b` hoorde, maakte ci.yml
+        # onleesbaar voor GitHub (2026-09-27): de hele workflow viel om vóór er
+        # één job startte. Dezelfde beschadiging zat in een document. YAML en
+        # Markdown hebben voor C0-stuurtekens geen enkel legitiem gebruik.
+        #
+        # Deze stap beschermt ci.yml zelf niet (een onleesbare workflow draait
+        # geen stappen), wel elk ander bestand. Voor de workflows is een rode
+        # run zonder jobs het signaal.
+        run: |
+          hits="$(git grep -IlP '[\x00-\x08\x0B\x0C\x0E-\x1F]' -- '*.md' '*.yml' '*.yaml' '*.json' || true)"
+          if [ -n "$hits" ]; then
+            echo "::error::Stuurtekens gevonden in:"
             echo "$hits"
-            echo "$mollie"
             exit 1
           fi
-          echo "OK geen leveranciersleutels gevonden"
+          echo "OK geen stuurtekens in Markdown, YAML of JSON"
 
       - name: Geen externe motor meer in de broncode
         # De externe executiemotor stond onder de Sustainable Use License: gebruik
@@ -194,6 +253,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Volledige historie, want docs-check leest de laatste wijzigingsdatum
+          # van elk document uit `git log` (DEC-025). In de standaard ondiepe
+          # kloon ziet git één commit, en lijkt elk document vandaag gewijzigd:
+          # bij de eerste run op GitHub (2026-09-27) faalden er zo 122 tegelijk.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -354,7 +419,7 @@ jobs:
         with:
           name: web-dist
           path: stroomlijn-platform/apps/web/dist
-          retention-days: 7
+          retention-days: 3
           if-no-files-found: error
 
   images:
@@ -478,7 +543,9 @@ jobs:
   website:
     name: Marketingsite bouwen en meten
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # Ruim, voor de run waarin de beeldcache mist: de bouwstap met de
+    # beeldpijplijn duurde bij de eerste run op GitHub 571 seconden.
+    timeout-minutes: 25
     # Staat los van de andere jobs. De site deelt geen code met apps/* of
     # packages/*, heeft geen PostgreSQL nodig en zit bewust niet in de
     # npm-workspaces van het platform — zo sleept Vite niets de
@@ -486,6 +553,8 @@ jobs:
     defaults:
       run:
         working-directory: stroomlijn-website
+    outputs:
+      beeldsleutel: ${{ steps.sleutel.outputs.sleutel }}
     steps:
       - uses: actions/checkout@v4
 
@@ -500,6 +569,30 @@ jobs:
 
       - name: Typecheck en lint
         run: npm run lint
+
+      - name: Beeldsleutel
+        id: sleutel
+        run: echo "sleutel=beelden-${{ hashFiles('stroomlijn-website/assets/img/**', 'stroomlijn-website/scripts/build-images.mjs', 'stroomlijn-website/package-lock.json') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Beelden uit de cache
+        # Bij de eerste run op GitHub (2026-09-27) duurde de bouwstap 571 van de
+        # 589 seconden van deze job, vrijwel allemaal beeldpijplijn (acht slots,
+        # zes breedtes, AVIF/WebP/JPEG). Elke run opnieuw, voor uitvoer die
+        # alleen verandert als de bron of het recept verandert. build-images.mjs slaat zichzelf al over wanneer
+        # manifest.json dezelfde vingerafdruk heeft; deze cache levert dat
+        # manifest mee.
+        #
+        # De sleutel is strenger dan het script: ook package-lock.json, zodat
+        # een nieuwe sharp-versie opnieuw vanaf nul rendert. Bij elke miss wordt
+        # de pijplijn dus alsnog volledig getoetst.
+        #
+        # De sleutel gaat als output naar schone-kloon, die dezelfde cache
+        # terugzet; daar ligt de checkout onder bron/, en een zelf berekende
+        # sleutel zou op padgedrag van hashFiles leunen.
+        uses: actions/cache@v4
+        with:
+          path: stroomlijn-website/client/public/img
+          key: ${{ steps.sleutel.outputs.sleutel }}
 
       - name: Bouwen, inclusief beeldpijplijn en prerender
         run: npm run build
@@ -560,12 +653,15 @@ jobs:
         with:
           name: website-dist
           path: stroomlijn-website/dist
-          retention-days: 7
+          retention-days: 3
 
   schone-kloon:
     name: Schone kloon start zonder container
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Na de websitejob, omdat die de beeldcache vult die de site-stap hieronder
+    # terugzet. Kost wachttijd, geen minuten.
+    needs: website
     defaults:
       run:
         working-directory: .
@@ -605,6 +701,31 @@ jobs:
       - name: Installeren
         working-directory: kloon/stroomlijn-platform
         run: npm ci
+
+      - name: Beelden van de websitejob
+        # De enige voorkennis die deze taak bewust meekrijgt, en de reden staat
+        # hier zodat niemand denkt dat de test is uitgehold.
+        #
+        # Een echt verse kloon bouwt bij de eerste `npm run dev` de hele
+        # beeldpijplijn: gemeten op 2026-09-27 ruim 9 minuten op een
+        # GitHub-runner. Die pijplijn wordt al volledig getoetst in de
+        # websitejob, telkens als bron, recept of sharp verandert. Hier nog eens
+        # 9 minuten van het maandbudget aan besteden bewijst niets nieuws. De
+        # vraag van déze taak is of de site start, niet of sharp werkt.
+        uses: actions/cache/restore@v4
+        with:
+          path: stroomlijn-website/client/public/img
+          key: ${{ needs.website.outputs.beeldsleutel }}
+
+      - name: Beelden in de kloon zetten
+        run: |
+          if [ -f stroomlijn-website/client/public/img/manifest.json ]; then
+            mkdir -p kloon/stroomlijn-website/client/public
+            cp -r stroomlijn-website/client/public/img kloon/stroomlijn-website/client/public/
+            echo "OK beelden uit de cache; de site-stap slaat de pijplijn over"
+          else
+            echo "::notice::Geen beeldcache; de site-stap bouwt de beelden zelf (ruim 9 minuten)."
+          fi
 
       - name: Starten zonder containerruntime
         working-directory: kloon/stroomlijn-platform
@@ -661,17 +782,35 @@ jobs:
         # De site heeft geen database nodig en hoort dus ook te starten wanneer
         # het platform niet draait. Dat is niet vanzelfsprekend: iemand die
         # marketingteksten aanpast, hoort geen PostgreSQL te hoeven starten.
+        #
+        # Tot 2026-09-27 wachtte deze stap 60 seconden. Op een schone machine is
+        # dat te kort: `npm run dev` bouwt eerst de beeldpijplijn (acht slots,
+        # zes breedtes, drie formaten, AVIF tot 3840 px), en die uitvoer staat
+        # bewust niet in versiebeheer. Bij de eerste run op GitHub was hij na 60
+        # seconden bij het eerste beeld. Lokaal viel dat nooit op, omdat de
+        # beelden daar al klaarliggen. De wachttijd is nu ruim, maar niet blind:
+        # sterft het proces, dan faalt de stap meteen, en de werkelijke duur
+        # komt in het log.
         working-directory: kloon
         run: |
           npm install --prefix stroomlijn-website
-          (cd stroomlijn-website && npm run dev > ../site.log 2>&1 &)
+          cd stroomlijn-website
+          npm run dev > ../site.log 2>&1 &
+          site_pid=$!
+          cd ..
 
-          for i in $(seq 1 60); do
+          begin=$(date +%s)
+          while [ $(( $(date +%s) - begin )) -lt 600 ]; do
             if curl -fsS --max-time 3 http://127.0.0.1:3000/ >/dev/null 2>&1; then
-              echo "OK de site antwoordt na ${i} seconden"
+              echo "OK de site antwoordt na $(( $(date +%s) - begin )) seconden (inclusief de beeldpijplijn)"
               break
             fi
-            sleep 1
+            if ! kill -0 "$site_pid" 2>/dev/null; then
+              echo "::error::npm run dev is gestopt voordat de site antwoordde:"
+              cat site.log
+              exit 1
+            fi
+            sleep 2
           done
 
           titel="$(curl -fsS http://127.0.0.1:3000/ | grep -o '<title>[^<]*</title>' || true)"
@@ -710,8 +849,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     # Pas bouwen als de types kloppen en de tests groen zijn. Een installer van
-    # code die niet compileert, hoeft niemand te hebben.
-    needs: build-test
+    # code die niet compileert, hoeft niemand te hebben. En alleen als de
+    # poortwachter zegt dat de schil geraakt is; zie daar waarom.
+    needs: [build-test, guard]
+    if: needs.guard.outputs.desktop == 'true'
 
     strategy:
       fail-fast: false
@@ -825,7 +966,16 @@ jobs:
             echo "SmartScreen zal de gebruiker waarschuwen. Zie founder_checklist.md."
             exit 0
           fi
-          echo "Certificaat aanwezig — tekenen gebeurt door tauri build via tauri.conf.json."
+          # Een secret alleen tekent niets. Tauri tekent pas als tauri.conf.json
+          # zegt hoe (certificateThumbprint of signCommand), en dat staat er op
+          # 2026-09-27 niet in. Zonder deze controle meldde deze stap "tekenen
+          # gebeurt" zodra het secret bestond, terwijl de installers onondertekend
+          # bleven.
+          if ! grep -qE '"(certificateThumbprint|signCommand)"' src-tauri/tauri.conf.json; then
+            echo "::error::Het certificaat-secret bestaat, maar tauri.conf.json tekent niet: geen certificateThumbprint of signCommand onder bundle.windows."
+            exit 1
+          fi
+          echo "Certificaat aanwezig en tauri.conf.json tekent."
 
       - name: Release-manifest schrijven
         # De downloadpagina van de site leest dit bestand tijdens haar build.
@@ -843,6 +993,12 @@ jobs:
           node scripts/write-releases.mjs             ../stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle             --versie "$(node -p "require('../stroomlijn-platform/apps/desktop/package.json').version")"
 
       - name: Installers bewaren
+        # Drie dagen, net als web-dist en website-dist. Op GitHub Free delen
+        # artefacten en packages 500 MB opslag, en zonder betaalmethode stopt
+        # Actions als die op is. release.yml haalt de installers binnen dezelfde
+        # run op en hangt ze aan een GitHub-release. Voor releases noemt GitHub
+        # geen limiet op totale omvang of bandbreedte, en het opslagquotum noemt
+        # alleen artefacten en packages (docs.github.com, 2026-09-27).
         uses: actions/upload-artifact@v4
         with:
           name: installers-${{ runner.os }}
@@ -852,7 +1008,7 @@ jobs:
             stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle/**/*.AppImage
             stroomlijn-platform/apps/desktop/src-tauri/target/release/bundle/**/*.deb
             stroomlijn-platform/apps/desktop/SHA256SUMS.txt
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: error
 
       - name: Het venster opent werkelijk
@@ -955,18 +1111,35 @@ jobs:
 
       - name: En de meting geeft dat ook toe
         # De tweede helft van dezelfde fout. Ook als de suite netjes rood is,
-        # mag `.vitest-count.json` daarna niet `green: true` zeggen -- want dan
-        # valideert docs-check de documentatie alsnog tegen een gevallen run.
+        # mag geen meting daarna `green: true` zeggen -- want dan valideert
+        # docs-check de documentatie alsnog tegen een gevallen run.
+        #
+        # De stap hierboven draait één bestand, dus een gefilterde run. Sinds
+        # fase 19 schrijft de reporter die naar `.vitest-count.partial.json` en
+        # laat hij `.vitest-count.json` met rust (zie run-tests.mjs). Deze stap
+        # las tot 2026-09-27 nog het oude bestand en was daarom rood bij de
+        # allereerste run op GitHub.
+        #
+        # `green: false` alleen bewijst in een deelmeting niets: die is altijd
+        # onwaar zodra `full` onwaar is. Daarom moet de meting de val zélf
+        # registreren -- gefaald of overgeslagen groter dan nul.
         run: |
-          test -f .vitest-count.json || { echo "::error::geen meting weggeschreven"; exit 1; }
-          cat .vitest-count.json
+          test -f .vitest-count.partial.json || { echo "::error::geen deelmeting weggeschreven"; exit 1; }
+          cat .vitest-count.partial.json
           node -e '
-            const m = require("./.vitest-count.json");
-            if (m.green !== false) {
-              console.error("::error::.vitest-count.json zegt green=" + m.green + " na een gevallen run.");
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync(".vitest-count.partial.json", "utf8"));
+            if (m.green !== false || m.failed + m.skipped === 0) {
+              console.error("::error::De deelmeting verzwijgt de val: green=" + m.green +
+                ", failed=" + m.failed + ", skipped=" + m.skipped + ".");
               process.exit(1);
             }
-            console.log("OK de meting zegt green: false");
+            if (fs.existsSync(".vitest-count.json") &&
+                JSON.parse(fs.readFileSync(".vitest-count.json", "utf8")).green !== false) {
+              console.error("::error::Er ligt een volledige meting die groen zegt, na een gevallen run.");
+              process.exit(1);
+            }
+            console.log("OK de meting registreert de val (failed=" + m.failed + ", skipped=" + m.skipped + ")");
           '
 
       - name: Omkeringslog bewaren

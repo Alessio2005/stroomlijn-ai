@@ -2,7 +2,7 @@
 title: Website Merge Report
 status: active
 owner: founder
-last_updated: 2026-08-19
+last_updated: 2026-09-27
 ---
 
 # Website merge — wat er gebeurd is
