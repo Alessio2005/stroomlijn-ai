@@ -82,18 +82,31 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
     return Number(rows[0]?.n ?? 0);
   }
 
-  /** De trigger-invoer van de laatste run, rechtstreeks uit de stappenlog. */
-  async function laatsteTrigger(): Promise<Record<string, unknown> | undefined> {
+  /**
+   * De trigger-invoer van één bepaalde run, rechtstreeks uit de stappenlog.
+   *
+   * Per executie, niet "de laatste van deze workflow". Die vorm faalde op
+   * 2026-09-27 in CI: de twee tests hierboven starten runs zonder erop te
+   * wachten, de worker verwerkt ze asynchroon, en een wachtvoorwaarde als
+   * "er is een trigger" was dan al waar met de body van de vórige test
+   * (`tr_vastleggen` in plaats van `tr_bytes`). Lokaal won de worker die race
+   * meestal; op een tragere runner niet.
+   */
+  async function triggerVan(executionId: string): Promise<Record<string, unknown> | undefined> {
     const rows = await context.database.withTenant(tenant.id, (tx) =>
       tx.query<{ output: unknown }>(
-        `SELECT s.output FROM execution_steps s
-           JOIN executions e ON e.id = s.execution_id
-          WHERE e.workflow_id = $1 AND s.node_id = 'start'
-          ORDER BY s.started_at DESC LIMIT 1`,
-        [workflowId],
+        `SELECT output FROM execution_steps WHERE execution_id = $1 AND node_id = 'start'`,
+        [executionId],
       ),
     );
-    return rows[0]?.output as Record<string, unknown> | undefined;
+    // Een staprij zonder uitvoer telt als "nog niet": anders is de
+    // wachtvoorwaarde waar voordat er iets te lezen valt.
+    return (rows[0]?.output ?? undefined) as Record<string, unknown> | undefined;
+  }
+
+  /** Het executie-id uit het 202-antwoord van de ingress. */
+  function executieVan(response: { body: string }): string {
+    return (JSON.parse(response.body) as { executionId: string }).executionId;
   }
 
   afterAll(async () => {
@@ -165,9 +178,10 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
       payload: body,
     });
     expect(response.statusCode).toBe(202);
+    const executionId = executieVan(response);
 
-    await waitFor(async () => (await laatsteTrigger()) !== undefined, { description: 'de workflow draait' });
-    const trigger = await laatsteTrigger();
+    await waitFor(async () => (await triggerVan(executionId)) !== undefined, { description: 'de workflow draait' });
+    const trigger = await triggerVan(executionId);
 
     // De motor krijgt de bytes en ontleedt ze zelf; wat de workflow ziet moet
     // exact overeenkomen met wat de leverancier stuurde.
@@ -179,7 +193,7 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
     const body = JSON.stringify({ id: 'tr_headers' });
     const signature = mollieSignature(body);
 
-    await context.app.inject({
+    const response = await context.app.inject({
       method: 'POST',
       url: `/api/webhooks/${endpoint.slug}`,
       headers: {
@@ -191,12 +205,12 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
       },
       payload: body,
     });
+    const executionId = executieVan(response);
 
-    await waitFor(
-      async () => ((await laatsteTrigger())?.['body'] as { id?: string } | undefined)?.id === 'tr_headers',
-      { description: 'de workflow draait' },
-    );
-    const headers = (await laatsteTrigger())?.['headers'] as Record<string, string>;
+    await waitFor(async () => (await triggerVan(executionId)) !== undefined, { description: 'de workflow draait' });
+    const trigger = await triggerVan(executionId);
+    expect((trigger?.['body'] as { id?: string } | undefined)?.id).toBe('tr_headers');
+    const headers = trigger?.['headers'] as Record<string, string>;
 
     expect(headers['x-mollie-signature']).toBe(signature);
     expect(headers['user-agent']).toBe('Mollie/2.0');
@@ -209,18 +223,18 @@ describe.skipIf(!DATABASE_AVAILABLE)('Webhook-ingress', () => {
   it('geeft ook de query-string door aan de workflow', async () => {
     const body = JSON.stringify({ id: 'tr_query' });
 
-    await context.app.inject({
+    const response = await context.app.inject({
       method: 'POST',
       url: `/api/webhooks/${endpoint.slug}?bron=mollie&test=1`,
       headers: { 'content-type': 'application/json', 'x-mollie-signature': mollieSignature(body) },
       payload: body,
     });
+    const executionId = executieVan(response);
 
-    await waitFor(
-      async () => ((await laatsteTrigger())?.['body'] as { id?: string } | undefined)?.id === 'tr_query',
-      { description: 'de workflow draait' },
-    );
-    expect((await laatsteTrigger())?.['query']).toEqual({ bron: 'mollie', test: '1' });
+    await waitFor(async () => (await triggerVan(executionId)) !== undefined, { description: 'de workflow draait' });
+    const trigger = await triggerVan(executionId);
+    expect((trigger?.['body'] as { id?: string } | undefined)?.id).toBe('tr_query');
+    expect(trigger?.['query']).toEqual({ bron: 'mollie', test: '1' });
   });
 
   it('weigert een webhook met een onjuiste handtekening en zet hem niet door', async () => {
