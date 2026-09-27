@@ -198,7 +198,14 @@ Before this change, it reported that signing was happening.
 
 *Actions → Release → Run workflow* runs everything except the two publishing
 actions. No image is pushed and no release is created. What would have been
-published is attached to the run as an artefact. Do one after any change to
+published is attached to the run as an artefact.
+
+The first dry run (`36340523366`, 2026-09-27) passed. It ran the full CI, all
+four installers and both images, and produced checksums, the manifest (four
+files, none marked signed) and the notes. It also showed what a dry run cannot
+prove: without a push, the image digests are empty. A real release now
+**fails** if either digest is empty, rather than publishing notes that say
+"deploy by digest" with nothing to deploy by. Do one after any change to
 `release.yml`. There is deliberately no PR trigger, because it would start a
 second full CI run on every push to such a PR.
 
