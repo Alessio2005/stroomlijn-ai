@@ -2,7 +2,7 @@
 title: Audit — findings against documentation, code and external reality
 status: active
 owner: founder
-last_updated: 2026-08-22
+last_updated: 2026-09-27
 source_of_truth: true
 ---
 
@@ -505,6 +505,27 @@ window can drift.
 
 ---
 
+## First CI run on GitHub — measured 2026-09-27
+
+G-0b is closed: the repository has a remote, and `ci.yml` ran on GitHub for the
+first time. It had been written, reviewed and run by hand step by step, but
+never parsed by the machine that executes it. Details, sources and the
+pipeline as a whole: [ci_cd.md](../08_operations/ci_cd.md).
+
+| # | Finding | Status |
+|---|---|---|
+| **G-16** | **The workflow was unparseable.** Line 89 of `ci.yml` held a literal backspace (0x08) where the Mollie regex's word boundary belonged. GitHub rejected the whole file, so no job started. The local Node YAML parser accepted it without a warning. Introduced in `6c4f23e` (2026-08-22), one day after the hand-run of 2026-08-21, so no green claimed since then was ever machine-checked. The same byte sat in `website_merge_report.md` | **RESOLVED** 2026-09-27. The guard now fails on C0 control characters in any tracked text file (ESC excepted) |
+| **G-17** | The harness job checked `.vitest-count.json`, but a filtered run has written `.vitest-count.partial.json` since Phase 19. The step was stale, not the harness | **RESOLVED** 2026-09-27. It now reads the partial measurement and requires it to record the failure (`failed + skipped > 0`), because `green: false` is always true in a partial one |
+| **G-18** | docs-check flagged **122 documents** as changed today. `actions/checkout` is shallow by default, and the check dates documents from `git log` | **RESOLVED** 2026-09-27. `build-test` fetches the full history |
+| **G-19** | `schone-kloon` gave the site 60 s. A fresh clone first runs the image pipeline; the site's build step took 571 s on the runner | **RESOLVED** 2026-09-27. The wait is longer and fails immediately if the process dies, and the image output is cached with a key stricter than the pipeline's own fingerprint |
+| **G-20** | **Latent: the key guard would have printed a found key into the CI log.** It used `git grep -n`, which prints the whole matching line. It also checked the tree only, so a key committed and removed within one push passed | **RESOLVED** 2026-09-27. `scripts/secret-scan.mjs` reports path and kind only, and scans every added line in incoming commits as well as the tree. Tested against a planted key in a throwaway clone |
+| **G-21** | **Latent: the signing step would have reported "signing happens" with nothing signed.** `tauri.conf.json` has no signing configuration; the step only checked that the secret existed | **RESOLVED** 2026-09-27. It fails in that state |
+| **G-22** | **A webhook test raced the worker.** It waited for "the latest trigger of this workflow" to exist. Two earlier tests start runs without waiting, so the condition could already be true with the previous test's body (`tr_vastleggen` instead of `tr_bytes`). Green on the first CI run, red on the second, green locally | **RESOLVED** 2026-09-27. The three affected tests each read the trigger of their own execution id. The test is more specific, not weaker |
+| **G-23** | **`main` is unprotected, and there is no secret scanning.** GitHub Free gives a private repository neither: rulesets return 403, secret scanning 422. `main` can be force-pushed or deleted, and nothing enforces PR plus green CI | **OPEN — founder (plan choice).** Secret scanning is compensated by G-20's scan. Branch protection needs GitHub Pro or later a Team organisation |
+| **G-24** | **Runtime advisories in the server's dependency tree**, reported by Dependabot on the first push: `fast-uri` (four high, two of them server-side request forgery through hostname normalisation) and `fastify` (two medium: `X-Forwarded-*` spoofing under `trustProxy` hop-count, and a schema-validation bypass). Whether a code path in this repository reaches them is **unverified** | **OPEN.** Dependabot PRs #3 (`fastify` 5.12.1) and #5 (`fast-uri` 3.1.8) exist. They ran against the unparseable workflow and need a rebase once the CI fix is on `main` |
+
+---
+
 ## Phase 17 findings — measured 2026-08-21
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the hot queries, with enough rows for the planner
@@ -755,7 +776,7 @@ they are the ones that made the other four possible.
 | # | Finding | Status |
 |---|---|---|
 | **G-0** | Phase 11 was never committed. 171 modified and 50 untracked files, last commit two days old. The untracked half included the Shopify connector, migration 012, four CI guards that `ci.yml` invokes by name, the icon set, the design-system token layer and the root `npm run dev`. One `git clean -fd` would have deleted it; there was no second copy. | **RESOLVED** 2026-08-21 — eight commits, `baf32e8`…`35cc51e` |
-| **G-0b** | **There is no git remote.** `git remote -v` is empty and `gh` is not installed, so `.github/workflows/ci.yml` — 600 lines of guards, including `schone-kloon`, which exists to prove that "it works on my machine" is not the standard — **has never executed once.** Every "green" in this repository means green on one laptop. | **OPEN — founder.** Item 0 on [founder_checklist.md](../08_operations/founder_checklist.md). €0, ~10 minutes. Mitigated but not closed: every CI step was run by hand against a fresh clone on 2026-08-21 |
+| **G-0b** | **There is no git remote.** `git remote -v` is empty and `gh` is not installed, so `.github/workflows/ci.yml` — 600 lines of guards, including `schone-kloon`, which exists to prove that "it works on my machine" is not the standard — **has never executed once.** Every "green" in this repository means green on one laptop. | **RESOLVED** 2026-09-27. Private repository `Alessio2005/stroomlijn-ai`; CI ran on GitHub for the first time and found G-16 to G-24, among them that the workflow had been unparseable since 2026-08-22. See [ci_cd.md](../08_operations/ci_cd.md) |
 | **G-1a** | `global-postgres.ts` skipped the bundled PostgreSQL whenever the database URLs were *set*, never checking whether anything answered. With `.env` pointing at a stopped cluster: 19 fallen files, 26 red tests, 248 silently skipped. | **RESOLVED** 2026-08-21 — it opens a real connection now; an unreachable URL counts as absent |
 | **G-1b** | The fallback that G-1a opened **had never run on Windows**. `initdb` inherited the system locale (WIN1252), and `db:prepare` died on *"new encoding (UTF8) is incompatible with the encoding of the template database"*. | **RESOLVED** 2026-08-21 — `initdbFlags: ['--encoding=UTF8', '--locale=C']`, and `TEMPLATE template0` on the `CREATE DATABASE`. The second is a production fix: any cluster initialised with a non-UTF8 locale would have hit it |
 | **G-1c** | `vitest-count-reporter.mjs` counted collected tasks and set `full: true` on the sole condition that both projects ran. A fallen run therefore wrote the same numbers as a green one, and `docs:check` validated every document against it and passed. | **RESOLVED** 2026-08-21 — the measurement carries `passed`/`failed`/`skipped`/`green`; `docs:check` treats a full-but-red run as a hard error |

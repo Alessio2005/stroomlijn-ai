@@ -2,7 +2,7 @@
 title: Founder Checklist — everything no agent can do
 status: active
 owner: founder
-last_updated: 2026-08-22
+last_updated: 2026-09-27
 source_of_truth: true
 ---
 
@@ -32,7 +32,8 @@ product.
 
 | # | Action | Cost | Blocks | Register |
 |---|---|---|---|---|
-| **0** | **Create the git remote and push** | €0, ~10 min | **every claim this project makes about being verified** | [G-0b](../00_meta/MASTER_PROMPT_PHASE_12_TO_END.md) |
+| ~~0~~ | ~~Create the git remote and push~~ — **done 2026-09-27** | €0 | — | [G-0b](../00_meta/audit.md), [ci_cd.md](ci_cd.md) |
+| **0b** | **Decide whether an enforced `main` is worth GitHub Pro** | a GitHub Pro subscription ([github.com/pricing](https://github.com/pricing)) | nothing today; enforced PR + green CI, and deploy approvals once DEC-010 lands | [G-23](../00_meta/audit.md) |
 | **1** | **Run the ten G0 discovery interviews** | ~1 week, €0 | the entire roadmap | G0, ASM-001, [OQ-P0-002](../00_meta/open_questions.md) |
 | **2** | **Get one merchant's real export and run the offline match test** | 1–2 days, €0 | gate G2, the whole matching thesis | [OQ-P1-001](../00_meta/open_questions.md), [CON-01](../00_meta/contradictions.md#con-01) |
 | **3** | **Run the pricing test inside those same calls** | €0, same conversations | [DEC-013](../00_meta/decisions.md#dec-013) validation | [CON-04](../00_meta/contradictions.md), OQ-P0-003 |
@@ -84,7 +85,15 @@ the first pilot, and none of them makes the product more likely to be wanted.
 
 ## What each item actually means
 
-### 0. The git remote
+### 0. The git remote — done 2026-09-27
+
+**Resolved.** The repository is private at `github.com/Alessio2005/stroomlijn-ai`,
+and CI has run on GitHub. The first run proved this item's point: the workflow
+had been **unparseable since 2026-08-22** (a backspace byte in `ci.yml`), and it
+found six more defects that only a clean runner could show. See
+[ci_cd.md](ci_cd.md) and G-16 to G-24 in [audit.md](../00_meta/audit.md). What
+follows is the reasoning as it stood before, kept because it was right.
+
 
 **Discovered 2026-08-21.** `git remote -v` is empty. There is no GitHub
 repository, no remote-tracking branch, and `gh` is not installed. Which means
@@ -106,6 +115,20 @@ failure from the same outcome.
 
 Nothing about this needs a company, a card or a domain. A private repository on
 any host will do.
+
+### 0b. GitHub Pro, or not
+
+GitHub Free gives a private repository no branch protection and no secret
+scanning (G-23). Today that means `main` can be force-pushed, and "PR plus green
+CI" is a habit rather than a rule. Secret scanning is compensated in CI. Branch
+protection is not, and cannot be. It also becomes the gate for a deploy job once
+DEC-010 is decided, because deployment approvals in a private repository need
+Pro or Team.
+
+Not urgent while one person commits. Worth deciding before a second person or a
+second agent gets write access. Also relevant: Free includes 2,000 Actions
+minutes a month, and without a payment method Actions stops when they run out.
+See [ci_cd.md](ci_cd.md#the-plans-budget).
 
 ### 1. Ten discovery interviews
 Ten Dutch Shopify merchants using Mollie and Exact Online. The success condition
