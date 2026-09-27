@@ -86,7 +86,7 @@ jobs:
         # niemand hoeft te raden waarom.
         run: |
           hits="$(git grep -nIE '(sk_live_[A-Za-z0-9]{20,}|rk_live_[A-Za-z0-9]{20,}|shpat_[a-f0-9]{32}|shpss_[a-f0-9]{32}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----|untrusted comment: minisign)' -- . ':!*.example' ':!.github/**' || true)"
-          mollie="$(git grep -nIE 'live_[A-Za-z0-9]{30,}' -- . ':!*.example' ':!.github/**' ':!*/test/*' ':!*.test.ts' || true)"
+          mollie="$(git grep -nIE '\blive_[A-Za-z0-9]{30,}' -- . ':!*.example' ':!.github/**' ':!*/test/*' ':!*.test.ts' || true)"
           if [ -n "$hits" ] || [ -n "$mollie" ]; then
             echo "::error::Er staat een leveranciersleutel in de broncode:"
             echo "$hits"
