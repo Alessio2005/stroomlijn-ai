@@ -1,0 +1,276 @@
+name: Release
+
+# De CD-helft van de pijplijn, zo ver als hij nu eerlijk kan gaan.
+#
+# Een tag `vX.Y.Z` op een commit van main levert op:
+#   1. de volledige CI op precies die commit (ci.yml, aangeroepen, niet
+#      nagebouwd — één poort, niet twee die uit elkaar kunnen lopen);
+#   2. beide images in GHCR, op versie en op commit, met SBOM en provenance;
+#   3. een GitHub-release met de installers uit stap 1, SHA256SUMS.txt en het
+#      release-manifest voor de downloadpagina.
+#
+# **Er wordt nergens naartoe gedeployed.** Waar de images gaan draaien is
+# DEC-010 (hosting en dataresidentie), en dat is een open oprichtersbesluit.
+# Een deploy-job naar een server die niet bestaat zou groen worden zonder iets
+# te bewijzen. Wat deze workflow wel garandeert: zodra er een server is, ligt
+# er per versie één onveranderlijk, getoetst pakket klaar om uit te rollen.
+# Zie docs/08_operations/ci_cd.md.
+#
+# Proefrun: via "Run workflow" (workflow_dispatch). Dan loopt alles, behalve de
+# twee publicerende handelingen: er gaat geen image naar GHCR en er komt geen
+# release. Wat gepubliceerd zou zijn, komt als artefact aan de run te hangen.
+# Bewust geen PR-trigger: die zou bij elke push naar zo'n PR een tweede
+# volledige CI-run starten, en op GitHub Free is het minutenbudget een harde
+# grens. Doe na een wijziging aan dit bestand een proefrun vanaf main.
+#
+# Alleen `vX.Y.Z`, zonder achtervoegsel. Het MSI-formaat van Windows kent geen
+# tekstuele pre-release (`1.0.0-rc.1` breekt de build), dus een proefversie is
+# hier een proefrun en geen tag.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PUBLICEREN: ${{ github.event_name == 'push' }}
+
+jobs:
+  versie:
+    name: Tag, versie en herkomst
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      versie: ${{ steps.lees.outputs.versie }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: De versie staat op drie plekken gelijk
+        # De installers heten naar deze versie (Stroomlijn_1.0.0_x64-setup.exe)
+        # en het venster toont hem. Drie bestanden, één getal.
+        id: lees
+        run: |
+          pkg="$(node -p "require('./stroomlijn-platform/apps/desktop/package.json').version")"
+          tauri="$(node -p "require('./stroomlijn-platform/apps/desktop/src-tauri/tauri.conf.json').version")"
+          cargo="$(sed -nE 's/^version *= *"([^"]+)".*/\1/p' stroomlijn-platform/apps/desktop/src-tauri/Cargo.toml | head -1)"
+          echo "package.json $pkg · tauri.conf.json $tauri · Cargo.toml $cargo"
+          if [ "$pkg" != "$tauri" ] || [ "$pkg" != "$cargo" ]; then
+            echo "::error::De desktopversie verschilt per bestand: $pkg / $tauri / $cargo"
+            exit 1
+          fi
+          echo "versie=$pkg" >> "$GITHUB_OUTPUT"
+
+      - name: De tag is die versie
+        if: github.event_name == 'push'
+        run: |
+          versie="${{ steps.lees.outputs.versie }}"
+          if [ "$GITHUB_REF_NAME" != "v$versie" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME, maar de code zegt $versie. Verhoog eerst de versie in apps/desktop (package.json, tauri.conf.json, Cargo.toml) en tag dan die commit."
+            exit 1
+          fi
+          echo "OK $GITHUB_REF_NAME = v$versie"
+
+      - name: De tag staat op main
+        # Een release van een zijtak heeft de PR-poort nooit gezien.
+        if: github.event_name == 'push'
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME wijst naar $GITHUB_SHA, en die commit staat niet op main."
+            exit 1
+          fi
+          echo "OK $GITHUB_SHA staat op main"
+
+      - name: Deze versie is nog niet uitgebracht
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::Release $GITHUB_REF_NAME bestaat al. Een versie wordt één keer uitgebracht; maak een nieuwe."
+            exit 1
+          fi
+          echo "OK $GITHUB_REF_NAME is nieuw"
+
+  ci:
+    name: CI
+    needs: versie
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+    permissions:
+      contents: read
+
+  images:
+    name: Images naar GHCR
+    needs: [versie, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      server-digest: ${{ steps.server.outputs.digest }}
+      web-digest: ${{ steps.web.outputs.digest }}
+      basis: ${{ steps.naam.outputs.basis }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Imagenamen
+        # GHCR eist kleine letters; de eigenaar heet Alessio2005.
+        id: naam
+        run: echo "basis=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: env.PUBLICEREN == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Geen `latest`. Een deploy hoort een exacte versie te noemen, en liefst
+      # de digest uit de releasenotes: een tag kan verplaatst worden, een
+      # digest niet.
+      - name: Control Plane
+        id: server
+        uses: docker/build-push-action@v6
+        with:
+          context: stroomlijn-platform
+          file: stroomlijn-platform/Dockerfile.server
+          push: ${{ env.PUBLICEREN == 'true' }}
+          tags: |
+            ${{ steps.naam.outputs.basis }}/stroomlijn-control-plane:${{ needs.versie.outputs.versie }}
+            ${{ steps.naam.outputs.basis }}/stroomlijn-control-plane:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.versie.outputs.versie }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=server
+
+      - name: Dashboard
+        id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: stroomlijn-platform
+          file: stroomlijn-platform/Dockerfile.web
+          push: ${{ env.PUBLICEREN == 'true' }}
+          tags: |
+            ${{ steps.naam.outputs.basis }}/stroomlijn-dashboard:${{ needs.versie.outputs.versie }}
+            ${{ steps.naam.outputs.basis }}/stroomlijn-dashboard:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.versie.outputs.versie }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=web
+
+  release:
+    name: GitHub-release
+    needs: [versie, ci, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSIE: ${{ needs.versie.outputs.versie }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Installers uit de CI-run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: gebouwd
+
+      - name: Verzamelen en controlesommen
+        # Plat in één map, want zo staan ze in de release. Beide platformen
+        # moeten er zijn: een release met alleen Windows zou er compleet uitzien.
+        run: |
+          mkdir uit
+          find gebouwd -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} uit/ \;
+          fout=0
+          for ext in exe msi AppImage deb; do
+            n="$(find uit -maxdepth 1 -name "*.$ext" | wc -l)"
+            if [ "$n" -ne 1 ]; then
+              echo "::error::Verwacht precies één .$ext, gevonden: $n"
+              fout=1
+            fi
+          done
+          [ "$fout" -eq 0 ] || { ls -la uit gebouwd; exit 1; }
+          # Expliciete extensies: `*` zou SHA256SUMS.txt zelf kunnen meetellen.
+          (cd uit && sha256sum -- *.exe *.msi *.AppImage *.deb > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Release-manifest voor de downloadpagina
+        # Zonder --ondertekend, en dat is geen vergissing: tauri.conf.json
+        # bevat geen ondertekenconfiguratie, dus de Windows-bestanden zijn
+        # onondertekend en de downloadpagina hoort dat te zeggen. Zie
+        # docs/04_technical/desktop_app.md.
+        run: |
+          node stroomlijn-website/scripts/write-releases.mjs uit --versie "$VERSIE"
+          cp stroomlijn-website/client/src/releases.json uit/releases.json
+
+      - name: Releasenotes
+        env:
+          BASIS: ${{ needs.images.outputs.basis }}
+          SERVER_DIGEST: ${{ needs.images.outputs.server-digest }}
+          WEB_DIGEST: ${{ needs.images.outputs.web-digest }}
+        run: |
+          cat > notes.md <<EOF
+          ## Images (GHCR, privé)
+
+          Rol uit op digest, niet op tag: een tag kan verplaatst worden, een digest niet.
+
+          | Image | Digest |
+          |---|---|
+          | \`$BASIS/stroomlijn-control-plane:$VERSIE\` | \`$SERVER_DIGEST\` |
+          | \`$BASIS/stroomlijn-dashboard:$VERSIE\` | \`$WEB_DIGEST\` |
+
+          ## Desktop
+
+          Windows (NSIS en MSI) en Linux (AppImage en deb). Controlesommen in \`SHA256SUMS.txt\`.
+
+          **De Windows-installers zijn niet ondertekend.** SmartScreen waarschuwt. Zie founder_checklist.md, item 14.
+
+          ## Wat deze release niet bewijst
+
+          Dat hij ergens draait. Er is nog geen productieomgeving (DEC-010), en nog geen enkele echte transactie verwerkt. Deze release is getoetst door de CI-run hierboven, niet door gebruik.
+          EOF
+          cat notes.md
+
+      - name: Release publiceren
+        if: env.PUBLICEREN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" uit/* \
+            --verify-tag \
+            --title "Stroomlijn $VERSIE" \
+            --notes-file notes.md
+
+      - name: Proefrun — wat gepubliceerd zou zijn
+        if: env.PUBLICEREN != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proefrelease-${{ env.VERSIE }}
+          path: |
+            uit
+            notes.md
+          retention-days: 7
+          if-no-files-found: error
