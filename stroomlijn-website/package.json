@@ -31,7 +31,7 @@
     "prettier": "^3.6.2",
     "sharp": "^0.35.3",
     "typescript": "^5.6.3",
-    "vite": "^7.1.7"
+    "vite": "^7.3.7"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
