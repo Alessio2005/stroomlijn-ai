@@ -15,7 +15,7 @@
 #     image zijn eigen database niet klaarzetten, en dat is precies wat je bij
 #     een deploy wil kunnen doen (zie docs/08_operations/implementation.md).
 
-FROM node:22-alpine AS deps
+FROM node:25-alpine AS deps
 WORKDIR /app
 
 # Eerst alleen de manifesten: zolang die niet wijzigen, blijft de laag met
@@ -38,7 +38,7 @@ RUN npm ci --omit=dev
 
 # -----------------------------------------------------------------------------
 
-FROM node:22-alpine AS runtime
+FROM node:25-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \
