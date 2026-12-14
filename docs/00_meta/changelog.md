@@ -2,7 +2,7 @@
 title: Documentation Changelog
 status: active
 owner: documentation
-last_updated: 2026-09-27
+last_updated: 2026-12-14
 ---
 
 # Changelog
