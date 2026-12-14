@@ -31,7 +31,9 @@ services:
     ports:
       - '127.0.0.1:5433:5432'
     volumes:
-      - dev-postgres-data:/var/lib/postgresql/data
+      # Vanaf postgres:18 staat de data in een versiemap onder /var/lib/postgresql.
+      # Het volume op .../data hangen laat de container direct stoppen (exit 1).
+      - dev-postgres-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
       interval: 5s

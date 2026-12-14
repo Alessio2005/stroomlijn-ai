@@ -27,7 +27,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?zet POSTGRES_PASSWORD in .env naast dit bestand}
       POSTGRES_DB: postgres
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
       # WAL-archief voor point-in-time recovery; zie infra/backup/README.md.
       - ${STROOMLIJN_WAL_ARCHIVE_DIR:-./wal-archive}:/wal-archive
     # Bewust geen `ports:`. De database hoort alleen bereikbaar te zijn voor de
