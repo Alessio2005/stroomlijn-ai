@@ -2,7 +2,7 @@
 title: Document Inventory
 status: generated
 owner: documentation
-last_updated: 2026-09-27
+last_updated: 2026-12-14
 ---
 
 # Document Inventory
@@ -14,7 +14,7 @@ last_updated: 2026-09-27
 > have to remember to update, so it ends up pointing at documents that no longer
 > exist while new ones are missing. This one is derived from what is actually there.
 
-**130 documents**; the newest is dated 2026-09-27.
+**130 documents**; the newest is dated 2026-12-14.
 
 ## 00_meta
 
@@ -26,11 +26,11 @@ last_updated: 2026-09-27
 | [`assumptions.md`](../00_meta/assumptions.md) | Assumption Register | active | founder | 2026-08-21 |
 | [`audit_2026_08_13_readiness.md`](../00_meta/audit_2026_08_13_readiness.md) | Repository audit and readiness sign-off — 2026-08-13 | active | engineering | 2026-08-21 |
 | [`audit.md`](../00_meta/audit.md) | Audit — findings against documentation, code and external reality | active | founder | 2026-09-27 |
-| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-09-27 |
+| [`changelog.md`](../00_meta/changelog.md) | Documentation Changelog | active | documentation | 2026-12-14 |
 | [`contradictions.md`](../00_meta/contradictions.md) | Contradictions | active | founder | 2026-08-21 |
 | [`current_state.md`](../00_meta/current_state.md) | Current State | active | founder | 2026-08-22 |
 | [`decisions.md`](../00_meta/decisions.md) | Decision Log | active | founder | 2026-08-22 |
-| [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-09-27 |
+| [`document_inventory.md`](../00_meta/document_inventory.md) | Document Inventory | generated | documentation | 2026-12-14 |
 | [`documentation_audit_report.md`](../00_meta/documentation_audit_report.md) | Documentation Audit Report | active | founder | 2026-08-21 |
 | [`glossary.md`](../00_meta/glossary.md) | Glossary | active | documentation | 2026-08-21 |
 | [`MASTER_PROMPT_PHASE_11.md`](../00_meta/MASTER_PROMPT_PHASE_11.md) | Master Prompt — Phase 11 - Finished | active | founder | 2026-08-20 |
