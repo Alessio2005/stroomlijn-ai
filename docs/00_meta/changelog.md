@@ -7,6 +7,26 @@ last_updated: 2026-09-27
 
 # Changelog
 
+## 2026-12-14 — `dev:start` viel om op de eerste start van de Docker-database
+
+**Gevonden bij de eerste start op een Windows-machine met Docker Desktop.**
+`waitForReady` (`stroomlijn-platform/scripts/lib/postgres.mjs`) behandelde
+`Connection terminated unexpectedly` als een definitieve fout en meldde ten
+onrechte dat de gegevens in `.env` niet bij de database pasten. De
+`postgres:18-alpine`-image start bij een leeg volume eerst een tijdelijke server
+die alleen op een unix-socket luistert; Docker neemt de TCP-verbinding op de
+gepubliceerde poort in die tijd al wel aan en verbreekt hem weer. `pg` geeft dat
+zonder SQLSTATE terug, dus de `BEZIG`-lijst (die op codes matcht) herkende het
+niet.
+
+**Fix:** een fout zonder code waarvan de melding op `terminated unexpectedly`,
+`ECONNRESET`, `ECONNREFUSED`, `timeout` of `starting up` wijst, geldt nu als
+"nog even geduld". Afgewezen wachtwoorden blijven `28P01` en eindigen nog steeds
+direct met de nette melding. Gecontroleerd met een nepserver die verbindingen
+accepteert en direct verbreekt: voor de fix de oorspronkelijke fout, erna blijft
+de functie wachten. **Niet** gecontroleerd tegen een echte Docker-container, en
+niet op Windows; dat moet de eerstvolgende `npm run dev` daar laten zien.
+
 ## 2026-09-27 — The remote, the first CI run, and a release pipeline
 
 **The repository has a remote.** It is private, at `github.com/Alessio2005/stroomlijn-ai`.

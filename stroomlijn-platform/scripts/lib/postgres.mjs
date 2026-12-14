@@ -219,7 +219,17 @@ export async function waitForReady({ port, user = 'postgres', password = '', tim
        */
       const melding = error instanceof Error ? error.message : String(error);
       if (code === '' && /SASL|password|authenticat/i.test(melding)) return true;
-      if (!BEZIG.has(code)) throw error;
+      /*
+       * De allereerste start van de postgres-container (Docker Desktop, ook op
+       * Windows): de image start eerst een tijdelijke server die alleen op een
+       * unix-socket luistert, voert daar de initialisatie uit, en herstart pas
+       * daarna met TCP. Docker neemt de verbinding op de gepubliceerde poort al
+       * wel aan en verbreekt hem meteen weer, en `pg` meldt dat zonder SQLSTATE
+       * als "Connection terminated unexpectedly". Dat is "nog even geduld",
+       * geen afgewezen wachtwoord -- en het hoort dus niet als fout te eindigen.
+       */
+      const TIJDELIJK = code === '' && /terminated unexpectedly|ECONNRESET|ECONNREFUSED|timeout|starting up/i.test(melding);
+      if (!BEZIG.has(code) && !TIJDELIJK) throw error;
       if (!gemeld) {
         log?.('de database herstelt van een vorige sessie; ik wacht tot hij verbindingen aanneemt');
         gemeld = true;
